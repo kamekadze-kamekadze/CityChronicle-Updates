@@ -1,0 +1,728 @@
+extends Window
+const Housing = preload("res://housing.gd")
+const Flat = preload("res://flat_view.gd")
+var g
+var n = 1
+const Market = Housing.Market
+var courtyard = false
+var sample = ""
+var original = false
+var angle = 0
+
+func inspect_part(part):
+	sample = part
+	original = false
+	angle = 1 if part == "garden" else 0
+	courtyard = true
+	refresh()
+
+func compare():
+	original = not original
+	refresh()
+
+func rotate_plot():
+	angle = (angle + 1) % 4
+	refresh()
+
+var awaiting = -1
+var lease_label
+var last_stamp = ""
+var body = VBoxContainer.new()
+var active = false
+var preview
+var details
+var controls
+var portfolio = false
+var feedback = ""
+
+func launch(game, room = 0, inside = false):
+	g = game
+	active = room < 30 and inside and not game.latest.get("estate", {}).get(str(int(room)), {}).has("tiles")
+	n = int(room) if room else maxi(1, int(g.me.room))
+	borderless = true
+	exclusive = true
+	size = Vector2i(1010, 550)
+	g.ui.add_child(self)
+	var panel = PanelContainer.new()
+	var skin = StyleBoxFlat.new()
+	skin.bg_color = Color("122935")
+	skin.set_corner_radius_all(19)
+	skin.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel", skin)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(panel)
+	panel.add_child(body)
+	body.theme = g.menu.theme
+	body.add_theme_constant_override("separation", 8)
+	close_requested.connect(hide)
+	visibility_changed.connect( func():
+		if not visible: queue_free())
+	refresh()
+	popup_centered(size)
+
+func label(parent, txt, fs = 18):
+	var l = Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", fs)
+	parent.add_child(l)
+	return l
+
+func btn(parent, txt, fn):
+	var b = g.button(parent, txt, fn)
+	b.add_theme_font_size_override("font_size", 17)
+	return b
+
+func refresh():
+	plot_active = false
+	last_stamp = ""
+	lease_label = null
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	var head = HBoxContainer.new()
+	body.add_child(head)
+	label(head, "Моя квартира" if active else "Недвижимость", 22)
+	head.add_spacer(false)
+	label(head, "%d ₽" % g.me.cash)
+	if not stairs:
+		if n < 30: btn(head, "Подъезд", show_stairs)
+		if not active: btn(head, "Частные дома", choose.bind(30))
+		if active:
+			btn(head, "Быт", switch_to.bind(0))
+			btn(head, "Магазин", switch_to.bind(1))
+			btn(head, "Ремонт", switch_to.bind(2))
+	if not active and not stairs: btn(head, "Все дома" if portfolio else "Мои объекты", toggle)
+	btn(head, "Закрыть", hide)
+	var main = HBoxContainer.new()
+	body.add_child(main)
+	main.add_theme_constant_override("separation", 10)
+	if stairs:
+		draw_stairs(main)
+		return
+	if not active:
+		var side = VBoxContainer.new()
+		main.add_child(side)
+		var list = OptionButton.new()
+		list.custom_minimum_size = Vector2(210, 54)
+		list.add_theme_font_size_override("font_size", 16)
+		side.add_child(list)
+		for b in range(13): list.add_item(Housing.address(b), b)
+		list.select(Housing.building(n))
+		list.item_selected.connect(select_house)
+		if portfolio:
+			list.hide()
+			var scroll = ScrollContainer.new()
+			scroll.custom_minimum_size = Vector2(218, 391)
+			side.add_child(scroll)
+			var owned = VBoxContainer.new()
+			scroll.add_child(owned)
+			for num in range(1, 34):
+				if mine(num) or g.me.room == num:
+					btn(owned, Housing.unit(num) if num >= 30 else Housing.address(Housing.building(num)) + "\nЭтаж %d" % Housing.floor_no(num), choose.bind(num)).custom_minimum_size = Vector2(187, 63)
+			if not owned.get_child_count():
+				scroll.hide()
+				label(side, "У вас пока нет жилья. Выберите квартиру для покупки или аренды.", 19)
+				btn(side, "Открыть каталог", toggle)
+				return
+		else:
+			if n >= 30:
+				for number in range(30, 34):
+					btn(side, Housing.unit(number), choose.bind(number)).disabled = n == number
+			for num in ([] if n >= 30 else g.units(Housing.building(n))):
+				var b = btn(side, "Этаж %d   •   %d м²" % [Housing.floor_no(num), g.latest.estate[str(num)].tiles.count("1") if g.latest.estate.get(str(num), {}).has("tiles") else g.latest.prices.estate.areas[Housing.kind(num)]], choose.bind(num))
+				b.disabled = num == n
+			btn(side, "К участку" if n >= 30 else "К подъезду", visit)
+	var center = VBoxContainer.new()
+	main.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kind = Housing.kind(n)
+	var rec = g.latest.get("estate", {}).get(str(n), {})
+	if n >= 30:
+		draw_property(main, center, rec)
+		return
+	label(center, Housing.unit(n) + "   •   " + ("Свободный план" if rec.has("tiles") else "Аренда • " + Housing.TYPES[kind]), 18)
+	preview = Flat.new()
+	center.add_child(preview)
+	preview.setup(g, n, g.me.finish if g.me.room == n else rec.get("finish", Housing.building(n) % 4), active)
+	if not active: preview.custom_minimum_size.y = 250 if rec.has("lease") or rec.get("income", 0) else 299
+	if active:
+		live_ui(main, center)
+		return
+	var state = "Свободна"
+	if mine(n): state = "Ваша • сдаётся" if rec.listed else "Ваша собственность"
+	elif not rec.is_empty(): state = "Сдаётся владельцем" if rec.listed else "Частная собственность"
+	if rec.has("lease"): state = "Аренда жителю"
+	elif g.latest.occupied.has(float(n)): state = "Вы живёте здесь" if g.me.room == n else ("Сдана жильцу" if mine(n) else "Занята")
+	label(center, "%d м²    •    %s" % [rec.tiles.count("1") if rec.has("tiles") else g.latest.prices.estate.areas[kind], state])
+	label(center, "1 000 ₽/м² при покупке • Аренда %d ₽" % [Housing.fee(n, g.latest.prices)], 16)
+	if rec.has("lease") or rec.get("income", 0): lease_info(center, rec)
+	controls = VBoxContainer.new()
+	main.add_child(controls)
+	controls.custom_minimum_size.x = 194
+	label(controls, "Квартира №%d" % n)
+	var busy = g.latest.occupied.has(float(n))
+	if rec.has("lease"):
+		if mine(n): btn(controls, "Завершить аренду", ask.bind("stop"))
+		return
+	if g.me.room == n:
+		btn(controls, "Домой", visit)
+		if g.me.place == "home" and not rec.has("tiles"): btn(controls, "Комнаты", inside_view)
+		btn(controls, "Освободить", ask.bind("leave"))
+	elif not busy:
+		if mine(n):
+			btn(controls, "Заселиться", ask.bind("move"))
+			btn(controls, "Снять объявление" if rec.listed else "Сдать игроку", ask.bind("unlist" if rec.listed else "list"))
+			if not rec.listed: btn(controls, "Сдать жителю", ask.bind("npc"))
+			btn(controls, "Продать • %d ₽" % sale_price(rec), ask.bind("sell"))
+		elif rec.is_empty() or rec.listed: btn(controls, "Снять", ask.bind("rent"))
+	if rec.is_empty() and ( not busy or g.me.room == n): btn(controls, "Выбрать площадь", plot)
+	if mine(n) and rec.has("tiles") and ( not busy or g.me.room == n): btn(controls, "Расширить", plot)
+	if not feedback.is_empty(): label(body, feedback.left(55), 15)
+
+func mine(num):
+	return g.latest.get("estate", {}).get(str(num), {}).get("owner", -1) == g.me.id
+
+func select_house(b):
+	choose(g.units(b)[0])
+
+func choose(num):
+	if awaiting >= 0: return
+	courtyard = false
+	sample = ""
+	n = num
+	feedback = ""
+	refresh()
+
+func toggle():
+	portfolio = not portfolio
+	if portfolio:
+		for i in range(1, 34):
+			if mine(i) or g.me.room == i:
+				n = i
+				break
+	refresh()
+
+func visit():
+	hide()
+	g.go_building(Housing.building(n))
+
+func inside_view():
+	hide()
+	g.real_estate(n, true)
+
+const I = preload("res://interior.gd")
+var tab = 0
+var room_index = 0
+var item = ""
+var candidate = []
+var valid = false
+var wait_seq = -1
+var pending_action = ""
+var stairs = false
+var chosen_floor = 1
+var stair_view
+var floor_btn
+var side_list
+var place_btn
+var scroller
+
+func show_stairs():
+	if active and busy(): return
+	item = ""
+	stairs = not stairs
+	chosen_floor = Housing.floor_no(n) if active else 1
+	refresh()
+
+func draw_stairs(main):
+	stair_view = preload("res://stairs.gd").new()
+	stair_view.custom_minimum_size = Vector2(500, 380)
+	stair_view.floors = g.units(Housing.building(n)).size()
+	stair_view.level = chosen_floor
+	stair_view.target = chosen_floor
+	main.add_child(stair_view)
+	var right = VBoxContainer.new()
+	main.add_child(right)
+	label(right, Housing.address(Housing.building(n)) + "  •  Подъезд", 22)
+	label(right, "Выберите этаж", 16)
+	var floors = GridContainer.new()
+	floors.columns = 2
+	right.add_child(floors)
+	for num in g.units(Housing.building(n)):
+		btn(floors, "Этаж %d" % Housing.floor_no(num), climb.bind(Housing.floor_no(num)))
+	floor_btn = btn(right, "", open_landing)
+	stair_view.reached.connect(on_landing)
+	on_landing(chosen_floor)
+	btn(right, "Вернуться", show_stairs)
+
+func climb(f):
+	stair_view.target = f
+	floor_btn.disabled = true
+	floor_btn.text = "Идём по лестнице…"
+	if stair_view.level == f: on_landing(f)
+
+func on_landing(f):
+	chosen_floor = f
+	var num = g.units(Housing.building(n))[f - 1]
+	floor_btn.disabled = false
+	floor_btn.text = ("Войти домой" if g.me.room == num else "Осмотреть квартиру") + " • №%d" % num
+
+func open_landing():
+	n = g.units(Housing.building(n))[chosen_floor - 1]
+	stairs = false
+	if g.me.room == n and g.me.place != "home":
+		visit()
+		return
+	active = g.me.room == n and not g.latest.estate.get(str(n), {}).has("tiles")
+	room_index = 0
+	tab = 0
+	item = ""
+	portfolio = false
+	refresh()
+
+func clear_list():
+	for c in side_list.get_children():
+		side_list.remove_child(c)
+		c.queue_free()
+	scroller.scroll_vertical = 0
+
+func option(text, fn):
+	var b = btn(side_list, text, fn)
+	b.custom_minimum_size = Vector2(247, 45)
+	b.add_theme_font_size_override("font_size", 15)
+	return b
+
+func live_ui(main, center):
+	preview.custom_minimum_size = Vector2(674, 314)
+	var row = HBoxContainer.new()
+	center.add_child(row)
+	for i in range(preview.rooms.size()): btn(row, preview.rooms[i], change_room.bind(i))
+	details = label(center, feedback if feedback != "" else "Коснитесь комнаты или предмета", 16)
+	preview.arrived.connect(arrived)
+	preview.used.connect(submit_task)
+	preview.placed.connect(at_point)
+	preview.picked_item.connect(select_item)
+	scroller = ScrollContainer.new()
+	main.add_child(scroller)
+	scroller.custom_minimum_size = Vector2(282, 417)
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_list = VBoxContainer.new()
+	scroller.add_child(side_list)
+	show_tools()
+
+func change_room(i):
+	if busy() or item != "": return
+	feedback = ""
+	preview.visit(i)
+	details.text = "Идём • " + preview.rooms[i]
+
+func arrived(i):
+	room_index = i
+	tab = 0
+	details.text = preview.rooms[i] + "   •   Выберите действие"
+	show_tools()
+
+func busy():
+	return wait_seq >= 0 or not pending_action.is_empty() or g.moving() or not g.queue.is_empty()
+
+func switch_to(i):
+	if busy(): return
+	item = ""
+	tab = i
+	feedback = ""
+	refresh()
+
+func show_tools():
+	clear_list()
+	if tab == 0:
+		label(side_list, preview.rooms[room_index], 20)
+		for key in I.tasks(n, room_index):
+			var title = I.EXTRA.get(key, I.Life.VERBS.get(key, key))
+			if key in ["cook", "soup"]: title += "  %d ₽" % g.latest.prices[key]
+			option(title, task.bind(key, ""))
+	elif tab == 1:
+		label(side_list, "Мебель и техника", 18)
+		var bag = g.me.get("furniture", {})
+		var placed = I.locations(g.me)
+		for key in I.ITEMS:
+			var state = (" • дома" if preview.layout.has(key) else (" • в другой квартире" if placed.has(key) else " • склад")) if bag.has(key) else "   %d ₽" % I.ITEMS[key][1]
+			option(I.ITEMS[key][0] + state, select_item.bind(key))
+		for key in I.BASE:
+			if preview.layout.has(key): option(I.BASE[key] + " • перенос", select_item.bind(key))
+	elif tab == 2:
+		label(side_list, "Стены и пол • бесплатно", 17)
+		for i in range(4):
+			option(Housing.FINISH[i] + (" ✓" if i == g.me.finish else ""), send.bind("finish:" + str(i)))
+		label(side_list, "Сейчас • " + Housing.FINISH[int(g.me.finish)], 16)
+
+func select_item(k):
+	if busy(): return
+	item = k
+	preview.path.clear()
+	preview.editing = k
+	preview.actor.hide()
+	clear_list()
+	var owned = g.me.get("furniture", {}).has(k)
+	var name_text = I.name_of(k)
+	label(side_list, name_text, 18)
+	if k in ["bed", "sofa", "desk"]:
+		var choices = {"bed": ["rest", "make"], "sofa": ["nap", "watch"], "desk": ["study", "read"]}
+		for key in choices[k]:
+			option(I.EXTRA.get(key, I.Life.VERBS.get(key, key)), base_task.bind(k, key))
+	if preview.layout.has(k) and I.ITEMS.has(I.base(k)):
+		option("Выключить свет" if I.base(k) == "lamp" and g.me.get("light", false) else I.ITEMS[I.base(k)][2], task.bind(k, k))
+		option("На склад", send.bind(code("store", k)))
+	var buy = not owned and I.ITEMS.has(k)
+	option("Повернуть на 90°", rotate_piece)
+	place_btn = option("Купить за %d ₽" % I.ITEMS[k][1] if buy else "Поставить", commit)
+	option("Отмена", switch_to.bind(1))
+	candidate = preview.layout.get(k, [1.5, 2.25, 0]).duplicate()
+	at_point(Vector2(candidate[0], candidate[1]))
+
+func rotate_piece():
+	candidate[2] = (int(candidate[2]) + 1) % 4
+	at_point(Vector2(candidate[0], candidate[1]))
+
+func at_point(point):
+	if item == "" or busy(): return
+	candidate[0] = point.x
+	candidate[1] = point.y
+	var reason = I.valid(n, preview.layout, item, candidate, preview.plan)
+	valid = reason == ""
+	preview.ghost(item, candidate, valid)
+	details.text = "Коснитесь пола или перетащите мебель • зелёный — можно ставить" if valid else reason + " • выберите другую точку"
+	place_btn.disabled = not valid
+
+func code(op, key):
+	return "flat:%d:%d:%s:%s" % [n, room_index, op, key]
+
+func commit():
+	if not valid or busy(): return
+	var op = "buy" if I.ITEMS.has(item) and not g.me.get("furniture", {}).has(item) else "place"
+	var cmd = code(op, item) + ":%d:%d:%d" % [roundi(candidate[0] * 4), roundi(candidate[1] * 4), candidate[2]]
+	if op == "buy": preload("res://purchase.gd").ask(self, g, I.name_of(item), I.price(item), send.bind(cmd))
+	else: send(cmd)
+
+func base_task(k, key):
+	if busy(): return
+	room_index = {"bed": mini(1, Housing.kind(n)), "sofa": 2, "desk": 3}[k]
+	preview.editing = ""
+	preview.actor.show()
+	preview.ghost(k, preview.layout[k], true)
+	task(key, "")
+
+func task(key, k):
+	if busy(): return
+	if k != "":
+		preview.editing = ""
+		preview.actor.show()
+		preview.ghost(k, preview.layout[k], true)
+	if not preview.perform(room_index, key, k):
+		details.text = "Нет прохода к предмету"
+		return
+	pending_action = code("use" if k != "" else "do", key)
+	details.text = "Выполняется • " + (I.ITEMS[I.base(k)][2] if k != "" else I.EXTRA.get(key, I.Life.VERBS.get(key, key)))
+	clear_list()
+
+func submit_task():
+	var cmd = pending_action
+	pending_action = ""
+	send(cmd)
+
+func send(cmd):
+	if busy(): return
+	wait_seq = int(g.me.seq) + 1
+	g.command(cmd)
+
+func _process(_dt):
+	if awaiting >= 0 and g.me.get("seq", -1) >= awaiting:
+		awaiting = -1
+		feedback = g.me.msg
+		refresh()
+	if visible and not active and not stairs and not plot_active:
+		var rec = g.latest.get("estate", {}).get(str(n), {})
+		var stamp = str([rec, g.latest.occupied.has(float(n)), int(g.latest.minutes / 1440)])
+		if last_stamp != "" and stamp != last_stamp:
+			last_stamp = stamp
+			refresh()
+		elif is_instance_valid(lease_label) and rec.has("lease"): lease_label.text = lease_text(rec)
+		last_stamp = stamp
+	if not active or not visible: return
+	if g.me.is_empty() or g.me.room != n or g.me.place != "home":
+		hide()
+		return
+	if wait_seq >= 0 and g.me.seq >= wait_seq:
+		wait_seq = -1
+		feedback = g.me.msg
+		item = ""
+		refresh()
+
+func ask(op):
+	if op == "buy":
+		plot()
+		return
+	if awaiting >= 0 or g.moving() or not g.queue.is_empty():
+		feedback = "Сначала дождитесь завершения действий."
+		refresh()
+		return
+	var price = g.latest.prices
+	var wording = {"leave": "Освободить квартиру? Оплата аренды не возвращается.", "move": "Заселиться бесплатно?", "rent": "Снять за %d ₽? Разовая оплата." % Housing.fee(n, price), "sell": "Продать городу за %d ₽?" % Housing.resale(n, price), "list": "Сдать другому игроку за %d ₽ при заселении?" % Housing.fee(n, price), "unlist": "Снять объявление?"}
+	var rec = g.latest.estate.get(str(n), {})
+	var fee = Market.rent(rec, Housing.fee(n, price))
+	wording.sell = "Продать городу за %d ₽? Цена меняется ежедневно.\nОтделка будет утрачена, мебель останется на складе." % sale_price(rec)
+	wording.npc = "Сдать жителю за %d ₽ в день на 7 дней?\nПодбор займёт час игрового времени. Первый платёж при въезде." % fee
+	wording.stop = "Остановить поиск или выселить жильца?\nБудущие начисления прекратятся."
+	wording.list = "Сдать другому игроку за %d ₽ при заселении?" % fee
+	wording.rent = "Снять за %d ₽? Разовая оплата." % fee
+	wording.land = "Купить землю на Садовой за %d ₽? Дом строится отдельно." % Market.LAND
+	wording.upper = "Построить второй этаж с лестницей за %d ₽?\nПосле этого площадь основания изменить нельзя." % (rec.get("tiles", "").count("1") * Lots.UNIT)
+	for item in Market.PRICES:
+		wording[item] = "%s • списать %d ₽?" % [Market.LABELS[item], Market.PRICES[item]]
+	var confirm = ConfirmationDialog.new()
+	add_child(confirm)
+	confirm.title = Housing.unit(n)
+	confirm.dialog_text = wording[op] + ("\nПрежнее жильё освободится." if g.me.room and op in ["move", "rent"] else "")
+	confirm.ok_button_text = "Подтвердить"
+	confirm.cancel_button_text = "Отмена"
+	confirm.confirmed.connect(submit.bind(op, sale_price(rec)))
+	confirm.canceled.connect(confirm.queue_free)
+	confirm.popup_centered(Vector2i(568, 195))
+
+func submit(op, quote = -1):
+	if awaiting >= 0: return
+	sample = ""
+	if n >= 30 or op in ["npc", "stop"]:
+		if op in ["move", "leave", "rent", "visit"]: hide()
+		else: awaiting = int(g.me.seq) + 1
+	else: hide()
+	var cmd = "estate:%s:%d" % [op, n]
+	if op == "sell" and quote >= 0: cmd += ":" + str(quote)
+	g.command(cmd)
+
+const Lots = preload("res://lots.gd")
+var bits = ""
+var prior = ""
+var squares = []
+var amount_label
+var lot_buy
+var warning
+var plot_active = false
+func plot():
+	plot_active = true
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	prior = g.latest.estate.get(str(n), {}).get("tiles", "")
+	bits = prior if prior != "" else Lots.rect(2, 5)
+	var head = HBoxContainer.new()
+	body.add_child(head)
+	label(head, Housing.unit(n) + "    •    1 м² = 1 000 ₽", 21)
+	head.add_spacer(false)
+	btn(head, "Назад", refresh)
+	var row = HBoxContainer.new()
+	body.add_child(row)
+	row.add_theme_constant_override("separation", 24)
+	var grid = GridContainer.new()
+	grid.columns = Lots.W
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	row.add_child(grid)
+	squares.clear()
+	for i in range(Lots.W * Lots.D):
+		var b = Button.new()
+		b.custom_minimum_size = Vector2(39, 39)
+		b.pressed.connect(toggle_cell.bind(i))
+		grid.add_child(b)
+		squares.append(b)
+	var tools = VBoxContainer.new()
+	row.add_child(tools)
+	label(tools, "Расширение" if prior != "" else ("План дома" if n >= 30 else "Квартира без отделки"), 21)
+	label(tools, "Касайтесь клеток на плане.\nЗолотая клетка — вход.", 16)
+	var presets = HBoxContainer.new()
+	tools.add_child(presets)
+	for v in [Vector2i(2, 5), Vector2i(5, 5), Vector2i(10, 10)]:
+		btn(presets, "%d×%d" % [v.x, v.y], preset.bind(v))
+	btn(tools, "Сбросить", preset.bind(Vector2i(1, 1)))
+	amount_label = label(tools, "", 18)
+	warning = label(tools, "", 15)
+	warning.modulate = Color("ffd589")
+	lot_buy = btn(tools, "Купить", confirm_plot)
+	label(tools, "Без мебели и отделки", 15)
+	paint_grid()
+
+func toggle_cell(i):
+	if i == Lots.GATE or (prior != "" and prior[i] == "1"): return
+	bits[i] = "0" if bits[i] == "1" else "1"
+	paint_grid()
+
+func preset(v):
+	bits = Lots.rect(v.x, v.y)
+	for i in range(prior.length()):
+		if prior[i] == "1": bits[i] = "1"
+	paint_grid()
+
+func paint_grid():
+	for i in range(bits.length()):
+		var s = StyleBoxFlat.new()
+		s.bg_color = Color("efb653" if i == Lots.GATE else ("547a99" if prior != "" and prior[i] == "1" else ("2bb59a" if bits[i] == "1" else "234353")))
+		s.set_corner_radius_all(5)
+		for state in ["normal", "hover", "pressed", "focus"]: squares[i].add_theme_stylebox_override(state, s)
+	var count = bits.count("1")
+	var cost = (count - prior.count("1")) * Lots.UNIT
+	amount_label.text = "Площадь   %d м²\nНаличные   %d ₽\nОстаток   %d ₽" % [count, g.me.cash, g.me.cash - cost]
+	warning.text = Lots.check(bits, prior)
+	if warning.text == "" and g.me.cash < cost: warning.text = "Не хватает %d ₽" % (cost - g.me.cash)
+	lot_buy.disabled = warning.text != ""
+	lot_buy.text = "Купить за %d ₽" % cost
+
+func confirm_plot():
+	if lot_buy.disabled: return
+	var box = ConfirmationDialog.new()
+	add_child(box)
+	box.title = Housing.unit(n)
+	box.dialog_text = "Итого %d м². Списать %d ₽?\nЗаселение отдельно, через «Мои объекты»." % [bits.count("1"), (bits.count("1") - prior.count("1")) * Lots.UNIT]
+	box.confirmed.connect(order_plot.bind(bits))
+	box.canceled.connect(box.queue_free)
+	box.popup_centered(Vector2i(550, 190))
+
+func order_plot(mask):
+	if awaiting >= 0 or g.moving() or not g.queue.is_empty(): return
+	if n >= 30: awaiting = int(g.me.seq) + 1
+	else: hide()
+	g.command("estate:%s:%d:%s" % ["expand" if prior != "" else "plot", n, mask])
+
+func sale_price(rec):
+	return Market.sale(rec, 0 if n >= 30 else Housing.resale(n, g.latest.prices), g.latest.prices, g.latest.minutes)
+
+func lease_text(rec):
+	var lease = rec.get("lease", {})
+	var text = "Доход от жителей • %d ₽" % rec.get("income", 0)
+	if lease:
+		var who = Market.Residents.citizen(int(lease.tenant))[0] if lease.has("tenant") else "Ищем жильца"
+		var remaining = maxi(0, lease.next - int(g.latest.minutes))
+		text = "%s • %d ₽/день • %d из 7 • %d ч %02d мин\n" % [who, lease.rate, lease.paid, remaining / 60, remaining % 60] + text
+	return text
+
+func lease_info(center, rec):
+	lease_label = label(center, lease_text(rec), 15)
+	lease_label.modulate = Color("8fe3c0")
+
+func enter_house():
+	if awaiting >= 0 or g.queue_slots() >= 6:
+		feedback = "Дождитесь завершения действий"
+		refresh()
+		return
+	submit("visit")
+
+func submit_exit():
+	hide()
+	g.command("leave_flat")
+
+func garden_page(on):
+	sample = ""
+	courtyard = on
+	refresh()
+
+func draw_property(main, center, rec):
+	var mine_here = mine(n)
+	var built = rec.has("tiles")
+	var busy = g.latest.occupied.has(float(n))
+	var area = rec.get("tiles", "").count("1")
+	var floors = 2 if rec.get("upper", false) else 1
+	var title = "Свободный участок" if not rec else ("Ваша земля" if mine_here else "Частный участок")
+	if built: title = "%d м² • %d эт. • " % [area * floors, floors] + ("Ваш дом" if mine_here else "Дом")
+	label(center, Housing.address(n - 21) + "    /    " + title, 18)
+	var frame = SubViewportContainer.new()
+	frame.custom_minimum_size = Vector2(490, 282)
+	frame.stretch = true
+	center.add_child(frame)
+	var view = SubViewport.new()
+	view.own_world_3d = true
+	frame.add_child(view)
+	var camera = Camera3D.new()
+	view.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 14.3
+	camera.position = [Vector3(9, 11, -17), Vector3(-10, 12, -17), Vector3(0, 23, -4), Vector3(11, 13, 16)][angle]
+	camera.look_at(Vector3(0, 2.3, 0))
+	var env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("244453")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.68
+	camera.environment = env
+	var sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, 155, 0)
+	view.add_child(sun)
+	var model = rec.duplicate(true)
+	if not courtyard or not built or not mine_here or rec.has("lease"): sample = ""
+	if sample == "upper" and floors > 1 or rec.get("extras", {}).has(sample): sample = ""
+	if sample and not original:
+		if sample == "upper": model.upper = true
+		else: model.extras[sample] = true
+	preload("res://cottages.gd").create(g, view, n - 30, model)
+	if courtyard and built and mine_here and not rec.has("lease"):
+		var row = HBoxContainer.new()
+		center.add_child(row)
+		btn(row, "Ракурс", rotate_plot)
+		if sample:
+			var price = area * Lots.UNIT if sample == "upper" else Market.PRICES[sample]
+			var part = Market.LABELS.get(sample, "Второй этаж")
+			label(center, ("Сейчас" if original else "Предпросмотр") + " • " + part, 17)
+			btn(row, "После" if original else "До", compare)
+			btn(row, "Установить • %d ₽" % price, ask.bind(sample)).disabled = original
+		else: label(center, "Выберите улучшение для просмотра", 16)
+	elif built and not rec.has("lease") and (g.me.room == n or (mine_here and not busy)):
+		if g.me.room == n and g.me.place == "home":
+			btn(center, "Вернуться в дом", hide)
+		else:
+			btn(center, "Войти в дом", enter_house)
+
+	var rate = Market.rent(rec, Housing.fee(n, g.latest.prices))
+	if rec.has("lease") or rec.get("income", 0): lease_info(center, rec)
+	if rec.get("listed", false): label(center, "Объявление для игроков", 15)
+	if not rec: label(center, "Земля • 8 000 ₽    /    Строительство • 1 000 ₽/м²", 16)
+	elif not built: label(center, "Выберите площадь и нарисуйте план первого этажа.", 16)
+	elif not rec.has("lease") and not courtyard:
+		label(center, ("Вы живёте здесь" if g.me.room == n else "Занято" if busy else ("Сдаётся игрокам" if rec.listed else "Аренда")) + " • %d ₽" % rate, 16)
+	if feedback: label(center, feedback.left(48), 14)
+	controls = VBoxContainer.new()
+	main.add_child(controls)
+	controls.custom_minimum_size.x = 214
+	if not rec:
+		btn(controls, "Купить землю", ask.bind("land"))
+		return
+	if rec.has("lease"):
+		if mine_here: btn(controls, "Завершить аренду", ask.bind("stop"))
+		return
+	if courtyard and mine_here and built:
+		btn(controls, "‹ К дому", garden_page.bind(false))
+		for item in Market.PRICES:
+			var installed = rec.extras.has(item)
+			btn(controls, Market.LABELS[item] + ("  ✓" if installed else "\n%d ₽" % Market.PRICES[item]), inspect_part.bind(item)).disabled = installed
+		return
+	if g.me.room == n:
+		if g.me.has("return_room"): btn(controls, "Выйти во двор", submit_exit)
+		else:
+			btn(controls, "Освободить", ask.bind("leave"))
+	elif busy:
+		label(controls, "Дом занят")
+		return
+	elif not mine_here:
+		if rec.listed: btn(controls, "Снять • %d ₽" % rate, ask.bind("rent"))
+		return
+	if not mine_here: return
+	if not built:
+		btn(controls, "Построить дом", plot)
+	elif rec.listed:
+		btn(controls, "Снять объявление", ask.bind("unlist"))
+	else:
+		if not busy: btn(controls, "Переехать сюда", ask.bind("move"))
+		if floors == 1:
+			btn(controls, "Расширить", plot)
+			btn(controls, "Второй этаж", inspect_part.bind("upper"))
+		btn(controls, "Двор и крыша", garden_page.bind(true))
+		if not busy:
+			btn(controls, "Сдать жителю", ask.bind("npc"))
+			btn(controls, "Сдать игроку", ask.bind("list"))
+	if not busy and not rec.listed: btn(controls, "Продать • %d ₽" % sale_price(rec), ask.bind("sell"))

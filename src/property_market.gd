@@ -1,0 +1,125 @@
+extends RefCounted
+const Lots = preload("res://lots.gd")
+const Residents = preload("res://residents.gd")
+const LAND = 8000
+const X = [-26, -16, 16, 26]
+const PRICES = {"roof": 2500, "fence": 1500, "garage": 5000, "garden": 1200, "patio": 1800}
+const LABELS = {"roof": "Скатная крыша", "fence": "Забор и ворота", "garage": "Гараж", "garden": "Сад", "patio": "Терраса"}
+const TERM = 7
+
+static func minute(world):
+	return 480 + int(world.get("seconds", 0) * 0.8)
+
+static func rent(rec, base):
+	if not rec.has("land"): return base
+	return 450 + rec.get("tiles", "").count("1") * 12 * (2 if rec.get("upper", false) else 1) + rec.get("extras", {}).size() * 100
+
+static func sale(rec, base, prices, m):
+	var value = base
+	if rec.has("tiles"): value = int(rec.tiles.count("1") * Lots.UNIT * prices.estate.resale / 100)
+	if rec.has("land"):
+		if rec.get("upper", false): value *= 2
+		value += int((LAND + rec.get("spent", 0)) * prices.estate.resale / 100)
+	return int(value * [100, 103, 107, 102, 98, 95, 99][int(m / 1440) % 7] / 100)
+
+static func lease(p, rec, op, fee, m):
+	if rec.get("owner", -1) != p.id: return "Только для собственника"
+	if op == "stop":
+		if not rec.has("lease"): return "Нет объявления"
+		rec.erase("lease")
+		return "Аренда завершена. Уже полученная плата остаётся у вас"
+	if rec.has("lease") or rec.get("listed", false): return "Сначала снимите объявление"
+	if rec.has("land") and not rec.has("tiles"): return "Сначала постройте дом"
+	rec.lease = {"next": m + 60, "rate": fee, "paid": 0}
+	return "Поиск жильца • %d ₽ в день" % fee
+
+static func settle(world):
+	var m = minute(world)
+	var used = {}
+	var owners = {}
+	for p in world.players.values():
+		owners[int(p.id)] = p
+		used[p.get("household", {}).get("id", "")] = true
+		for ancestor in p.get("lineage", []): used[ancestor.id] = true
+	for rec in world.get("estate", {}).values():
+		if rec.has("lease") and rec.lease.has("tenant"): used[rec.lease.tenant] = true
+	for address in world.get("estate", {}):
+		var rec = world.estate[address]
+		if not rec.has("lease") or not owners.has(int(rec.owner)): continue
+		var contract = rec.lease
+		if m < contract.next: continue
+		if not contract.has("tenant"):
+			for j in range(Residents.COUNT):
+				var id = str((int(address) * 17 + int(contract.next / 1440) + j) % Residents.COUNT)
+				if not used.has(id):
+					used[id] = true
+					contract.tenant = id
+					break
+			if not contract.has("tenant"): continue
+		var days = mini(TERM - int(contract.paid), 1 + int((m - contract.next) / 1440))
+		var amount = days * contract.rate
+		owners[int(rec.owner)].cash += amount
+		rec.income = rec.get("income", 0) + amount
+		contract.paid += days
+		contract.next += days * 1440
+		if contract.paid == TERM and m >= contract.next: rec.erase("lease")
+
+static func switch_level(p):
+	var id = str(int(p.room))
+	var second = str(int(p.room) + 100)
+	for bag in [p.plans, p.layouts]:
+		var current = bag[id]
+		bag[id] = bag[second]
+		bag[second] = current
+	p.upstairs = not p.get("upstairs", false)
+	return "Второй этаж" if p.upstairs else "Первый этаж"
+
+static func build(p, n, world, op, arg):
+	var id = str(n)
+	var rec = world.estate.get(id, {})
+	if op == "land":
+		if rec: return "Участок уже куплен"
+		if p.cash < LAND: return "Недостаточно денег"
+		p.cash -= LAND
+		world.estate[id] = {"land": true, "owner": p.id, "listed": false, "finish": 0, "extras": {}, "spent": 0}
+		return "Участок куплен • выберите площадь дома"
+	if rec.get("owner", -1) != p.id: return "Сначала купите участок"
+	if rec.listed or rec.has("lease"): return "Сначала снимите объявление"
+	if op == "plot" or op == "expand":
+		if rec.has("tiles") != (op == "expand"): return "Проверьте план дома"
+		if rec.get("upper", false): return "Расширяйте первый этаж до постройки второго"
+		var old = rec.get("tiles", "")
+		var error = Lots.check(arg, old)
+		if error != "": return error
+		var cost = (arg.count("1") - old.count("1")) * Lots.UNIT
+		if p.cash < cost: return "Недостаточно денег"
+		if not p.has("plans"): p.plans = {}
+		if not p.has("layouts"): p.layouts = {}
+		if old == "":
+			p.plans[id] = Lots.plan(arg)
+			p.layouts[id] = {}
+		else:
+			var updated = p.plans[id].duplicate(true)
+			updated.tiles = arg
+			for k in updated.edges:
+				if Lots.edge(p.plans[id], k) == 1 and Lots.edge(updated, k) == 2: return "Не расширяйте через окно"
+			p.plans[id] = updated
+		rec.tiles = arg
+		p.cash -= cost
+		return "Дом • %d м²" % arg.count("1")
+	if not rec.has("tiles"): return "Сначала постройте дом"
+	if op == "upper":
+		if rec.get("upper", false): return "Второй этаж уже есть"
+		var price = rec.tiles.count("1") * Lots.UNIT
+		if p.cash < price: return "Недостаточно денег"
+		p.cash -= price
+		rec.upper = true
+		p.plans[str(n + 100)] = Lots.plan(rec.tiles)
+		p.layouts[str(n + 100)] = {}
+		return "Второй этаж и лестница готовы"
+	if not PRICES.has(op) or rec.extras.has(op): return "Недоступно"
+	if p.cash < PRICES[op]: return "Недостаточно денег"
+	p.cash -= PRICES[op]
+	rec.spent += PRICES[op]
+	rec.extras[op] = true
+	return LABELS[op] + " • готово"

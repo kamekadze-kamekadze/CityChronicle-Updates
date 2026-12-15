@@ -1,0 +1,164 @@
+extends RefCounted
+const Market = preload("res://property_market.gd")
+const X = [-27, -22, -11, -5, 5, 11, 22, 27]
+const FINISH = ["Морской", "Терракота", "Лесной", "Лавандовый"]
+const PAINT = ["6196ab", "cb7959", "548877", "8579aa"]
+const BOARDS = ["b38b67", "d6af80", "9e795d", "bfa697"]
+
+static func building(room):
+	if room >= 30: return int(room) - 21
+	return 0 if room <= 5 else 1 + int((room - 6) / 3)
+
+static func floor_no(room):
+	return int(room) if room <= 5 else 1 + int(room - 6) % 3
+
+static func address(b):
+	if b >= 9: return "Садовая, %d" % (b - 8)
+	return "Центральная, 7" if b == 0 else "Северная, %d" % b
+
+static func unit(room):
+	if room >= 30: return address(building(room)) + " • дом"
+	return "%s • этаж %d" % [address(building(room)), floor_no(room)]
+
+static func porch(p, b):
+	if b >= 9 and b <= 12:
+		p.place = "porch"
+		p.porch = b
+		p.tx = Market.X[b - 9] * 4
+		p.tz = 240
+		return address(b)
+	if b < 1 or b > X.size(): return "Адрес не найден"
+	p.place = "porch"
+	p.porch = b
+	p.tx = X[b - 1] * 4
+	p.tz = -80
+	return address(b)
+
+static func enter(p):
+	p.erase("tx")
+	p.erase("tz")
+	p.place = "home"
+	return "Вход • " + unit(p.room)
+
+const TYPES = ["Студия", "Однокомнатная", "Двухкомнатная", "Трёхкомнатная"]
+
+static func kind(n):
+	if n >= 30: return 3
+	return [0, 1, 2, 3, 3][int(n) - 1] if n <= 5 else (building(n) + floor_no(n) - 2) % 4
+
+static func fee(n, prices):
+	if n >= 30: return 1200
+	var e = prices.estate
+	return int(e.center[int(n) - 1]) if n <= 5 else int(e.north[kind(n)] + (floor_no(n) - 1) * e.floor_step)
+
+static func cost(n, prices):
+	return int(fee(n, prices) * prices.estate.months)
+
+static func resale(n, prices):
+	return int(cost(n, prices) * prices.estate.resale / 100)
+
+static func vacate(p):
+	p.room = 0
+	p.finish = 0
+	if p.place == "home":
+		p.place = "lobby"
+		p.tx = 24
+		p.tz = 9
+
+const Lots = preload("res://lots.gd")
+static func trade(p, a, world, prices, local_only = false):
+	var parts = a.split(":")
+	if parts.size() not in [3, 4] or not parts[2].is_valid_int(): return "Неверный адрес"
+	var n = int(parts[2])
+	if n < 1 or n > 33: return "Нет квартиры"
+	var b = building(n)
+	var id = str(n)
+	var rec = world.estate.get(id, {})
+	var owner = rec.get("owner", -1)
+	var mine = owner == p.get("id", -2)
+	var resident = null
+	var seller = null
+	for u in world.players.values():
+		if u.room == n or u.get("return_room", 0) == n: resident = u
+		if u.id == owner: seller = u
+	var op = parts[1]
+	if rec.has("lease") and op != "stop": return "Сначала завершите аренду жителю"
+	if op in ["npc", "stop"]:
+		if resident != null: return "Жильё занято"
+		return Market.lease(p, rec, op, Market.rent(rec, fee(n, prices)), Market.minute(world))
+	if n >= 30:
+		if op in ["land", "upper", "plot", "expand"] or Market.PRICES.has(op):
+			if resident != null and resident.id != p.id: return "Жильё занято"
+			return Market.build(p, n, world, op, parts[3] if parts.size() == 4 else "")
+		if not rec.has("tiles") and op != "sell": return "На участке ещё нет дома"
+	if op in ["plot", "expand"] and parts.size() == 4:
+		return Lots.purchase(p, n, world, parts[3], op == "expand")
+	if op == "visit":
+		if n >= 30 and p.room == n:
+			return enter(p)
+		if n < 30 or not mine or resident != null or p.has("return_room"): return "Дом недоступен"
+		if p.get("upstairs", false): Market.switch_level(p)
+		if p.room:
+			p.return_room = p.room
+			p.return_finish = p.get("finish", 0)
+		p.room = n
+		p.finish = rec.get("finish", 0)
+		return enter(p)
+	if p.has("return_room") and op in ["leave", "move", "rent"]: return "Сначала выйдите из дома во двор"
+	if op == "leave":
+		if p.room != n: return "Вы здесь не живёте"
+		if p.get("upstairs", false): Market.switch_level(p)
+		vacate(p)
+		if b: porch(p, b)
+		return "Квартира освобождена"
+	if op == "buy":
+		if not rec.is_empty(): return "У квартиры уже есть собственник"
+		if resident != null and p.room != n: return "Квартира уже занята"
+		return "Обновите игру и выберите площадь"
+	if op in ["sell", "list", "unlist"]:
+		if not mine: return "Только для собственника"
+		if resident != null: return "Сначала освободите квартиру"
+		if op == "sell":
+			var amount = Market.sale(rec, 0 if n >= 30 else resale(n, prices), prices, Market.minute(world))
+			if parts.size() == 4 and parts[3] != str(amount): return "Цена изменилась. Обновите предложение"
+			for key in [id, str(n + 100)]:
+				p.get("plans", {}).erase(key)
+				p.get("layouts", {}).erase(key)
+			world.estate.erase(id)
+			p.cash += amount
+			return "Продано городу • +%d ₽" % amount
+		rec.listed = op == "list"
+		return "Жильё доступно для аренды" if rec.listed else "Объявление снято"
+	if op not in ["rent", "move"]: return "Неизвестная операция"
+	if local_only:
+		if b == 0 and not p.place in ["home", "lobby"]: return "Подойдите к дому №7"
+		if b != 0 and (p.place != "porch" or p.get("porch", 0) != b): return "Подойдите к подъезду"
+	if p.room == n: return enter(p)
+	if resident != null: return "Квартира уже занята"
+	if op == "move" and not mine: return "Только для собственника"
+	if not mine and not rec.is_empty() and ( not rec.listed or seller == null): return "Квартира не сдаётся"
+	var rent_price = 0 if mine else Market.rent(rec, fee(n, prices))
+	if p.cash < rent_price: return "Недостаточно денег"
+	if p.get("upstairs", false): Market.switch_level(p)
+	p.cash -= rent_price
+	if seller != null:
+		seller.cash += rent_price
+		rec.listed = false
+	if not mine and rec.has("tiles"):
+		if not p.has("plans"): p.plans = {}
+		if not p.has("layouts"): p.layouts = {}
+		if p.plans.get(id, {}).get("tiles", "") != rec.tiles:
+			p.plans[id] = Lots.plan(rec.tiles)
+			p.layouts[id] = {}
+	elif not rec.has("tiles") and p.get("plans", {}).get(id, {}).has("tiles"):
+		p.plans.erase(id)
+		p.layouts.erase(id)
+	if not mine and rec.get("upper", false):
+		var second = str(n + 100)
+		if p.plans.get(second, {}).get("tiles", "") != rec.tiles:
+			p.plans[second] = Lots.plan(rec.tiles)
+			p.layouts[second] = {}
+	p.room = n
+	p.finish = rec.get("finish", b % 4)
+	enter(p)
+	return "Ключи получены • " + unit(n)

@@ -1,0 +1,259 @@
+extends RefCounted
+const Fashion = preload("res://fashion.gd")
+
+
+const LINES = [
+	[9, -11, 2.25, -5, 2.5, 5, 2.5, 11, 2.25, 8, 5.75, -8, 5.75], 
+	[5, 0, -12, 0, -5, -2.75, 2.25, 2.75, 2.25, 0, -5], 
+	[7, -27, 5.5, -15, 5.5, -6, 5.75], 
+	[7, 6, 5.75, 15, 5.5, 27, 5.5], 
+	[12, -27, 12.75, -14, 13.5, 0, 12.5, 14, 13.5, 27, 12.5], 
+	[6, -7, 14, 0, 14, 7, 14, 6.5, 22.75, -6.5, 22.75], 
+	[4, -20, 4, -20, 13, -14, 13.75], 
+	[4, 20, 4, 20, 13, 24, 13.75], 
+	[3, 2.25, 5.75, 2.25, 13.5, 0, 15], 
+	[9, -27, -13, -12, -13, 0, -13, 15, -13, 27, -13], 
+	[9, -27, -20, -13, -20, 0, -20, 14, -20, 27, -20], 
+	[10, -28, -28, -17, -28, 0, -28, 17, -28, 28, -28], 
+	[5, -6, -34, 6, -34, 0, -34, 0, -28], 
+	[3, -17, -13, -17, -28], 
+	[3, 17, -13, 17, -28], 
+	[3, 0, -13, 0, -28], 
+	[5, -30.75, -18, -30.75, 4], 
+	[7, -57, 24, -38, 24, -15, 23, -2, 23, 15, 23, 25, 23], 
+	[4, -56, 24, -56, 46, -40, 46], 
+	[4, -21, 24, -21, 46], 
+	[4, 21, 24, 21, 46], 
+	[12, -58, 46, -35, 46, -20, 46, 0, 46, 20, 46], 
+	[5, -21, 46, -16, 60, 0, 60, 16, 60, 21, 46], 
+	[4, -21, 60, -12, 60], 
+	[4, 11, 60, 21, 60], 
+	[4, -57, 46, -49, 46], 
+	[4, 84, 60, 92, 60], 
+	[5, -8, 45.5, 8, 45.5], 
+	[7, 18, 59, 42, 58, 66, 54, 90, 60]]
+const SHIRTS = ["bf5546", "2b918a", "334965", "db9741", "7557a1", "577a4a", "df737f", "4d85b2", "f2dec0", "995343"]
+const SKINS = ["ffcf9a", "c3825e", "f1b283", "8f543c"]
+const HAIR = ["412d26", "261f27", "cb8e4d", "83523d", "dbbb94"]
+const PANTS = ["2e3950", "474455", "586782", "79564b"]
+const LIMIT = 24
+const PARTS = 26
+var node
+var mesh = MultiMesh.new()
+var circuits = []
+var nearby = []
+var visible_positions = []
+var visible_ids = []
+const R = preload("res://residents.gd")
+var talking = -999
+var known = {}
+var travel = {}
+var known_key = ""
+func update_known(game):
+	var p = game.me
+	var m = int(game.latest.get("minutes", 480))
+	var book = p.get("friends", {})
+	var partner = p.get("household", {}).get("id", "")
+	var key = str([m, p.get("name", ""), book.size(), p.get("household", {}).get("partner_active", false), p.get("lineage", []).size(), p.get("meeting", {}), p.get("encounter", {}), partner])
+	if key == known_key: return
+	known_key = key
+	refresh = 0
+	known.clear()
+	for id in book:
+		var i = int(id)
+		if i < 8: continue
+		var state = R.status(p, i, m)
+		if state[0] in ["home", "yard"]:
+			known[i - 8] = null
+		elif state.size() > 4:
+			known[i - 8] = Vector3(state[4].x, 0, state[4].y)
+		else:
+			var end = game.boulevard.destination(i % 8, state[0])
+			if state[3] >= 1:
+				known[i - 8] = game.roads.point(end)
+			else:
+				var route = str([i % 8, state[2], state[0]])
+				if not travel.has(route):
+					travel[route] = game.roads.grid.get_id_path(game.boulevard.destination(i % 8, state[2]), end)
+				var path = travel[route]
+				if path: known[i - 8] = game.roads.point(path[int(state[3] * (path.size() - 1))])
+	for generation in p.get("lineage", []):
+		if int(generation.id) >= 8: known[int(generation.id) - 8] = null
+	if int(partner) >= 8: known[int(partner) - 8] = null
+
+var spot = Vector3.ZERO
+var delays = {}
+func pause_person(id, point):
+	talking = id
+	spot = point
+	refresh = 0
+func resume_person():
+	talking = -999
+	refresh = 0
+var crossing = []
+var count = 0
+var cursor = 0
+var root_pose
+var ready = false
+var age = 0.0
+var refresh = 0.0
+var pose_delay = 0.0
+var last = Vector3.INF
+var night = false
+
+func init(game):
+	node = MultiMeshInstance3D.new()
+	node.set_meta("mobile", true)
+	game.add_child(node)
+	var sphere = SphereMesh.new()
+	sphere.radial_segments = 8
+	sphere.rings = 5
+	sphere.height = 2.0
+	sphere.radius = 0.5
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.use_colors = true
+	mesh.mesh = sphere
+	mesh.instance_count = LIMIT * PARTS
+	mesh.visible_instance_count = 0
+	node.multimesh = mesh
+	var mat = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	node.material_override = mat
+	var roads = game.roads
+	for line in LINES:
+		var points = []
+		for j in range(1, line.size(), 2):
+			var cell = roads.nearest(Vector2(line[j], line[j + 1]))
+			if not points.is_empty():
+				var path = roads.grid.get_id_path(points.back(), cell)
+				for u in range(1, path.size()): points.append(path[u])
+			else: points.append(cell)
+		var pts = PackedVector3Array()
+		for cell in points: pts.append(roads.point(cell))
+		var length = pts.size() - 1
+		if length < 2: continue
+		for j in range(line[0]):
+			var id = circuits.size()
+			var offset = fmod(float(j) / line[0] + 0.037 * line[1] + 0.217, 1.0)
+			var speed = 1.07 + fmod(absf(line[1] * 0.277 + line[2] * 0.125), 0.54)
+			circuits.append([pts, length, offset * length * 2, speed, id, j % 3 != 2])
+	ready = true
+
+func position(c, t):
+	if known.get(c[4]) != null: return known[c[4]]
+	t -= delays.get(c[4], 0.0)
+	var d = pingpong(c[2] + t * 4 * c[3], float(c[1]))
+	var index = mini(int(d), c[1] - 1)
+	return c[0][index].lerp(c[0][index + 1], d - index)
+
+static func closer(a, b): return a[0] < b[0]
+var fashion = []
+func tick(game, dt, focus):
+	fashion = game.latest.get("fashion", [])
+	if not game.running:
+		if ready: node.hide()
+		return
+	if not ready: init(game)
+	node.show()
+	update_known(game)
+	age += dt
+	if talking >= 0: delays[talking] = delays.get(talking, 0.0) + dt
+	pose_delay -= dt
+	refresh -= dt
+	var minutes = int(game.latest.get("minutes", 480)) % 1440
+	var dark = minutes < 360 or minutes >= 1320
+	if pose_delay > 0 and last.distance_squared_to(focus) < 9 and dark == night: return
+	pose_delay = 1.0 / 30.0
+	if refresh <= 0 or last.distance_squared_to(focus) > 9 or night != dark:
+		night = dark
+		last = focus
+		refresh = 0.22
+		nearby.clear()
+		var center = Vector3(focus.x, 0, focus.z)
+		for c in circuits:
+			if known.has(c[4]) and known[c[4]] == null: continue
+			if not known.has(c[4]) and night and not c[5] and c[4] != talking: continue
+			var dist = center.distance_squared_to(position(c, age))
+			if dist < 625: nearby.append([dist, c])
+		nearby.sort_custom(closer)
+	var max_count = 14 if game.district.quality == 0 else LIMIT
+	var hero = game.people.get(game.me.get("id", -1))
+	cursor = 0
+	visible_positions.clear()
+	visible_ids.clear()
+	crossing.clear()
+	for entry in nearby:
+		var c = entry[1]
+		if game.cottages.resting.has(c[4] + 8) and c[4] != talking: continue
+		var pos = position(c, age)
+		var front = position(c, age + 0.14) - pos
+		var yaw = atan2(front.x, front.z)
+		if front.is_zero_approx(): front = Vector3.FORWARD
+		var offset = Vector3(front.z, 0, - front.x).normalized() * 0.21
+		if hero:
+			var delta = hero.position - pos
+			var lane = offset.normalized()
+			var side = delta.dot(lane)
+			if absf(side) < 1.0:
+				var gap = smoothstep(0.0, 1.6, 1.6 - absf(delta.dot(front.normalized())))
+				offset = offset.lerp(lane * (side + (0.9 if side < 0.21 else - 0.9)), gap)
+		var cell = Vector2i(roundi((pos.x + offset.x) * 4), roundi((pos.z + offset.z) * 4))
+		if game.roads.grid.region.has_point(cell) and not game.roads.grid.is_point_solid(cell): pos += offset
+		if c[4] == talking:
+			pos = spot
+			if hero:
+				var dir = hero.position - pos
+				yaw = atan2(dir.x, dir.z)
+		if pos.z >= 6.3 and pos.z <= 11.3 or absf(pos.z + 23.5) < 2.25: crossing.append(pos)
+		if visible_positions.size() >= max_count: continue
+		visible_positions.append(pos)
+		visible_ids.append(c[4])
+		draw_person(pos, yaw, c[4], 0.0 if c[4] == talking or known.has(c[4]) else age * c[3] * 5.4)
+	mesh.visible_instance_count = cursor
+	count = visible_positions.size()
+
+func part(loc, dims, tint, angle = 0.0):
+	mesh.set_instance_transform(cursor, root_pose * Transform3D(Basis(Vector3.RIGHT, angle).scaled_local(dims), loc))
+	mesh.set_instance_color(cursor, Color(tint).srgb_to_linear())
+	cursor += 1
+
+func draw_person(pos, yaw, id, t):
+	var step = sin(t)
+	var scale_factor = 0.91 + (id * 7 % 13) * 0.012
+	root_pose = Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(scale_factor, scale_factor, scale_factor)), pos + Vector3.UP * (0.025 * absf(step)))
+	var shirt = SHIRTS[id % SHIRTS.size()]
+	var skin = SKINS[(id / 3) % 4]
+	var hair = HAIR[(id / 2) % 5]
+	var outfit = int(fashion[id + 8]) if id + 8 < fashion.size() else 0
+	shirt = Fashion.tint(outfit, 0, shirt)
+	var pants = Fashion.tint(outfit, 1, PANTS[id % 4])
+	var shoes = Fashion.tint(outfit, 2, "ece5d7" if id % 3 else "382f33")
+	for side in [-1, 1]:
+		var swing = step * side * 0.51
+		var hip = Vector3(side * 0.13, 0.68, 0)
+		var knee = hip + Vector3(0, - 0.32, 0).rotated(Vector3.RIGHT, swing)
+		var bend = swing + maxf(0, side * cos(t)) * 0.5
+		var foot = knee + Vector3(0, - 0.29, 0).rotated(Vector3.RIGHT, bend)
+		part((hip + knee) * 0.5, Vector3(0.24, 0.235, 0.27), pants, swing)
+		part((knee + foot) * 0.5, Vector3(0.2, 0.207, 0.23), pants, bend)
+		part(foot + Vector3(0, 0, 0.06), Vector3(0.24, 0.09, 0.39), shoes, bend * 0.45)
+		var arm = Vector3(side * 0.32, 1.25, 0)
+		part(arm + Vector3(0, - 0.22, 0).rotated(Vector3.RIGHT, - swing), Vector3(0.21, 0.31, 0.25), shirt, - swing)
+		part(arm + Vector3(0, - 0.53, 0).rotated(Vector3.RIGHT, - swing), Vector3(0.16, 0.11, 0.17), skin)
+	part(Vector3(0, 0.96, 0), Vector3(0.66, 0.46, 0.46), shirt)
+	part(Vector3(0, 1.51, 0), Vector3(0.51, 0.28, 0.49), skin)
+	part(Vector3(0, 1.73, - 0.04), Vector3(0.56, 0.17, 0.53), hair)
+	part(Vector3(0, 1.56, - 0.15), Vector3(0.54, 0.23 if id % 2 else 0.39, 0.32), hair)
+	for side in [-1, 1]:
+		part(Vector3(0.105 * side, 1.54, 0.226), Vector3(0.052, 0.032, 0.04), "302330")
+	part(Vector3(0, 1.42, 0.23), Vector3(0.11, 0.016, 0.035), "a45e50")
+	var hat = Fashion.slot(outfit, 3)
+	if hat:
+		var col = Fashion.tint(outfit, 3, shirt)
+		part(Vector3(0, 1.84, 0), Vector3(0.6, 0.18, 0.59), col)
+		if hat == 1: part(Vector3(0, 1.78, 0.23), Vector3(0.57, 0.04, 0.54), col)
+		if hat == 2: part(Vector3(0, 2.03, 0), Vector3(0.16, 0.09, 0.16), "fff0d7")
+		if hat == 3: part(Vector3(0, 1.79, 0), Vector3(0.84, 0.06, 0.84), col)
+	if id % 4 == 1: part(Vector3(0, 1.04, - 0.25), Vector3(0.53, 0.34, 0.29), "85573a")
+	if id % 4 == 2: part(Vector3(0, 1.23, 0), Vector3(0.54, 0.12, 0.5), "ffcc72")

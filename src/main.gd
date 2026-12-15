@@ -1,0 +1,1849 @@
+extends Node3D
+const Fashion = preload("res://fashion.gd")
+
+const Life = preload("res://life.gd")
+var district = preload("res://district.gd").new()
+var tools_bar = HBoxContainer.new()
+var panel = VBoxContainer.new()
+var bars = {}
+var cafe_label
+const City = preload("res://city.gd")
+var landscape = preload("res://landscape.gd").new()
+var boulevard = preload("res://boulevard.gd").new()
+var touch_points = {}
+var gesture = false
+var tracking = true
+var portrait = preload("res://portrait.gd").new()
+var calendar = Label.new()
+var upcoming = HBoxContainer.new()
+var queue_key = ""
+var active_ring
+var latest = {}
+var sprint = false
+var jogging = false
+var link
+var info_until = 0
+var relay = LineEdit.new()
+var host_server
+var info = Label.new()
+var camera = Camera3D.new()
+var http = HTTPRequest.new()
+var ui = CanvasLayer.new()
+var page = "main"
+var pages = {}
+var updater = preload("res://updates.gd").new()
+var speed = Button.new()
+var voted = false
+var sensitivity = 1.0
+var menu = VBoxContainer.new()
+var bar = HBoxContainer.new()
+var actions = VBoxContainer.new()
+var hud_right = HBoxContainer.new()
+var quick = HBoxContainer.new()
+var extra = VBoxContainer.new()
+var street_btn
+var visit_target = 0
+var action_btn
+var update_btn
+var title = Label.new()
+var notice_time = 0.0
+var notice_text = ""
+var toast = Label.new()
+var page_names = {"network": "Сетевая игра", "host": "Создать игру", "join": "Подключение", "solo": "Одиночная игра", "options": "Настройки", "web": "Через интернет", "backups": "Копии мира", "updates": "Обновления"}
+var status = Label.new()
+var message = Label.new()
+var address = LineEdit.new()
+var invite = LineEdit.new()
+var nickname = LineEdit.new()
+var look = OptionButton.new()
+var capital = OptionButton.new()
+var profile = ConfigFile.new()
+var me = {}
+var queue = []
+var mobile = null
+var riding = null
+var ride_from = ""
+var pending = {}
+var running = false
+var delay = 0.0
+var people = {}
+var roads = preload("res://paths.gd").new()
+var marker
+var press = null
+var dragged = false
+var spots = {"square": Vector3(0, 0, 2), "home": Vector3(6, 0, -1), "cafe": Vector3(-6, 0, -1)}
+var palette = ["ef774e", "36aaab", "805fb4"]
+var yaw = 0.0
+var pitch = 0.56
+var focus = Vector3.ZERO
+var signature = ""
+const Housing = preload("res://housing.gd")
+const SERVICE_STEPS = ["coffee_counter", "take_cup", "coffee_table", "place_cup", "serve"]
+var handling = preload("res://handling.gd").new()
+var domestic = preload("res://domestic.gd").new()
+var apartment = []
+var tutorial = true
+
+func block(parent, pos, size3, color, round_shape = false):
+	var obj = MeshInstance3D.new()
+	obj.mesh = CylinderMesh.new() if round_shape else BoxMesh.new()
+	obj.scale = size3 * Vector3(1, 0.5 if round_shape else 1, 1)
+	obj.position = pos
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(color)
+	obj.material_override = mat
+	parent.add_child(obj)
+	return obj
+
+func caption(parent, pos, txt):
+	var l = Label3D.new()
+	l.text = txt
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = pos
+	l.font_size = 72
+	l.outline_size = 16
+	l.pixel_size = 0.006
+	l.visibility_range_begin = 7.0 if parent == self else 4.0
+	parent.add_child(l)
+
+func rounded(parent, pos, dims, color):
+	var obj = block(parent, pos, dims, color)
+	var sphere = SphereMesh.new()
+	sphere.radial_segments = 12
+	sphere.rings = 7
+	obj.mesh = sphere
+	return obj
+
+func citizen_style(i):
+	var base = preload("res://residents.gd").style(i)
+	var outfits = latest.get("fashion", [])
+	return Fashion.dressed(base, outfits[i]) if i >= 0 and i < outfits.size() else base
+
+func person(n, i, style = [0, 0, 0, 0]):
+	var fit = int(style[6]) if style.size() > 6 else 0
+	var face = int(style[5]) if style.size() > 5 else 0
+	var shape = int(style[4]) if style.size() > 4 else 0
+	var cloth = [palette[i], "47b99d", "ab415e", "45539c"][fit]
+	var shoes = ["342f32", "fff6ed", "673e27", "f1b550"][fit]
+	var outfit = Fashion.code(style)
+	var top = Fashion.slot(outfit, 0)
+	var hat = Fashion.slot(outfit, 3)
+	var boot = Fashion.slot(outfit, 2)
+	cloth = Fashion.tint(outfit, 0, cloth)
+	shoes = Fashion.tint(outfit, 2, shoes)
+	var pants = Fashion.tint(outfit, 1, "26394a")
+	var skin = Life.SKIN[int(style[3])]
+	var hair = Life.HAIR[int(style[2])]
+	var body = Node3D.new()
+	body.set_meta("mobile", true)
+	add_child(body)
+	for x in [-0.14, 0.14]:
+		var hip = Node3D.new()
+		body.add_child(hip)
+		hip.position = Vector3(x, 0.67, 0)
+		rounded(hip, Vector3(0, - 0.17, 0), Vector3(0.245, 0.48, 0.28), pants)
+		var knee = Node3D.new()
+		hip.add_child(knee)
+		knee.position = Vector3(0, - 0.34, 0)
+		rounded(knee, Vector3(0, - 0.13, 0), Vector3(0.22, 0.39, 0.24), pants)
+		rounded(knee, Vector3(0, - 0.27, 0.04), Vector3(0.24, 0.17, 0.39), shoes)
+		if boot: rounded(knee, Vector3(0, - 0.333, 0.045), Vector3(0.25, 0.058, 0.404), "fff5df" if boot != 2 else "362524")
+		if boot == 2: rounded(knee, Vector3(0, - 0.17, 0), Vector3(0.26, 0.21, 0.28), shoes)
+		if Fashion.slot(outfit, 1) == 2: rounded(hip, Vector3(sign(x) * 0.109, - 0.21, 0), Vector3(0.09, 0.2, 0.23), "475739")
+		var shoulder = Node3D.new()
+		body.add_child(shoulder)
+		shoulder.position = Vector3(sign(x) * 0.34, 1.25, 0)
+		rounded(shoulder, Vector3(0, - 0.22, 0), Vector3(0.2, 0.59, 0.24), cloth)
+		rounded(shoulder, Vector3(0, - 0.52, 0), Vector3(0.15, 0.19, 0.19), skin)
+	rounded(body, Vector3(0, 0.94, 0), Vector3(0.68, 0.91, 0.44), cloth)
+	rounded(body, Vector3(0, 1.52, 0), Vector3(0.51, 0.53, 0.49), skin)
+	rounded(body, Vector3(0, 1.77, 0), Vector3(0.55, 0.32, 0.54), hair)
+	for side in [-1, 1]:
+		rounded(body, Vector3(side * 0.1, 1.54, 0.227), Vector3(0.052, 0.055, 0.027), "292731")
+		rounded(body, Vector3(side * 0.239, 1.51, 0), Vector3(0.058, 0.11, 0.09), skin)
+		if style[1] == 1: rounded(body, Vector3(side * 0.222, 1.48, - 0.08), Vector3(0.109, 0.53, 0.32), hair)
+	if style[1] == 2: rounded(body, Vector3(0, 1.91, - 0.09), Vector3(0.31, 0.28, 0.31), hair)
+	rounded(body, Vector3(0, 1.416, 0.224), Vector3(0.116, 0.028, 0.04), "984d46")
+	rounded(body, Vector3(0, 1.28, 0), Vector3(0.34, 0.11, 0.42), "fff0cc")
+	rounded(body, Vector3(0, 0.72, 0), Vector3(0.56, 0.12, 0.39), "394a54")
+	if style[0] == 1:
+		body.scale = Vector3(0.91, 0.96, 0.91)
+		rounded(body, Vector3(0, 0.67, 0), Vector3(0.69, 0.19, 0.44), cloth)
+	rounded(body, Vector3(0, 1.49, 0.245), Vector3(0.074, 0.082, 0.06), skin)
+	rounded(body, Vector3( - 0.102, 1.69, 0.174), Vector3(0.29, 0.15, 0.16), hair)
+	for y in [0.85, 1.01, 1.16]:
+		rounded(body, Vector3(0, y, 0.208), Vector3(0.04, 0.042, 0.036), "fff2c9")
+	body.scale *= [Vector3.ONE, Vector3(0.89, 1.08, 0.94), Vector3(1.13, 1, 1.1)][shape]
+	for side in [-1, 1]:
+		rounded(body, Vector3(side * 0.103, 1.59, 0.224), Vector3(0.09, 0.016, 0.025), hair)
+		if face == 1: rounded(body, Vector3(side * 0.104, 1.54, 0.249), Vector3(0.153, 0.092, 0.021), "345367")
+		if face == 2: rounded(body, Vector3(side * 0.128, 1.475, 0.208), Vector3(0.063, 0.029, 0.023), "d07b66")
+	if hat:
+		var color = Fashion.tint(outfit, 3, "")
+		rounded(body, Vector3(0, 1.86, 0), Vector3(0.62, 0.34, 0.62), color)
+		if hat == 1: rounded(body, Vector3(0, 1.79, 0.29), Vector3(0.52, 0.06, 0.39), color)
+		if hat == 2:
+			rounded(body, Vector3(0, 2.06, 0), Vector3(0.16, 0.16, 0.16), "fff0d7")
+			rounded(body, Vector3(0, 1.79, 0), Vector3(0.65, 0.16, 0.65), "852240")
+		if hat == 3: rounded(body, Vector3(0, 1.8, 0), Vector3(0.84, 0.09, 0.84), color)
+	if top == 1: rounded(body, Vector3(0, 1.1, 0), Vector3(0.68, 0.1, 0.451), "fff0db")
+	if top == 2:
+		rounded(body, Vector3(0, 1.24, - 0.15), Vector3(0.67, 0.42, 0.42), cloth)
+		rounded(body, Vector3(0, 0.86, 0.19), Vector3(0.42, 0.19, 0.11), "106379")
+	if top == 3:
+		rounded(body, Vector3(0, 0.97, 0.22), Vector3(0.04, 0.59, 0.044), "323856")
+		for side in [-1, 1]: rounded(body, Vector3(0.16 * side, 1.08, 0.19), Vector3(0.18, 0.13, 0.07), "b96a20")
+	if not top and fit == 2: rounded(body, Vector3(0, 1.2, 0.18), Vector3(0.52, 0.17, 0.2), "efb556")
+	if not top and fit == 3: rounded(body, Vector3(0, 1.01, 0.213), Vector3(0.042, 0.51, 0.035), "e8edff")
+	caption(body, Vector3(0, 2.25, 0), n)
+	return body
+
+func street():
+	add_child(camera)
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = 46
+	camera.far = 165
+	camera.near = 0.1
+	camera.size = 15
+	var light = DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-55, -32, 0)
+	light.name = "Sun"
+	light.shadow_enabled = true
+	add_child(light)
+	var env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("aedbe2")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.65
+	camera.environment = env
+	block(self, Vector3(0, - 0.22, 0), Vector3(60, 0.3, 31), "73955f")
+	block(self, Vector3(0, - 0.06, 0), Vector3(23, 0.1, 12), "d6c4a9")
+	for x in range(-11, 12):
+		block(self, Vector3(x, - 0.009, 2.98), Vector3(0.018, 0.004, 6), "c2af94")
+	for z in range(1, 7):
+		block(self, Vector3(0, - 0.009, z), Vector3(23, 0.004, 0.018), "c2af94")
+	for x in [-6, 6]:
+		var wall = "ce7156" if x < 0 else "699798"
+		var floor_tile = block(self, Vector3(x, 0.04, -2), Vector3(8, 0.1, 6), "bb916e")
+		var rear = block(self, Vector3(x, 2, -5), Vector3(8, 4, 0.25), wall)
+		if x > 0: apartment = [floor_tile, rear]
+		block(self, Vector3(x, 4, -5), Vector3(8.4, 0.25, 0.65), "fff0cb")
+		for s in [-1, 1]:
+			var side_wall = block(self, Vector3(x + s * 3.9, 1.45, -2), Vector3(0.2, 3, 6), wall)
+			if x > 0: apartment.append(side_wall)
+			block(self, Vector3(x + s * 2.4, 2, -4.8), Vector3(1.65, 2, 0.2), "a5dce2")
+		caption(self, Vector3(x, 3.3, -4.6), "КАФЕ  •  ЛИПА" if x < 0 else "ДОМ  •  7")
+		if x > 0: district.sign_label = get_child(-1)
+		else: cafe_label = get_child(-1)
+	block(self, Vector3(-7, 0.6, -2.7), Vector3(4, 1.2, 0.85), "76402c")
+	person("Анна", 1).position = Vector3(-7, 0.1, -3.65)
+	block(self, Vector3(-3.5, 0.52, -1.8), Vector3(1.55, 1, 1.55), "f9d496", true)
+	caption(self, Vector3(-3.5, 1.4, -1.8), "3")
+	block(self, Vector3(7, 0.42, -3), Vector3(3, 0.75, 2), "fff1d9")
+	block(self, Vector3(7, 0.82, -2.6), Vector3(3, 0.15, 1.25), "5499ad")
+	for x in [-12, -9, -3, 3, 9, 12]:
+		block(self, Vector3(x, 1, 5), Vector3(0.3, 2, 0.3), "795539")
+		for off in [Vector3( - 0.46, 2.3, 0.15), Vector3(0.5, 2.42, 0), Vector3(0, 3.06, 0)]:
+			var canopy = block(self, Vector3(x, 0, 5) + off, Vector3(1.82, 1.93, 1.72), "498252" if off.y < 3 else "6a994d")
+			var sphere = SphereMesh.new()
+			sphere.radial_segments = 9
+			sphere.rings = 5
+			canopy.mesh = sphere
+			canopy.scale.y = 0.98
+	block(self, Vector3(0, 0.45, -2), Vector3(3, 0.9, 3), "fff5df", true)
+	block(self, Vector3(0, 0.91, -2), Vector3(2.7, 0.08, 2.7), "49aebd", true)
+	block(self, Vector3(0, 0.38, 4), Vector3(3, 0.75, 0.65), "945538")
+
+func button(parent, txt, fn):
+	var b = Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(90, 52)
+	b.pressed.connect(fn)
+	parent.add_child(b)
+	return b
+
+func _ready():
+	street()
+	district.build(self)
+	boulevard.build(self)
+	landscape.build(self)
+	for house in landscape.houses:
+		var pos = landscape.houses[house]
+		var number = Housing.X.find(int(pos.x)) + 1
+		for side in [-1, 1]:
+			var sign = Label3D.new()
+			sign.text = "№ " + str(number)
+			sign.position = Vector3(pos.x, 2.62, pos.z + side * 1.96)
+			sign.rotation.y = PI if side < 0 else 0.0
+			sign.font_size = 68
+			sign.outline_size = 15
+			sign.pixel_size = 0.009
+			sign.visibility_range_end = 44
+			house.add_child(sign)
+	roads.index_scene(self)
+	handling.build(self)
+	district.update(self, 480, "")
+	marker = block(self, Vector3.ZERO, Vector3(0.62, 0.03, 0.62), "ffcf42", true)
+	marker.hide()
+	add_child(http)
+	http.timeout = 4
+	http.request_completed.connect(reply)
+	add_child(ui)
+	var theme = Theme.new()
+	theme.default_font_size = 19
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color("203c49f5")
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	for t in ["Button", "OptionButton", "LineEdit", "Label"]:
+		theme.set_stylebox("normal", t, style)
+	var label_style = style.duplicate()
+	label_style.bg_color = Color("122b37e8")
+	label_style.content_margin_top = 6
+	label_style.content_margin_bottom = 6
+	theme.set_stylebox("normal", "Label", label_style)
+	for type in ["Button", "OptionButton"]:
+		for state in ["hover", "pressed", "focus", "disabled"]:
+			var variant = style.duplicate()
+			variant.bg_color = Color("376371") if state == "hover" else Color("217c76")
+			if state == "focus": variant = StyleBoxEmpty.new()
+			if state == "disabled": variant.bg_color = Color("19343f")
+			theme.set_stylebox(state, type, variant)
+	for box in [menu, bar, actions, message, quick, extra, hud_right, toast]:
+		ui.add_child(box)
+		box.theme = theme
+	menu.position = Vector2(48, 40)
+	menu.custom_minimum_size.x = 404
+	menu.add_theme_constant_override("separation", 9)
+	var backdrop = Panel.new()
+	ui.add_child(backdrop)
+	ui.move_child(backdrop, 0)
+	backdrop.position = Vector2(0, 0)
+	backdrop.size = Vector2(505, 1200)
+	var panel = StyleBoxFlat.new()
+	panel.bg_color = Color("102733f5")
+	backdrop.add_theme_stylebox_override("panel", panel)
+	menu.visibility_changed.connect( func(): backdrop.visible = menu.visible)
+	get_tree().quit_on_go_back = false
+	bar.position = Vector2(22, 18)
+	bar.add_child(status)
+	status.add_theme_font_size_override("font_size", 20)
+	bar.add_child(calendar)
+	speed.custom_minimum_size = Vector2(118, 48)
+	speed.pressed.connect( func(): command("normal" if voted else "fast"))
+	hud_right.add_child(speed)
+	button(hud_right, "Меню", toggle_extra)
+	button(extra, "Обучение", guide)
+	button(extra, "Жильё", listings)
+	button(extra, "К персонажу", center_player)
+	button(extra, "Внешность", wardrobe)
+	button(extra, "Приблизить", zoom.bind(-2))
+	button(extra, "Отдалить", zoom.bind(2))
+	button(extra, "В главное меню", exit_world)
+	extra.hide()
+	hud_right.hide()
+	quick.hide()
+	message.position = Vector2(22, 78)
+	toast.position = Vector2(22, 128)
+	toast.hide()
+	bar.visibility_changed.connect( func():
+		hud_right.visible = bar.visible
+		quick.visible = bar.visible
+		if not bar.visible:
+			extra.hide()
+			actions.hide()
+			toast.hide())
+	profile.load("user://local.cfg")
+	sensitivity = profile.get_value("settings", "sensitivity", 1.0)
+	tutorial = profile.get_value("settings", "tutorial", true)
+	$Sun.shadow_enabled = profile.get_value("settings", "shadows", true)
+	camera.size = profile.get_value("settings", "zoom", 15.0)
+
+	title.text = "Городская хроника"
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color("ffe3af"))
+	menu.add_child(title)
+	for id in ["main", "network", "solo", "host", "join", "web", "options", "backups", "updates"]:
+		var box = VBoxContainer.new()
+		box.add_theme_constant_override("separation", 9)
+		menu.add_child(box)
+		pages[id] = box
+	var home = pages.main
+	note(home, "МАГАЗИН ОДЕЖДЫ     /     0.3.7")
+	home.add_theme_constant_override("separation", 13)
+	var space = Control.new()
+	space.custom_minimum_size.y = 6
+	home.add_child(space)
+	var play = button(home, "Одиночная игра", screen.bind("solo"))
+	var primary = style.duplicate()
+	primary.bg_color = Color("ffd18c")
+	play.add_theme_stylebox_override("normal", primary)
+	play.add_theme_color_override("font_color", Color("143840"))
+	button(home, "Сетевая игра", screen.bind("network"))
+	button(home, "Настройки", screen.bind("options"))
+
+	update_btn = button(home, "Обновления", screen.bind("updates"))
+	pages.updates.add_child(updater)
+	button(pages.updates, "Назад", back)
+	var net = pages.network
+	note(net, "Сетевая игра  /  до пяти игроков")
+	button(net, "Создать игру по Wi-Fi", screen.bind("host"))
+	button(net, "Подключиться по Wi-Fi", screen.bind("join"))
+	button(net, "Интернет • тестовый режим", screen.bind("web"))
+	address.text = profile.get_value("net", "address", "")
+	address.placeholder_text = "Адрес с телефона хозяина"
+	invite.placeholder_text = "Код приглашения"
+	nickname.placeholder_text = "Имя персонажа"
+	nickname.max_length = 18
+	nickname.text = profile.get_value("net", "name", "")
+	for v in ["Терракота", "Бирюза", "Сирень"]: look.add_item(v)
+	for v in JSON.parse_string(FileAccess.get_file_as_string("res://prices.json")).start: capital.add_item("На старте • %d ₽" % v, int(v))
+	relay.placeholder_text = "Сервер связи • wss://"
+	relay.text = profile.get_value("net", "relay", "")
+	for f in [nickname, look, capital, invite, relay, address]:
+		f.custom_minimum_size.y = 46
+		pages.solo.add_child(f)
+	var saved = FileAccess.file_exists("user://quarter.json")
+	note(pages.solo, "Ваш квартал • без подключений")
+	button(pages.solo, "Продолжить" if saved else "Начать игру", open_world.bind(false))
+	button(pages.solo, "Резервные копии", screen.bind("backups"))
+	note(pages.host, "Ваш квартал • общая сеть Wi-Fi")
+	button(pages.host, "Открыть квартал для друзей", open_world)
+	note(pages.join, "В гостях • общая сеть Wi-Fi")
+	button(pages.join, "Подключиться", login)
+	note(pages.web, "Нужен отдельный сервер связи")
+	button(pages.web, "Создать интернет-игру", internet.bind(true))
+	button(pages.web, "Войти по коду", internet.bind(false))
+	var options = pages.options
+	var quality = OptionButton.new()
+	for label in ["Графика • Низкая", "Графика • Средняя", "Графика • Высокая", "Графика • Ультра"]: quality.add_item(label)
+	quality.custom_minimum_size.y = 48
+	options.add_child(quality)
+	quality.select(profile.get_value("settings", "quality", 1))
+	quality.item_selected.connect(setting.bind("quality"))
+	set_quality(quality.selected)
+	note(options, "Настройки игры")
+	for entry in [["shadows", "Тени", $Sun.shadow_enabled], ["tutorial", "Обучение при входе", tutorial]]:
+		var cb = CheckButton.new()
+		cb.text = entry[1]
+		cb.custom_minimum_size.y = 50
+		cb.button_pressed = entry[2]
+		cb.toggled.connect(setting.bind(entry[0]))
+		options.add_child(cb)
+	for entry in [["sensitivity", "Чувствительность камеры", 0.4, 2.0, 0.1, sensitivity], ["zoom", "Начальный масштаб камеры", 10, 24, 1, camera.size]]:
+		note(options, entry[1])
+		var slider = HSlider.new()
+		slider.min_value = entry[2]
+		slider.max_value = entry[3]
+		slider.step = entry[4]
+		slider.value = entry[5]
+		slider.custom_minimum_size.y = 40
+		slider.value_changed.connect(setting.bind(entry[0]))
+		options.add_child(slider)
+	for id in ["network", "solo", "host", "join", "web", "options"]:
+		button(pages[id], "Назад", back)
+	ui.add_child(info)
+	info.position = Vector2(22, 128)
+	info.theme = theme
+	info.hide()
+	menu.add_child(Label.new())
+	bar.hide()
+	message.hide()
+	setup_life(theme)
+	get_viewport().size_changed.connect(position_hud)
+	position_hud()
+	actions.hide()
+	screen("main")
+
+func note(parent, txt):
+	var label = Label.new()
+	label.text = txt
+	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	label.add_theme_color_override("font_color", Color("b8ded3"))
+	parent.add_child(label)
+
+func setting(value, key):
+	profile.set_value("settings", key, value)
+	profile.save("user://local.cfg")
+	match key:
+		"shadows": $Sun.shadow_enabled = value
+		"tutorial": tutorial = value
+		"sensitivity": sensitivity = value
+		"zoom": camera.size = value
+		"quality": set_quality(value)
+
+func screen(id):
+	page = id
+	menu.position.y = 58 if id == "main" else (10 if id in ["web", "options"] else 42)
+	title.text = "Городская\nхроника" if id == "main" else page_names.get(id, "Меню")
+	title.add_theme_font_size_override("font_size", 52 if id == "main" else 32)
+	title.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	menu.get_child(-1).text = ""
+	for k in pages: pages[k].visible = k == id
+	if id == "backups": list_backups()
+	if id in ["solo", "host", "join", "web"]:
+		var index = 1
+		for f in [nickname, look, capital, address, relay, invite]:
+			if f.get_parent() != pages[id]: f.reparent(pages[id], false)
+			pages[id].move_child(f, index)
+			index += 1
+			f.visible = not (id in ["solo", "host"] and FileAccess.file_exists("user://quarter.json"))
+			if f == address: f.visible = id == "join"
+			if f == relay: f.visible = id == "web"
+			if f == invite: f.visible = id in ["join", "web"]
+
+func back():
+	if is_instance_valid(conversation) and conversation.visible:
+		conversation.hide()
+		return
+	if is_instance_valid(mobile) and mobile.visible:
+		mobile.shell.back()
+		return
+	if running:
+		if me.is_empty(): get_tree().reload_current_scene.call_deferred()
+		else: exit_world()
+	elif page != "main":
+		screen("network" if page in ["host", "join", "web"] else ("solo" if page == "backups" else "main"))
+	else: get_tree().quit()
+
+func exit_world():
+	if ui.has_node("ExitWorld"): return
+	var box = ConfirmationDialog.new()
+	box.name = "ExitWorld"
+	box.title = "Главное меню"
+	ui.add_child(box)
+	box.dialog_text = "Сохранить мир и выйти в меню?\nГости будут отключены." if host_server else "Выйти в главное меню?"
+	if is_instance_valid(home_view):
+		if host_server:
+			box.dialog_text = "Сохранить игру и выйти в главное меню?\nПерсонаж останется в квартире."
+			if host_server.online.size() > 1: box.dialog_text += "\nГости будут отключены."
+		if home_view.item != "" or home_view.run_start != null:
+			box.dialog_text += "\nНеподтверждённое размещение не сохранится."
+	box.ok_button_text = "В меню"
+	box.cancel_button_text = "Остаться"
+	box.confirmed.connect( func():
+		if host_server and is_instance_valid(home_view) and not queue.is_empty():
+			home_view.note.text = "Дождитесь завершения действия и нажмите «Меню» снова"
+			return
+		if host_server and not host_server.save():
+			message.text = "Не удалось сохранить мир"
+			if is_instance_valid(home_view): home_view.note.text = message.text
+			return
+		if link: link.socket.close()
+		if host_server: host_server.listener.stop()
+		get_tree().reload_current_scene.call_deferred())
+	box.visibility_changed.connect( func():
+		if not box.visible: box.queue_free())
+	box.popup_centered(Vector2i(540, 224))
+
+func internet(create):
+	if running: return
+	var url = relay.text.strip_edges()
+	if url.is_empty():
+		failure("Сервер связи пока не подключён")
+		return
+	if not create and invite.text.strip_edges().length() != 12:
+		failure("Введите код из 12 символов")
+		return
+	link = preload("res://link.gd").new()
+	link.start(url, invite.text.strip_edges().to_lower())
+	if link.error:
+		failure(link.error)
+		link = null
+		return
+	profile.set_value("net", "relay", url)
+	if create:
+		open_world()
+		if not running:
+			link = null
+			return
+		info.text = "Подключение к серверу связи…"
+	else:
+		var key = profile.get_value("guests", url.sha256_text(), "")
+		if key == "": key = Crypto.new().generate_random_bytes(24).hex_encode()
+		profile.set_value("guests", url.sha256_text(), key)
+		profile.save("user://local.cfg")
+		pending = {"key": key, "name": nickname.text, "start": capital.get_selected_id(), "look": look.selected}
+		running = true
+		delay = 0
+
+func open_world(lan = true):
+	if running: return
+	var key = profile.get_value("local", "owner", "")
+	if key == "":
+		key = Crypto.new().generate_random_bytes(24).hex_encode()
+		profile.set_value("local", "owner", key)
+	profile.set_value("net", "name", nickname.text)
+	profile.save("user://local.cfg")
+	host_server = preload("res://host.gd").new()
+	host_server.roads = roads
+	var error = host_server.start(key, lan and link == null)
+	if error:
+		host_server = null
+		failure(error)
+		return
+	var addresses = []
+	for ip in IP.get_local_addresses():
+		if ip.contains(":"): continue
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."):
+			addresses.append(ip)
+	info.text = "Для друга   •   " + (", ".join(addresses) if addresses else "IPv4 из настроек Wi-Fi") + "   •   Код " + host_server.code
+	info.visible = lan or link != null
+	info_until = Time.get_ticks_msec() + 16000
+	pending = {"key": key, "name": nickname.text, "start": float(capital.get_selected_id()), "look": float(look.selected)}
+	running = true
+	show_world(host_server.request(pending))
+
+func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready(): back()
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and host_server:
+		host_server.save()
+
+func login():
+	if running: return
+	var host = address.text.strip_edges()
+	if host == "":
+		failure("Введите адрес хозяина")
+		return
+	if not host.contains(":"): host += ":8787"
+	invite.text = invite.text.strip_edges().to_lower()
+	if not profile.has_section_key("keys", host):
+		profile.set_value("keys", host, Crypto.new().generate_random_bytes(24).hex_encode())
+	profile.set_value("net", "address", host)
+	profile.set_value("net", "name", nickname.text)
+	profile.save("user://local.cfg")
+	pending = {"key": profile.get_value("keys", host), "name": nickname.text, "invite": invite.text.strip_edges(), "start": capital.get_selected_id(), "look": look.selected}
+	running = true
+	delay = 0
+
+var cottages = preload("res://cottages.gd").new()
+var home_view
+func sync_apartment():
+	var inside = not me.is_empty() and me.place == "home" and me.room > 0 and running
+	if is_instance_valid(home_view):
+		if inside and home_view.n == me.room: return
+		home_view.hide()
+		home_view.queue_free()
+		home_view = null
+	if inside and not moving() and queue.is_empty():
+		home_view = preload("res://apartment.gd").new()
+		ui.add_child(home_view)
+		home_view.start(self)
+		press = null
+		touch_points.clear()
+		gesture = false
+
+func _process(dt):
+	if is_processing(): sync_apartment()
+	var actor = people.get(me.get("id", -1))
+	if actor and tracking:
+		var pos = actor.position
+		var target = Vector3(pos.x, roads.floor_y(pos.z, pos.x) - 0.1, pos.z)
+		if absf(pos.x) < 9 and pos.z < 4 and pos.z >= -5: target = Vector3(pos.x * 0.8, 0.7, pos.z * 0.72)
+		elif pos.z < -5: target.y = 1.05
+		elif pos.z > 12: target.z += 1.1
+		focus = focus.lerp(target, 1.0 - exp( - dt * 6))
+	boulevard.tick(dt, focus, actor, me.get("place", ""))
+	landscape.update()
+	if not running:
+		if updater.manual.visible: update_btn.text = "Обновление доступно  ›"
+		elif updater.busy: update_btn.text = updater.action.text
+		else: update_btn.text = "Обновления"
+		var spin = 0.34 + 0.14 * sin(Time.get_ticks_msec() * 0.00012)
+		camera.position = Vector3(4 + sin(spin) * 20, 8.8, cos(spin) * 20)
+		camera.look_at(Vector3(1, 2.15, 1.7))
+		return
+	var angle = maxf(pitch, 0.54 if me.get("place", "") in ["home", "cafe", "bank", "market", "clinic", "bakery"] else 0.12)
+	var orbit = Vector3(sin(yaw) * cos(angle), sin(angle), cos(yaw) * cos(angle))
+	camera.position = focus + orbit * camera.size * 1.13
+	camera.look_at(focus)
+	landscape.clear_view(focus, camera.position)
+	cottages.visibility(focus, camera.position)
+	if actor:
+		var label = actor.get_child(-1)
+		if label is Label3D:
+			label.visible = camera.size > 7.5
+			label.pixel_size = minf(0.005, camera.size * 0.0004)
+	if message.text != notice_text:
+		notice_text = message.text
+		notice_time = 3.2
+	notice_time -= dt
+	message.visible = notice_time > 0 and not me.is_empty() and not (is_instance_valid(conversation) and conversation.visible)
+	if info.visible and Time.get_ticks_msec() > info_until and not extra.visible: info.hide()
+	position_hud()
+	walk(dt)
+	street_prompt(actor)
+	domestic.animate(self, actor, dt)
+	handling.tick(self, actor, dt)
+	if actor:
+		for id in district.roofs:
+			var x = City.PLACES[id][1].x
+			var inside = actor.position.z >= -5.3 and actor.position.z < 1.85 and absf(actor.position.x - x) < 4.5
+			var cover = AABB(Vector3(x - 4.3, 2.92, -5.3), Vector3(8.6, 12.7 if id == "home" else 0.5, 6.8))
+			var obstructed = not cover.has_point(focus) and cover.intersects_segment(focus, camera.position)
+			district.roofs[id].visible = not inside and not obstructed
+		for id in boulevard.fronts:
+			if actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4: boulevard.fronts[id].hide()
+	if actor and not me.is_empty(): transit(actor)
+	if host_server: host_server.tick(dt)
+	if link:
+		link.poll(self)
+		if link.error:
+			var reason = link.error
+			link.socket.close()
+			link = null
+			if host_server:
+				info.text = reason + " • Игра продолжается локально"
+			else:
+				show_world({"error": reason})
+				return
+		elif not host_server and ( not link.ready or link.waiting): return
+	delay -= dt
+	if delay > 0 or http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
+	if not queue.is_empty() and not queue[0] in ["take_cup", "place_cup"] and not pending.has("seq") and not moving() and ((queue[0] != "ride" and not queue[0].begins_with("taxi:")) or ride_from == "arrived"):
+		pending.seq = int(me.seq) + 1
+		pending.action = queue[0]
+		if pending.action == "coffee_counter": pending.action = "go:-22:-6"
+		elif pending.action == "coffee_table": pending.action = "go:-16:-2"
+	delay = 0.7
+	if host_server:
+		show_world(host_server.request(pending))
+		if host_server.dirty: message.text = "Ошибка сохранения"
+		return
+	if link:
+		link.send(pending)
+		return
+	if http.request("http://" + profile.get_value("net", "address"), [], HTTPClient.METHOD_POST, JSON.stringify(pending)) != OK:
+		failure("Проверьте адрес сервера")
+
+func failure(s):
+	if me.is_empty():
+		menu.get_child(-1).text = s
+		running = false
+	else: message.text = s
+
+func reply(_result, code, _headers, body):
+	if code != 200:
+		failure("Нет связи с сервером")
+		return
+	var d = JSON.parse_string(body.get_string_from_utf8())
+	if not d is Dictionary:
+		failure("Ошибка ответа сервера")
+		return
+	show_world(d)
+
+func show_world(d):
+	if is_instance_valid(mail_banner): mail_banner.hide()
+	if d.has("error"):
+		if not me.is_empty():
+			menu.show()
+			tools_bar.hide()
+			upcoming.hide()
+			panel.hide()
+			bar.hide()
+			actions.hide()
+			message.hide()
+			boulevard.north_drop = ""
+			boulevard.cab = null
+			if is_instance_valid(mobile): mobile.hide()
+			if is_instance_valid(conversation): conversation.hide()
+			riding = null
+			ride_from = ""
+			me = {}
+			visit_target = 0
+			street_btn.hide()
+			queue.clear()
+			signature = ""
+		failure(d.error)
+		return
+	menu.hide()
+	bar.show()
+	latest = d
+	cottages.sync(self)
+	me = d.me
+	mail_notification()
+	Life.prepare(me)
+	portrait.configure(me, palette)
+	tools_bar.show()
+	upcoming.show()
+	if pending.has("seq") and me.seq >= pending.seq:
+		if pending.action == "shift" and me.shift and people.has(me.id): handling.reset(people[me.id])
+		domestic.begin(self, pending.action)
+		if pending.action.begins_with("taxi:"):
+			boulevard.north_drop = ""
+			boulevard.cab = null
+			if me.msg.begins_with("Такси прибыло"): queue.insert(1, pending.action.get_slice(":", 1))
+			riding = null
+			ride_from = ""
+		if pending.action == "ride":
+			ride_from = ""
+			riding = null
+		queue.pop_front()
+		pending.erase("seq")
+		pending.erase("action")
+	voted = d.get("voted", false)
+	speed.visible = d.has("votes")
+	speed.text = "×3 → ×1" if d.get("fast", false) else ("Отозвать" if voted else "За ×3") + " %d/%d" % [d.get("votes", 0), d.players.size()]
+	var m = int(d.minutes)
+	panel.position.x = 22
+	if me.room and me.place == "home": district.sign_label.text = "КВАРТИРА  •  %d" % me.room
+	else: district.sign_label.text = "ДОМ  •  7"
+	district.update(self, m, me.place)
+	var finish = int(me.finish)
+	apartment[0].material_override.albedo_color = Color(Housing.BOARDS[finish])
+	for wall in apartment.slice(1): wall.material_override.albedo_color = Color(Housing.PAINT[finish])
+	district.rug.material_override.albedo_color = Color(Housing.PAINT[finish]).darkened(0.32)
+	if me.room and me.place == "home": district.sign_label.text = Housing.unit(me.room)
+	calendar.text = "День %d • %s • %s" % [m / 1440 + 1, ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"][m / 1440 % 7], district.weather]
+	for k in bars:
+		var score = 100 - me[k] if k == "hunger" else me[k]
+		bars[k].value = score
+		bars[k].modulate = Color("ff9775") if score < 30 else Color.WHITE
+	update_queue()
+	status.text = "%02d:%02d     %d ₽" % [m / 60 % 24, m % 60, me.cash]
+	if d.players.size() == 1: speed.text = "Обычное ×1" if d.get("fast", false) else "Ускорить ×3"
+	action_btn.text = (Housing.address(me.porch) if me.place == "porch" else (("Дом" if me.room >= 30 else "Квартира") if me.place == "home" and me.room else City.PLACES.get(me.place, ["Улица"])[0])) + "  •  Действия"
+	message.text = me.msg
+	for actor in people.values(): actor.hide()
+	marker.hide()
+	for p in d.players:
+		var appearance = str([p.name, p.look, p.get("style", [0, 0, 0, 0])])
+		if people.has(p.id) and people[p.id].get_meta("appearance") != appearance:
+			var prev = people[p.id]
+			people.erase(p.id)
+			prev.queue_free()
+		if not people.has(p.id):
+			people[p.id] = person(p.name, int(p.look), p.get("style", [0, 0, 0, 0]))
+			people[p.id].set_meta("appearance", appearance)
+		var actor = people[p.id]
+		actor.visible = not (p.place == "home" and p.room and p.room != me.room)
+		if p.place == "home" and me.place != "home" and p.room: actor.visible = false
+		var goal = roads.target(p)
+		if not actor.has_meta("goal"):
+			actor.position = roads.point(goal)
+			actor.set_meta("path", [])
+		elif actor.get_meta("goal") != goal and (p.msg == "Квартира освобождена" or p.msg.begins_with("Ключи получены") or p.msg.begins_with("Вход •") or (actor.get_meta("place", "") == "home" and p.place == "porch" and Housing.building(actor.get_meta("last_room", p.room)) == p.porch) or p.msg.begins_with("Такси прибыло") or (p.place in City.LINES.values() and p.msg.begins_with("Вы вышли"))):
+			actor.set_meta("path", [])
+			actor.position = roads.point(goal)
+		elif actor.get_meta("goal") != goal:
+			if actor.get_meta("pose", "") in ["sleep", "sit"]: actor.position = roads.point(actor.get_meta("goal"))
+			actor.position.y = roads.floor_y(actor.position.z, actor.position.x)
+			actor.rotation.x = 0
+			actor.set_meta("path", roads.route(actor.position, goal))
+		if p.id == me.id and actor.get_meta("place", "") != p.place and (p.place == "home" or p.place == "porch") and actor.get_meta("path").is_empty():
+			tracking = true
+			focus = actor.position
+		actor.set_meta("place", p.place)
+		actor.set_meta("last_room", p.room)
+		actor.set_meta("goal", goal)
+		actor.set_meta("pose", p.get("pose", ""))
+		if p.id == me.id and riding:
+			actor.hide()
+			continue
+		if actor.get_meta("path").is_empty() and not (p.id == me.id and domestic.action != ""): posture(actor)
+		if p.id == me.id: active_ring.position = actor.position + Vector3.UP * 0.03
+		if p.id == me.id and not actor.get_meta("path").is_empty():
+			marker.position = roads.point(goal) + Vector3.UP * 0.02
+			marker.show()
+			message.text = "Несу кофе к столику №3" if handling.carrying else "Иду • " + me.msg
+	var sig = str([me.place, me.room, me.get("porch", 0), me.shift, d.occupied, d.get("estate", {}), tutorial, me.get("savings", 0), me.stock])
+	if sig != signature:
+		actions.hide()
+		signature = sig
+		refresh(d)
+
+func open_mobile():
+	if is_instance_valid(mobile) and mobile.visible: return
+	actions.hide()
+	extra.hide()
+	panel.hide()
+	mobile = preload("res://mobile.gd").new()
+	mobile.launch(self)
+
+func order_taxi(id):
+	if not queue.is_empty() or moving() or not City.TAXI.has(id): return
+	var x = people[me.id].position.x
+	var origin = City.TAXI.square
+	if id in City.NORTH or id == "gallery":
+		if people[me.id].position.z < -5:
+			command(id)
+			return
+	for curb in City.TAXI.values():
+		if absf(curb - x) < absf(origin - x): origin = curb
+	if origin == City.TAXI[id] and not (id in City.NORTH or id == "gallery"):
+		command(id)
+		message.text = "Уже рядом • идём пешком"
+		return
+	command("go:%d:%d" % [origin * 4, 50 if City.TAXI[id] > origin and not (id in City.NORTH or id == "gallery") else 20])
+	command("taxi:" + id)
+
+func taxi_trip(actor):
+	notice_time = 2
+	if ride_from == "arrived":
+		actor.hide()
+		return
+	var id = queue[0].get_slice(":", 1)
+	var end_x = City.TAXI[id]
+	var start_x = actor.position.x
+	if not riding:
+		var dir = -1 if id in City.NORTH or id == "gallery" else signf(end_x - start_x)
+		if not me.has("tx") or me.tx != start_x * 4 or dir == 0 or me.tz != (50 if dir > 0 else 20):
+			queue.pop_front()
+			boulevard.north_drop = ""
+			boulevard.cab = null
+			update_queue()
+			message.text = "Заказ отменён • выберите адрес заново"
+			return
+		message.text = "Ожидаем такси • отмена по ×"
+		if not boulevard.cab:
+			var nearest = INF
+			for car in boulevard.cars:
+				if not car.has_meta("taxi") or car.has_meta("turn"): continue
+				if not is_equal_approx(car.position.z, 9.8 if dir > 0 else 7.65): continue
+				var distance = dir * (start_x - car.position.x)
+				if distance >= 0 and distance < nearest:
+					nearest = distance
+					boulevard.cab = car
+					boulevard.cab_target = start_x
+		if boulevard.cab and boulevard.cab.position.x == start_x:
+			riding = boulevard.cab
+			boulevard.cab_target = end_x
+			if id in City.NORTH or id == "gallery": boulevard.north_drop = id
+			tracking = true
+			queue_key = ""
+			update_queue()
+	if riding:
+		actor.hide()
+		actor.position = riding.position
+		active_ring.position = riding.position + Vector3.UP * 1.65
+		message.text = "Такси • " + City.PLACES[id][0]
+		var at_stop = absf(riding.position.x - end_x) < 0.001
+		if id == "gallery": at_stop = is_equal_approx(riding.position.z, -13)
+		elif id in City.NORTH: at_stop = at_stop and is_equal_approx(riding.position.z, -23)
+		if at_stop:
+			ride_from = "arrived"
+			delay = 0
+
+func transit(actor):
+	if not queue.is_empty() and queue[0].begins_with("taxi:") and not moving():
+		taxi_trip(actor)
+		return
+	if queue.is_empty() or queue[0] != "ride" or moving(): return
+	if ride_from == "arrived":
+		actor.hide()
+		return
+	if not City.LINES.has(me.place):
+		queue.pop_front()
+		update_queue()
+		return
+	var origin = City.PLACES[me.place][1]
+	var destination = City.LINES[me.place]
+	var lane = 9.8 if origin.x < 0 else 7.65
+	notice_time = 2
+	if not riding:
+		message.text = "Ждём автобус • отмена по ×"
+		for car in boulevard.cars:
+			if car.get_meta("wait", 0.0) > 0 and is_equal_approx(car.position.z, lane) and car.position.x == origin.x:
+				riding = car
+				ride_from = me.place
+				tracking = true
+				queue_key = ""
+				update_queue()
+				break
+	if riding:
+		actor.hide()
+		actor.position = riding.position
+		active_ring.position = riding.position + Vector3.UP * 2.15
+		message.text = "В автобусе • " + City.PLACES[destination][0]
+		if riding.position.x == City.PLACES[destination][1].x and riding.get_meta("wait") > 0:
+			ride_from = "arrived"
+			delay = 0
+
+func take_bus(id):
+	if queue_slots() > 4 or riding: return
+	command(id)
+	command("ride")
+
+func command(a):
+	visit_target = 0
+	if a == "serve":
+		if queue_slots() >= 6 or queue.has("serve"):
+			message.text = "Сначала завершите предыдущие действия"
+			return
+		for step in SERVICE_STEPS:
+			queue.append(step)
+		actions.hide()
+		tracking = true
+		update_queue()
+		delay = 0
+		return
+	if not me.is_empty() and me.place == "home" and me.room > 5 and queue.is_empty():
+		var outside = City.PLACES.has(a) and a != "home" or a.begins_with("porch:") or a == "old_lobby"
+		if a.begins_with("go:"):
+			outside = City.place_at(Vector2(int(a.get_slice(":", 1)), int(a.get_slice(":", 2))) / 4) != "home"
+		if outside: command("leave_flat")
+	if a == "summit" and me.get("place", "") == "peak":
+		tracking = true
+		yaw = 1.18
+		pitch = 0.36
+		camera.size = 13
+	if a == "view" and me.get("place", "") == "vista":
+		tracking = true
+		yaw = 0.32
+		pitch = 0.31
+		camera.size = 11
+	actions.hide()
+	if a == "north_loop":
+		if moving() or not queue.is_empty() or not me.place in ["linden", "dawn"]:
+			message.text = "Дождитесь завершения маршрута"
+			return
+		jogging = true
+		var start_x = City.NORTH[me.place]
+		for point in [Vector2(start_x, -13), Vector2( - start_x, -13), Vector2( - start_x, -20), Vector2(start_x, -20)]:
+			var cell = roads.nearest(point)
+			command("go:%d:%d" % [cell.x, cell.y])
+		return
+	if a == "walk_park":
+		if not queue.is_empty() or moving():
+			message.text = "Дождитесь завершения маршрута"
+			return
+		for stop in [Vector2(-6.5, 15), Vector2(-6.5, 22.5), Vector2(6.5, 22.5), Vector2(6.5, 15), Vector2(0, 15)]:
+			var cell = roads.nearest(stop)
+			command("go:%d:%d" % [cell.x, cell.y])
+	if City.PLACES.has(a) or a.begins_with("go:"): tracking = true
+	if queue_slots() < 6:
+		queue.append(a)
+		update_queue()
+		delay = 0
+
+func refresh(d):
+	for b in actions.get_children():
+		actions.remove_child(b)
+		b.queue_free()
+	if tutorial:
+		setting(false, "tutorial")
+		guide.call_deferred()
+	if me.place in ["linden", "dawn"]:
+		button(actions, "Пробежать круг • 82 м", command.bind("north_loop"))
+	if me.place in City.LINES:
+		button(actions, "Сесть в автобус • бесплатно", command.bind("ride"))
+	if me.place in City.LINES.values():
+		button(actions, "Обратный автобус", take_bus.bind("east_bus" if me.place == "east_exit" else "west_bus"))
+	if me.place == "lobby":
+		for n in units(0): unit_button(n, d)
+	if me.place == "porch":
+		var building = int(me.porch)
+		for n in units(building):
+			if me.room == n:
+				button(actions, "Войти в дом" if n >= 30 else "Войти • этаж %d" % Housing.floor_no(n), command.bind("enter_flat"))
+			elif n >= 30:
+				var lot = d.estate.get(str(n), {})
+				if lot.get("owner", -1) == me.id and lot.has("tiles") and not lot.has("lease") and not d.occupied.has(float(n)):
+					button(actions, "Войти в дом", command.bind("estate:visit:" + str(n)))
+				button(actions, Housing.unit(n), real_estate.bind(n, false))
+			else:
+				unit_button(n, d)
+		button(actions, "Другие дома", listings)
+	if me.place in City.NORTH: button(actions, "Жилые дома", listings)
+	if me.place == "street":
+		button(actions, "Открыть карту", show_map)
+		button(actions, "На площадь", command.bind("square"))
+	if City.SERVICES.has(me.place):
+		var line = Label.new()
+		line.text = City.PLACES[me.place][0]
+		if me.place == "bank": line.text = "Счёт %d ₽" % me.get("savings", 0)
+		if me.place == "market": button(actions, "Строймагазин", open_supplies)
+		if me.place == "market": line.text = "Порций %d/6" % me.stock
+		actions.add_child(line)
+		for key in City.SERVICES[me.place]:
+			var txt = City.SERVICES[me.place][key]
+			if d.prices.has(key): txt += " %d ₽" % d.prices[key]
+			var b = button(actions, txt, command.bind(key))
+			b.add_theme_font_size_override("font_size", 18)
+	if me.place in ["yard", "square", "park", "lilac"]: button(actions, "Соседи", residents)
+	if me.place == "atelier": button(actions, "Магазин одежды", func():
+		open_mobile()
+		mobile.boutique())
+	if me.place == "square": button(actions, "Скамейка", approach.bind("bench", "bench"))
+	if me.place == "cafe":
+		if me.shift: button(actions, "Подать кофе • стол 3", approach.bind("table", "serve"))
+		else: button(actions, "Анна • смена +%d ₽" % d.prices.pay, approach.bind("anna", "shift"))
+		button(actions, "Анна", interact.bind("anna"))
+		button(actions, "Обед %d ₽" % d.prices.food, approach.bind("table", "food"))
+	if me.place == "home":
+		if me.room:
+			button(actions, "Квартира и мебель", real_estate.bind(int(me.room), true))
+			button(actions, "Предметы и интерьер", furnishing)
+			button(actions, "Приготовить еду", interact.bind("stove"))
+			button(actions, "Лечь спать", approach.bind("bed", "rest"))
+			if me.room > 5: button(actions, "Выйти во двор", command.bind("leave_flat"))
+		else:
+			for i in range(1, 6): unit_button(i, d)
+
+
+func unit_button(n, d):
+	var rec = d.get("estate", {}).get(str(n), {})
+	var info = "%d ₽" % Housing.fee(n, d.prices)
+	if d.occupied.has(float(n)): info = "занято"
+	elif rec.get("owner", -1) == me.id: info = "ваша"
+	elif not rec.is_empty() and not rec.listed: info = "не сдаётся"
+	button(actions, "Этаж %d • " % Housing.floor_no(n) + info, real_estate.bind(n, false))
+
+func real_estate(n = 0, live = false):
+	actions.hide()
+	extra.hide()
+	panel.hide()
+	preload("res://estate.gd").new().launch(self, n, live)
+
+func zoom(delta):
+	camera.size = clamp(camera.size + delta, 3.5, 32)
+
+func moving():
+	return domestic.action != "" or ( not me.is_empty() and people.has(me.id) and not people[me.id].get_meta("path", []).is_empty())
+
+func walk(dt):
+	if jogging and queue.is_empty() and not moving(): jogging = false
+	for actor in people.values():
+		if not actor.visible and not actor.has_meta("goal"): continue
+		var path = actor.get_meta("path", [])
+		if path.is_empty(): continue
+		actor.rotation.x = 0
+		actor.position.y = roads.floor_y(actor.position.z, actor.position.x)
+		var distance = (5.8 if (sprint or jogging) and actor == people.get(me.id) else 3.4) * dt
+		var phase = actor.get_meta("phase", 0.0)
+		while distance > 0 and not path.is_empty():
+			var gap = path[0] - actor.position
+			actor.rotation.y = lerp_angle(actor.rotation.y, atan2(gap.x, gap.z), minf(1, dt * 18))
+			var step = minf(distance, gap.length())
+			actor.position = actor.position.move_toward(path[0], step)
+			phase += step * 4.8
+			distance -= step
+			if actor.position.distance_to(path[0]) < 0.001: path.pop_front()
+		actor.set_meta("phase", phase)
+		var running_now = actor == people.get(me.id) and (sprint or jogging)
+		var swing = 0.0 if path.is_empty() else sin(phase) * (0.74 if running_now else 0.51)
+		if running_now and not path.is_empty():
+			actor.rotation.x = 0.11
+		actor.get_child(0).rotation.x = swing
+		actor.get_child(1).rotation.x = - swing * 0.8
+		actor.get_child(0).get_child(1).rotation.x = maxf(0, cos(phase)) * (0.72 if sprint or jogging else 0.39)
+		actor.get_child(2).get_child(1).rotation.x = maxf(0, - cos(phase)) * (0.72 if sprint or jogging else 0.39)
+		actor.get_child(2).rotation.x = - swing
+		actor.get_child(3).rotation.x = swing * 0.8
+		if actor == people.get(me.id): active_ring.position = actor.position + Vector3.UP * 0.03
+		if path.is_empty(): posture(actor)
+		if path.is_empty() and actor == people.get(me.id):
+			marker.hide()
+			delay = 0
+
+func center_player():
+	extra.hide()
+	tracking = true
+	yaw = 0
+	pitch = 0.72
+	camera.size = profile.get_value("settings", "zoom", 15.0)
+
+func show_map():
+	actions.hide()
+	extra.hide()
+	panel.hide()
+	var box = AcceptDialog.new()
+	box.title = "Карта города"
+	box.borderless = true
+	box.get_ok_button().hide()
+	box.ok_button_text = "Закрыть"
+	ui.add_child(box)
+	var chart = preload("res://city_map.gd").new()
+	var actor = people[me.id]
+	chart.player = Vector2(actor.position.x, actor.position.z)
+	chart.route = actor.get_meta("path", []).duplicate()
+	for b in range(13):
+		var available = []
+		for n in units(b):
+			if latest.get("estate", {}).has(str(n)): continue
+			if latest.occupied.has(float(n)) and me.room != n: continue
+			available.append(n)
+		chart.offers.append(available)
+	box.add_child(chart)
+	chart.dismissed.connect(box.hide)
+	chart.house.connect( func(b):
+		box.hide()
+		real_estate(units(b)[0] if chart.offers[b].is_empty() else chart.offers[b][0]))
+	chart.destination.connect( func(id):
+		box.hide()
+		tutorial = false
+		refresh(latest)
+		if id in City.LINES: take_bus(id)
+		else: command(id))
+	box.visibility_changed.connect( func():
+		if not box.visible: box.queue_free())
+	box.popup_centered(Vector2i(1010, 560))
+
+func _input(e):
+	if is_instance_valid(home_view): return
+	if me.is_empty(): return
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			if touch_points.is_empty(): gesture = false
+			touch_points[e.index] = e.position
+			if touch_points.size() >= 2:
+				gesture = true
+				press = null
+		else: touch_points.erase(e.index)
+	elif e is InputEventScreenDrag and touch_points.has(e.index):
+		var old = touch_points[e.index]
+		touch_points[e.index] = e.position
+		if gesture and touch_points.size() == 2:
+			var other = touch_points.values()[1 if touch_points.keys()[0] == e.index else 0]
+			var previous = old.distance_to(other)
+			var now = e.position.distance_to(other)
+			if previous > 20 and now > 20: camera.size = clampf(camera.size * previous / now, 3.5, 32)
+			var shift = (e.position - old) * 0.5 * camera.size / get_viewport().get_visible_rect().size.y
+			focus -= Vector3(shift.x, 0, shift.y / sin(pitch)).rotated(Vector3.UP, yaw)
+			focus.x = clampf(focus.x, -60, 94 if focus.z > 45 else 32)
+			focus.z = clampf(focus.z, -29, 64)
+			focus.y = roads.floor_y(focus.z, focus.x) - 0.1
+			tracking = false
+
+func _unhandled_input(e):
+	if is_instance_valid(home_view): return
+	if gesture and e is InputEventMouse: return
+	if me.is_empty(): return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			press = e.position
+			dragged = false
+		elif press != null:
+			if not dragged and press.distance_to(e.position) < 12:
+				if picked(e.position):
+					press = null
+					return
+				var hit = roads.ground_hit(camera.project_ray_origin(e.position), camera.project_ray_normal(e.position))
+				if hit != null and ((absf(hit.x) <= 32 and hit.z >= -29 and hit.z <= 6) or (hit.x >= -60 and hit.x < -29 and hit.z >= 22 and hit.z <= 48) or (absf(hit.x) <= 29 and hit.z >= -5 and hit.z <= 64) or (hit.x > 29 and hit.x <= 95 and absf(hit.z - City.trail(hit.x)) <= 6)):
+					var goal = roads.nearest(Vector2(hit.x, hit.z))
+					command("go:%d:%d" % [goal.x, goal.y])
+			press = null
+	elif e is InputEventMouseMotion and press != null and e.button_mask == 1:
+		if press.distance_to(e.position) > 12: dragged = true
+		if dragged:
+			yaw -= e.relative.x * 0.006 * sensitivity
+			pitch = clamp(pitch + e.relative.y * 0.005 * sensitivity, 0.12, 1.35)
+
+func list_backups():
+	var box = pages.backups
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	note(box, "Резервные копии • ваш телефон")
+	var choices = OptionButton.new()
+	choices.custom_minimum_size.y = 54
+	box.add_child(choices)
+	var records = []
+	for slot in range(7):
+		var path = "user://before.json" if slot == 6 else "user://backup%d.json" % slot
+		if not FileAccess.file_exists(path): continue
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not data is Dictionary or data.get("version") != 1 or not data.get("players") is Dictionary: continue
+		var player = data.players.get(profile.get_value("local", "owner", ""))
+		if not player is Dictionary or not player.has_all(["cash", "room", "seq", "place", "name"]): continue
+		var minutes = int(data.seconds * 0.8) + 480
+		var stamp = Time.get_datetime_string_from_unix_time(int(data.created) + Time.get_time_zone_from_system().bias * 60, true).left(16)
+		var label = ("До отката" if slot == 6 else stamp) + " • День %d, %02d:%02d" % [minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+		records.append({"label": label, "world": data, "cash": player.cash, "room": player.room})
+	records.sort_custom( func(a, b): return a.world.created > b.world.created)
+	if records.is_empty():
+		choices.hide()
+		note(box, "Первая копия появится через 5 минут игры.")
+	else:
+		for r in records: choices.add_item(r.label)
+		var details = Label.new()
+		box.add_child(details)
+		var update = func(i):
+			var r = records[i]
+			details.text = "%d ₽  •  %s  •  Игроков %d" % [r.cash, "Кв. %d" % r.room if r.room else "Без жилья", r.world.players.size()]
+		choices.item_selected.connect(update)
+		update.call(0)
+		button(box, "Восстановить", func(): confirm_restore(records[choices.selected]))
+	button(box, "Назад", back)
+
+func confirm_restore(record):
+	var box = ConfirmationDialog.new()
+	ui.add_child(box)
+	box.dialog_text = record.label + "\nИзменятся время, деньги и жильё всех игроков.\nТекущий мир сохранится отдельно."
+	box.ok_button_text = "Восстановить"
+	box.cancel_button_text = "Отмена"
+	box.confirmed.connect( func():
+		var store = preload("res://host.gd").new()
+		var err = store.start(profile.get_value("local", "owner", ""), false)
+		if err or not store.world.players.has(store.owner):
+			failure("Не удалось прочитать текущий мир")
+			return
+		store.world.created = Time.get_unix_time_from_system()
+		if not store.save("user://before.json"):
+			failure("Не удалось сохранить текущий мир")
+			return
+		store.world = record.world
+		if not store.save():
+			failure("Ошибка восстановления")
+			return
+		screen("main")
+		menu.get_child(-1).text = "Мир восстановлен")
+	box.visibility_changed.connect( func():
+		if not box.visible: box.queue_free())
+	box.popup_centered(Vector2i(540, 210))
+
+func set_quality(index):
+	district.quality = index
+	district.clock = -1
+	get_viewport().scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][index]
+	get_viewport().msaa_3d = [0, 0, 1, 2][index]
+
+func setup_life(theme):
+	for box in [tools_bar, panel, upcoming]:
+		box.theme = theme
+		ui.add_child(box)
+		box.hide()
+	tools_bar.position = Vector2(22, 554)
+	portrait.custom_minimum_size = Vector2(60, 56)
+	tools_bar.add_child(portrait)
+	button(tools_bar, "Телефон", open_mobile)
+	button(tools_bar, "Персонаж", toggle_person)
+	var run_button = button(tools_bar, "Бег", func(): sprint = not sprint)
+	run_button.toggle_mode = true
+	street_btn = button(ui, "Квартиры", street_action)
+	street_btn.theme = theme
+	street_btn.hide()
+	action_btn = button(quick, "Действия", toggle_actions)
+	var map_button = button(quick, "Карта", show_map)
+	var gold = StyleBoxFlat.new()
+	gold.bg_color = Color("ffcf88")
+	gold.set_corner_radius_all(16)
+	gold.content_margin_left = 25
+	gold.content_margin_right = 25
+	street_btn.add_theme_stylebox_override("normal", gold)
+	street_btn.add_theme_color_override("font_color", Color("142b35"))
+	map_button.add_theme_stylebox_override("normal", gold)
+	map_button.add_theme_color_override("font_color", Color("142b35"))
+	button(panel, "Изменить внешность", wardrobe)
+	upcoming.position = Vector2(22, 474)
+	panel.position = Vector2(15, 170)
+	for k in Life.NEEDS:
+		var row = HBoxContainer.new()
+		panel.add_child(row)
+		var label = Label.new()
+		label.text = Life.NEEDS[k]
+		label.custom_minimum_size.x = 155
+		row.add_child(label)
+		var meter = ProgressBar.new()
+		meter.custom_minimum_size = Vector2(151, 30)
+		var bg = StyleBoxFlat.new()
+		bg.bg_color = Color("102d37")
+		bg.set_corner_radius_all(5)
+		var fill = bg.duplicate()
+		fill.bg_color = Color("266865")
+		meter.add_theme_stylebox_override("background", bg)
+		meter.add_theme_stylebox_override("fill", fill)
+		meter.add_theme_color_override("font_color", Color.WHITE)
+		row.add_child(meter)
+		bars[k] = meter
+	active_ring = MeshInstance3D.new()
+	active_ring.mesh = TorusMesh.new()
+	active_ring.mesh.inner_radius = 0.45
+	active_ring.mesh.outer_radius = 0.51
+	active_ring.scale.y = 0.3
+	var mat = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("87ffbe")
+	active_ring.material_override = mat
+	add_child(active_ring)
+	active_ring.visible = false
+	tools_bar.visibility_changed.connect( func(): active_ring.visible = tools_bar.visible)
+
+func queue_slots():
+	var total = 0
+	for a in queue:
+		if a == "serve" or not a in SERVICE_STEPS: total += 1
+	return total
+
+func update_queue():
+	var hash_key = str(queue) + str(pending.has("seq"))
+	if hash_key == queue_key: return
+	queue_key = hash_key
+	for child in upcoming.get_children():
+		upcoming.remove_child(child)
+		child.queue_free()
+	for i in range(queue.size()):
+		var a = queue[i]
+		if a in SERVICE_STEPS and i > 0 and queue[i - 1] in SERVICE_STEPS: continue
+		var label = Life.VERBS.get(a, "Идти" if a.begins_with("go:") else ("Аренда" if a.begins_with("rent") else "Облик"))
+		if jogging and a.begins_with("go:"): label = "Бег"
+		if a.begins_with("taxi:"): label = "Такси"
+		if a == "coffee_counter": label = "К стойке"
+		if a == "coffee_table": label = "Несу кофе"
+		if a == "take_cup": label = "Взять кофе"
+		if a == "place_cup": label = "На стол"
+		if a == "old_lobby": label = "Дом №7"
+		if a.begins_with("porch:"): label = "Подъезд"
+		if a.begins_with("estate:"): label = "Жильё"
+		if a.begins_with("community:order:"): label = "Доставка"
+		if a.begins_with("finish:"): label = "Отделка"
+		if a == "enter_flat": label = "Войти"
+		if a == "leave_flat": label = "Выйти"
+		if a.begins_with("mobile:"): label = "Банк"
+		if a == "ride": label = "В автобусе" if riding else "Автобус"
+		if City.PLACES.has(a): label = City.PLACES[a][0]
+		for group in City.SERVICES.values():
+			if group.has(a): label = group[a]
+		var b = button(upcoming, label.left(12) + " ×", cancel_action.bind(i))
+		b.add_theme_font_size_override("font_size", 16)
+		b.disabled = i == 0 and (pending.has("seq") or riding != null)
+		if i == 0 and riding: b.text = "В такси" if boulevard.cab else "В автобусе"
+
+func cancel_action(i):
+	if i >= queue.size() or (i == 0 and pending.has("seq")): return
+	if i == 0 and riding: return
+	if i == queue.size() - 1: visit_target = 0
+	var service = queue.find("serve")
+	if service >= 0 and queue[i] in SERVICE_STEPS:
+		var first = i
+		if pending.has("seq"): first = maxi(first, 1)
+		for j in range(service, first - 1, -1): queue.remove_at(j)
+		handling.reset(people[me.id])
+		update_queue()
+		return
+	if i == 0 and queue[i].begins_with("taxi:"): boulevard.cab = null
+	if queue[i].begins_with("go:") and i + 1 < queue.size() and queue[i + 1].begins_with("taxi:"): queue.remove_at(i + 1)
+	if queue[i] in City.LINES and i + 1 < queue.size() and queue[i + 1] == "ride": queue.remove_at(i + 1)
+	if queue[i].begins_with("go:") and i + 1 < queue.size():
+		for spot in Life.SPOTS.values():
+			if queue[i + 1] in spot[3]:
+				queue.remove_at(i + 1)
+				break
+	queue.remove_at(i)
+	update_queue()
+
+func fitting_room(parent, dimensions):
+	var tile = SubViewportContainer.new()
+	parent.add_child(tile)
+	tile.custom_minimum_size = dimensions
+	tile.stretch = true
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var viewport = SubViewport.new()
+	tile.add_child(viewport)
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	var lens = Camera3D.new()
+	viewport.add_child(lens)
+	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
+	lens.size = 2.4
+	lens.position = Vector3(1.45, 1.44, 4)
+	lens.look_at(Vector3(0, 1, 0))
+	var sun = DirectionalLight3D.new()
+	viewport.add_child(sun)
+	sun.rotation_degrees = Vector3(-25, 32, 0)
+	sun.light_energy = 1.35
+	var fill = DirectionalLight3D.new()
+	viewport.add_child(fill)
+	fill.rotation_degrees = Vector3(-35, -60, 0)
+	fill.light_energy = 0.64
+	return viewport
+
+func dress(viewport, look, style):
+	if viewport.has_node("Model"): viewport.get_node("Model").free()
+	var model = person("", int(look), style)
+	model.name = "Model"
+	model.reparent(viewport, false)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func wardrobe():
+	panel.hide()
+	extra.hide()
+	var box = ConfirmationDialog.new()
+	ui.add_child(box)
+	box.title = "Внешность"
+	box.ok_button_text = "Сохранить"
+	box.cancel_button_text = "Отмена"
+	var row = HBoxContainer.new()
+	box.add_child(row)
+	var preview = fitting_room(row, Vector2i(235, 396))
+	var stack = VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.theme = menu.theme
+	row.add_child(stack)
+	var fields = []
+	var values = me.style.slice(0, 4)
+	values.append(me.look)
+	values.append_array(me.style.slice(4, 6) if me.style.size() >= 6 else [0, 0])
+	for choices in [["Мужчина", "Женщина"], ["Короткая стрижка", "Каре", "Пучок"], ["Каштановые волосы", "Рыжие волосы", "Чёрные волосы", "Светлые волосы"], ["Светлая кожа", "Смуглая кожа", "Тёмная кожа", "Фарфоровая кожа"], ["Терракотовая рубашка", "Бирюзовая рубашка", "Сиреневая рубашка"], ["Среднее телосложение", "Высокое и стройное", "Крепкое телосложение"], ["Классика", "Очки", "Румянец"]]:
+		var select = OptionButton.new()
+		select.custom_minimum_size.y = 54
+		for choice in choices: select.add_item(choice)
+		select.select(int(values[fields.size()]))
+		stack.add_child(select)
+		fields.append(select)
+	var refresh_model = func(_choice):
+		var opts = []
+		for field in fields: opts.append(field.selected)
+		var shirt = opts[4]
+		opts.remove_at(4)
+		opts.append(me.style[6] if me.style.size() > 6 else 0)
+		dress(preview, shirt, Fashion.dressed(opts, Fashion.code(me.style)))
+	for field in fields: field.item_selected.connect(refresh_model)
+	refresh_model.call(0)
+	box.confirmed.connect( func():
+		var a = "style"
+		for field in fields: a += ":" + str(field.selected)
+		command(a))
+	box.visibility_changed.connect( func():
+		if not box.visible: box.queue_free())
+	box.popup_centered(Vector2i(640, 490))
+
+func nearby_house(actor):
+	if not actor: return 0
+	var pos = actor.position
+	if absf(pos.z - 60) < 1.6:
+		for i in range(4):
+			if absf(pos.x - Housing.Market.X[i]) < 2.4: return 9 + i
+	if minf(absf(pos.z + 13), absf(pos.z + 20)) > 1.2: return 0
+	for i in range(Housing.X.size()):
+		if absf(pos.x - Housing.X[i]) <= 2.25: return i + 1
+	return 0
+
+func accessible_house(b):
+	if b < 9 or b > 12 or me.get("place", "") == "home": return false
+	var n = int(b) + 21
+	var rec = latest.get("estate", {}).get(str(n), {})
+	if not rec.has("tiles") or rec.has("lease"): return false
+	return me.room == n or (rec.get("owner", -1) == me.id and not latest.occupied.has(float(n)))
+
+func street_action():
+	var b = nearby_house(people.get(me.get("id", -1)))
+	if accessible_house(b) and not moving() and queue.is_empty():
+		command("estate:visit:" + str(b + 21))
+	else:
+		browse_nearby()
+
+func browse_nearby():
+	if me.get("place", "") == "home" and me.room:
+		real_estate(int(me.room), true)
+		return
+	var b = nearby_house(people.get(me.get("id", -1)))
+	if not b or moving() or not queue.is_empty(): return
+	var rooms = units(b)
+	var selected = rooms[0]
+	for n in rooms:
+		if not latest.occupied.has(float(n)) and not latest.get("estate", {}).has(str(n)):
+			selected = n
+			break
+	if me.room in rooms: selected = int(me.room)
+	real_estate(selected)
+
+func street_prompt(actor):
+	if not actor or not bar.visible or moving() or not queue.is_empty():
+		street_btn.hide()
+		return
+	var b = nearby_house(actor)
+	if visit_target:
+		var requested = visit_target
+		visit_target = 0
+		if requested == b and not (get_viewport().gui_get_focus_owner() is LineEdit):
+			for child in ui.get_children():
+				if child is Window and child.visible: return
+			browse_nearby()
+	var indoors = me.get("place", "") == "home" and me.room > 0
+	if ( not b and not indoors) or actions.visible or panel.visible or extra.visible:
+		street_btn.hide()
+		return
+	street_btn.text = ("Дом и мебель" if me.room >= 30 else "Квартира и мебель") if indoors else Housing.address(b) + ("  •  Участок" if b >= 9 else "  •  Квартиры")
+	if accessible_house(b): street_btn.text = "Войти в дом  •  " + Housing.address(b)
+	street_btn.reset_size()
+	street_btn.position = Vector2((get_viewport().get_visible_rect().size.x - street_btn.size.x) / 2, tools_bar.position.y - 66)
+	street_btn.show()
+
+func street_hit(pos):
+	var start = camera.project_ray_origin(pos)
+	var ray = camera.project_ray_normal(pos)
+	var best = INF
+	var b = 0
+	for i in cottages.roots:
+		var cottage = cottages.roots[i]
+		if not cottage.visible: continue
+		var point = AABB(cottage.position - Vector3(4.8, 0, 5), Vector3(9.6, 6, 10)).intersects_ray(start, ray)
+		if point != null and start.distance_squared_to(point) < best:
+			best = start.distance_squared_to(point)
+			b = 9 + i
+	for house in landscape.houses:
+		if not house.visible: continue
+		var p = landscape.houses[house]
+		var bounds = AABB(Vector3(p.x - 2.5, 0, p.z - 1.95), Vector3(5, p.y * 2 + 0.12, 3.9))
+		var hit = bounds.intersects_ray(start, ray)
+		if hit != null and start.distance_squared_to(hit) < best:
+			best = start.distance_squared_to(hit)
+			b = Housing.X.find(int(p.x)) + 1
+	return b
+
+func residents(index = -1):
+	open_mobile()
+	if index < 0: mobile.neighbours()
+	else: mobile.profile(index)
+
+var conversation
+func talk_to(id):
+	if is_instance_valid(conversation) and conversation.visible: return
+	conversation = preload("res://street_dialog.gd").new()
+	conversation.launch(self, id)
+
+func picked(pos):
+	var b = street_hit(pos)
+	if b:
+		var actor = people.get(me.id)
+		if not actor: return true
+		if nearby_house(actor) == b and not moving() and queue.is_empty():
+			browse_nearby()
+		elif queue_slots() < 5:
+			if b >= 9:
+				command("porch:" + str(b))
+				visit_target = b
+				return true
+			var z = -13 if actor.position.z >= -16.5 else -20
+			command("go:%d:%d" % [Housing.X[b - 1] * 4, z * 4])
+			visit_target = b
+		else: message.text = "Дождитесь завершения маршрута"
+		return true
+	var who = preload("res://street_chat.gd").hit(self, pos)
+	if who != null:
+		talk_to(who)
+		return true
+	for id in City.LINES:
+		var stop = City.PLACES[id][1]
+		var point = Vector3(stop.x, 2.25, 11.7 if stop.x < 0 else 5.8)
+		if not camera.is_position_behind(point) and camera.unproject_position(point).distance_to(pos) < 32:
+			take_bus(id)
+			return true
+	for id in City.SHOPS:
+		if not boulevard.fronts[id].visible: continue
+		var anchor = Vector3(City.PLACES[id][1].x, 2, 18)
+		if not camera.is_position_behind(anchor) and camera.unproject_position(anchor).distance_to(pos) < 64:
+			command(id)
+			return true
+	var best = ""
+	var radius = 48.0
+	for key in Life.SPOTS:
+		if key in ["anna", "table"] and me.place != "cafe": continue
+		if key in Life.HOUSE_ITEMS and me.place != "home": continue
+		var diff = camera.unproject_position(Life.SPOTS[key][1]).distance_to(pos)
+		if diff < radius:
+			radius = diff
+			best = key
+	if best == "":
+		for k in district.roofs:
+			if district.roofs[k].visible and camera.unproject_position(Vector3(6 if k == "home" else -6, 2, 0)).distance_to(pos) < 46:
+				command(k)
+				return true
+		return false
+	interact(best)
+	return true
+
+func interact(key):
+	actions.hide()
+	var spot = Life.SPOTS[key]
+	if key in Life.HOUSE_ITEMS and not me.room:
+		message.text = "Сначала выберите квартиру внизу экрана"
+		return
+	var box = AcceptDialog.new()
+	ui.add_child(box)
+	box.title = spot[0]
+	box.ok_button_text = "Закрыть"
+	var stack = VBoxContainer.new()
+	stack.theme = menu.theme
+	box.add_child(stack)
+	for a in spot[3]:
+		var label = Life.VERBS[a]
+		if latest.prices.has(a): label += " • %d ₽" % latest.prices[a]
+		var btn = button(stack, label, select_action.bind(box, key, a))
+		btn.disabled = (a == "shift" and me.shift) or (a == "serve" and not me.shift)
+	box.visibility_changed.connect( func():
+		if not box.visible: box.queue_free())
+	box.popup_centered(Vector2i(440, 275))
+
+func select_action(box, key, a):
+	box.hide()
+	approach(key, a)
+
+func approach(key, a):
+	if a == "food": key = "table"
+	if a == "serve":
+		command(a)
+		return
+	if a in ["cook", "soup"]: key = "stove"
+	if a == "toilet": key = "wc"
+	if queue_slots() > 4:
+		message.text = "В очереди недостаточно места"
+		return
+	var cell = roads.nearest(Life.SPOTS[key][2])
+	command("go:%d:%d" % [cell.x, cell.y])
+	command(a)
+
+func posture(actor):
+	var pose = actor.get_meta("pose", "")
+	for i in [0, 2]: actor.get_child(i).get_child(1).rotation.x = 0
+	actor.position = roads.point(actor.get_meta("goal"))
+	actor.rotation.x = 0
+	actor.get_child(0).rotation.x = 0
+	actor.get_child(2).rotation.x = 0
+	if pose == "sit":
+		actor.position = Vector3(0, 0.23, 3.85)
+		for i in [0, 2]: actor.get_child(i).get_child(1).rotation.x = 1.45
+		actor.rotation.y = PI
+		actor.get_child(0).rotation.x = -1.45
+		actor.get_child(2).rotation.x = -1.45
+	elif pose == "sleep":
+		actor.rotation.y = 0
+		actor.rotation.x = - PI / 2
+		actor.position = Vector3(7, 1.23, -2.02)
+
+func position_hud():
+	var size2 = get_viewport().get_visible_rect().size
+	hud_right.position = Vector2(size2.x - hud_right.size.x - 22, 18)
+	quick.position = size2 - quick.size - Vector2(22, 28)
+	tools_bar.position.y = size2.y - 84
+	panel.position.y = tools_bar.position.y - panel.size.y - 12
+	extra.position = Vector2(size2.x - extra.size.x - 22, 84)
+	actions.position = size2 - actions.size - Vector2(22, 102)
+	upcoming.position.y = size2.y - 154
+	upcoming.visible = bar.visible and not actions.visible and not panel.visible
+
+func toggle_person():
+	extra.hide()
+	actions.hide()
+	panel.visible = not panel.visible
+
+func toggle_extra():
+	panel.hide()
+	actions.hide()
+	extra.visible = not extra.visible
+	if host_server and (host_server.listener.is_listening() or link): info.visible = extra.visible
+
+func toggle_actions():
+	extra.hide()
+	panel.hide()
+	actions.visible = not actions.visible
+
+func sheet(title_text):
+	extra.hide()
+	actions.hide()
+	panel.hide()
+	var dialog = AcceptDialog.new()
+	dialog.title = title_text
+	dialog.ok_button_text = "Закрыть"
+	ui.add_child(dialog)
+	var content = VBoxContainer.new()
+	content.theme = menu.theme
+	content.add_theme_constant_override("separation", 7)
+	dialog.add_child(content)
+	dialog.visibility_changed.connect( func():
+		if not dialog.visible: dialog.queue_free())
+	return content
+
+func guide(step = 0):
+	var steps = [
+		["Осмотритесь", "Проведите пальцем, чтобы повернуть камеру.\nСведите два пальца для отдаления.\nКоснитесь дорожки, чтобы пойти. Кнопка «Бег» ускоряет шаг."], 
+		["Заработайте на жильё", "На карте выберите кафе «Липа». В «Действиях» возьмите\nсмену у Анны и подайте кофе к столику №3.\nЗа смену вы получите %d ₽." % latest.prices.pay], 
+		["Снимите квартиру", "Откройте «Телефон» → «Недвижимость».\nВыберите дом и этаж. Проверьте цену на плане квартиры.\nНажмите «Снять» и подтвердите разовую оплату."], 
+		["Обживитесь", "Коснитесь плиты, чтобы приготовить еду.\nОткройте «Действия» → «Предметы и интерьер», чтобы\nвыбрать предмет или изменить отделку квартиры."], 
+		["Исследуйте город", "В телефоне можно заказать такси. На карте выберите\n«К кафе» или «К банку» для поездки на автобусе.\nПовторить уроки можно в меню игры."]]
+	var box = sheet("Первый день   •   %d из %d" % [step + 1, steps.size()])
+	var dialog = box.get_parent()
+	dialog.ok_button_text = "Пропустить" if step < 4 else "Готово"
+	var title_line = Label.new()
+	title_line.text = steps[step][0]
+	title_line.add_theme_font_size_override("font_size", 25)
+	box.add_child(title_line)
+	var body_text = Label.new()
+	body_text.text = steps[step][1]
+	box.add_child(body_text)
+	var row = HBoxContainer.new()
+	box.add_child(row)
+	if step > 0: button(row, "Назад", func(): dialog.hide();guide(step - 1))
+	if step < 4: button(row, "Далее", func(): dialog.hide();guide(step + 1))
+	else: button(row, "Идти в кафе", func(): dialog.hide();command("cafe"))
+	dialog.popup_centered(Vector2i(744, 326))
+
+func listings():
+	real_estate()
+
+func units(b):
+	if b >= 9: return [b + 21]
+	return range(1, 6) if b == 0 else range(6 + (b - 1) * 3, 9 + (b - 1) * 3)
+
+func visit(dialog, b):
+	dialog.hide()
+	go_building(b)
+
+func go_building(b):
+	if b == 0 and me.room > 5:
+		command("old_lobby")
+	elif b == 0: command("home")
+	else:
+		command("porch:" + str(b))
+		if Housing.building(me.room) == b: command("enter_flat")
+
+func furnishing():
+	var box = sheet(Housing.unit(me.room))
+	var dialog = box.get_parent()
+	var grid = GridContainer.new()
+	grid.columns = 3
+	box.add_child(grid)
+	for key in Life.HOUSE_ITEMS:
+		var b = button(grid, Life.SPOTS[key][0], item_dialog.bind(dialog, key))
+		b.custom_minimum_size.x = 196
+	var label = Label.new()
+	label.text = "Отделка • " + Housing.FINISH[int(me.finish)]
+	box.add_child(label)
+	var row = HBoxContainer.new()
+	box.add_child(row)
+	for i in range(4):
+		button(row, Housing.FINISH[i], set_finish.bind(dialog, i))
+	dialog.popup_centered(Vector2i(652, 342))
+
+func item_dialog(dialog, key):
+	dialog.hide()
+	interact(key)
+
+func set_finish(dialog, i):
+	dialog.hide()
+	command("finish:" + str(i))
+
+
+func open_supplies():
+	if not moving() and queue.is_empty(): preload("res://supplies.gd").shop(self)
+
+var mail_banner
+var mail_sender = ""
+func mail_notification():
+	if not is_instance_valid(mail_banner):
+		mail_banner = button(ui, "", open_unread)
+		mail_banner.position = Vector2(401, 84)
+		mail_banner.size = Vector2(350, 52)
+		mail_banner.clip_text = true
+		var panel = StyleBoxFlat.new()
+		panel.bg_color = Color("105e57")
+		panel.set_corner_radius_all(14)
+		mail_banner.add_theme_stylebox_override("normal", panel)
+	mail_banner.hide()
+	if is_instance_valid(mobile) and mobile.visible: return
+	for id in preload("res://messages.gd").ids(me):
+		var r = preload("res://messages.gd").contact(me, id)
+		if r.get("unread", 0) <= 0: continue
+		mail_sender = id
+		mail_banner.text = "Сообщение • " + preload("res://messages.gd").title(me, id) + "   ›"
+		mail_banner.show()
+		return
+
+func open_unread():
+	mail_banner.hide()
+	open_mobile()
+	mobile.chat(int(mail_sender))
