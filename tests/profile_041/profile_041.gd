@@ -50,6 +50,7 @@ func run():
 	game = current_scene
 	game.capital.select(2)
 	game.nickname.text = "QA 0.4.1"
+	game.tutorial = false
 	game.open_world(false)
 	if not game.running or game.me.is_empty():
 		quit(3)
@@ -82,4 +83,26 @@ func run():
 		return
 	await measure("apartment")
 	root.get_texture().get_image().save_png("user://apartment.png")
+	var apartment = game.home_view
+	var initial_icons = []
+	var visit = 0
+	for group in [0, 1, 0]:
+		var begin = Time.get_ticks_usec()
+		apartment.catalog(group)
+		var rebuild_ms = (Time.get_ticks_usec() - begin) / 1000.0
+		await RenderingServer.frame_post_draw
+		var icons = []
+		var painted = 0
+		var reused = 0
+		for node in apartment.bottom.get_children():
+			if not node is Button or node.icon == null: continue
+			icons.append(node.icon.get_instance_id())
+			if initial_icons.has(node.icon.get_instance_id()): reused += 1
+			var img = node.icon.get_image()
+			if img != null and not img.is_empty() and img.get_used_rect().has_area(): painted += 1
+		if visit == 0: initial_icons = icons
+		print("CATALOG ", JSON.stringify({"visit": visit, "group": group, "rebuild_ms": rebuild_ms,
+			"icons": icons.size(), "painted": painted, "reused_from_first": reused}))
+		visit += 1
+	root.get_texture().get_image().save_png("user://catalog.png")
 	quit()

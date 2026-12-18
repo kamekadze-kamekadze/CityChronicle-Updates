@@ -11,10 +11,10 @@ git -C "$repo" rev-parse "$rev" | tee "$r/revision.txt"
 cp "$here/profile_041.gd" "$r/src/"
 sed -i 's/Городская хроника/CityChronicle-QA-041/' "$r/src/project.godot"
 export XDG_DATA_HOME="$r/data" XDG_CONFIG_HOME="$r/config" XDG_CACHE_HOME="$r/cache"
-export DISPLAY=127.0.0.1:86 XAUTHORITY="$r/xauth"
+export DISPLAY=127.0.0.1:${PROFILE_DISPLAY_NUM:-86} XAUTHORITY="$r/xauth"
 export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
 touch "$XAUTHORITY"; chmod 600 "$XAUTHORITY"; xauth add "$DISPLAY" . "$(openssl rand -hex 16)"
-Xorg :86 -config "$here/xorg.conf" -logfile "$r/xorg.log" -listen tcp -nolisten unix -nolisten local -auth "$XAUTHORITY" -noreset > "$r/xorg.stdout" 2>&1 & xp=$!
+Xorg ":${PROFILE_DISPLAY_NUM:-86}" -config "$here/xorg.conf" -logfile "$r/xorg.log" -listen tcp -nolisten unix -nolisten local -auth "$XAUTHORITY" -noreset > "$r/xorg.stdout" 2>&1 & xp=$!
 trap 'kill "$xp" 2>/dev/null || :' EXIT
 sleep 1
 kill -0 "$xp" || { cat "$r/xorg.stdout"; exit 11; }
