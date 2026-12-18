@@ -805,11 +805,15 @@ func _process(dt):
 	if actor:
 		var prop_pose: bool = handling.carrying or handling.timer > 0 or (not queue.is_empty() and queue[0] in ["take_cup", "place_cup"] and not moving())
 		var pose: String = str(actor.get_meta("pose", ""))
+		var action: String = domestic.action
 		if moving(): pose = ""
 		if domestic.action not in ["", "talk", "shift"]: pose = "domestic"
 		if prop_pose: pose = "prop"
+		if pose == "" and action == "" and phone_gesture_active():
+			pose = "domestic"
+			action = "phone"
 		actor.set_meta("character_pose", pose if pose in ["domestic", "prop", "sit", "sleep"] else "")
-		actor.set_meta("character_action", domestic.action)
+		actor.set_meta("character_action", action)
 		actor.set_meta("character_talk", domestic.action in ["talk", "shift"] or (is_instance_valid(conversation) and conversation.visible))
 	street_prompt(actor)
 	domestic.animate(self, actor, dt)
@@ -1369,12 +1373,26 @@ func zoom(delta):
 func moving():
 	return domestic.action != "" or ( not me.is_empty() and people.has(me.id) and not people[me.id].get_meta("path", []).is_empty())
 
+func phone_gesture_active() -> bool:
+	return is_instance_valid(mobile) and mobile.visible and not moving()
+
+func publish_character_motion(actor: Node3D, origin: Vector3, dt: float, running := false) -> void:
+	# Sample the route step, not snapshot snaps, floor adjustments or furniture anchors.
+	var visual = actor.get_node_or_null("CharacterVisual")
+	if visual == null: return
+	var displacement := actor.position - origin
+	var travel := Vector2(displacement.x, displacement.z).length()
+	visual.set_motion_sample(travel / maxf(dt, 0.0001), travel > 0.0001, running)
+
 func walk(dt):
 	if jogging and queue.is_empty() and not moving(): jogging = false
 	for actor in people.values():
 		if not actor.visible and not actor.has_meta("goal"): continue
 		var path = actor.get_meta("path", [])
-		if path.is_empty(): continue
+		if path.is_empty():
+			publish_character_motion(actor, actor.position, dt)
+			continue
+		var origin: Vector3 = actor.position
 		actor.rotation.x = 0
 		actor.position.y = roads.floor_y(actor.position.z, actor.position.x)
 		var distance = (5.8 if (sprint or jogging) and actor == people.get(me.id) else 3.4) * dt
@@ -1389,6 +1407,7 @@ func walk(dt):
 			if actor.position.distance_to(path[0]) < 0.001: path.pop_front()
 		actor.set_meta("phase", phase)
 		var running_now = actor == people.get(me.id) and (sprint or jogging)
+		publish_character_motion(actor, origin, dt, running_now)
 		var swing = 0.0 if path.is_empty() else sin(phase) * (0.74 if running_now else 0.51)
 		if running_now and not path.is_empty():
 			actor.rotation.x = 0.11

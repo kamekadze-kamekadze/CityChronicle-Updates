@@ -1261,6 +1261,7 @@ func move_family(dt):
 	for j in range(family_models.size()):
 		var actor = family_models[j]
 		if not actor.visible: continue
+		var origin: Vector3 = actor.position
 		var task = {"Спит": "bed", "Готовит еду": "stove", "Умывается": "shower", "Убирает квартиру": "rug", "Кормит детей": "table"}.get(h.activity, "sofa") if j == 0 else ["desk", "table", "rug", "bed"][(slot + j) % 4]
 		var token = str([slot, task])
 		if actor.get_meta("task", "") != token:
@@ -1282,7 +1283,9 @@ func move_family(dt):
 				actor.set_meta("route", path)
 				break
 		var item = actor.get_meta("item", "")
-		if item in used: continue
+		if item in used:
+			g.publish_character_motion(actor, origin, dt)
+			continue
 		used.append(item)
 		var route = actor.get_meta("route", [])
 		if not route.is_empty():
@@ -1296,3 +1299,4 @@ func move_family(dt):
 		elif flat.models.has(item):
 			var delta = flat.models[item].position - actor.position
 			actor.rotation.y = atan2(delta.x, delta.z)
+		g.publish_character_motion(actor, origin, dt)

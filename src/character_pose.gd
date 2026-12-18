@@ -60,6 +60,10 @@ func apply(actor: Node3D, mode: String, drivers: Array[Node3D], time: float, wei
 		elif mode == "sleep":
 			upper = -0.08
 			elbow = -0.09
+		if focused_action == "phone":
+			upper = -0.46 if side == 1 else -0.35
+			lift = -0.20 if side == 1 else 0.20
+			elbow = -1.14 + 0.06 * sin(time * 3.3 + side)
 		rotation_in_rig(chain[0], Vector3.RIGHT, thigh * weight)
 		rotation_in_rig(chain[1], Vector3.RIGHT, shin * weight)
 		rotation_in_rig(chain[2], Vector3.RIGHT, upper * weight)
@@ -68,7 +72,7 @@ func apply(actor: Node3D, mode: String, drivers: Array[Node3D], time: float, wei
 		var target = actor.get_meta("character_right_target" if side == 1 else "character_left_target", Vector3.INF)
 		if target is Vector3 and target.is_finite():
 			reach(chain, target, 1.0 if side == 1 else -1.0, weight)
-	if focused_action in ["office", "pc", "study", "game", "read", "food", "snack"]:
+	if focused_action in ["office", "pc", "study", "game", "read", "food", "snack", "phone"]:
 		rotation_in_rig("head", Vector3.RIGHT, (0.13 + sin(time * 2.5) * 0.032) * weight)
 	elif focused_action in ["shower", "wash", "bath"]:
 		rotation_in_rig("head", Vector3.RIGHT, (-0.09 + sin(time * 1.7) * 0.06) * weight)

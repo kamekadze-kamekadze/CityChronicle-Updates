@@ -27,15 +27,21 @@ var heading := 0.0
 var movement := false
 var check_after := 0.0
 var graphics_key := ""
+var quality_key := ""
 var visible_before := false
 var pose_variant := ""
 var compatibility := true
 var override_level := -1
 var explicit_motion := "" # Used only by the retained, batched NPC lane renderer.
 var explicit_speed := 0.0
+var explicit_phase := -1.0 # Optional one-shot, normalized shader/rig handoff.
 var interaction := InteractionPose.new()
 var pose_time := 0.0
 var active_pose := ""
+var has_motion_sample := false
+var sample_speed := 0.0
+var sample_moving := false
+var sample_running := false
 
 func setup(description: Dictionary, settings, fallback: Array[Node3D] = []):
 	look = description
@@ -43,6 +49,20 @@ func setup(description: Dictionary, settings, fallback: Array[Node3D] = []):
 	legacy = fallback
 	scale = look.get("scale", Vector3.ONE)
 	name = "CharacterVisual"
+
+func set_motion_sample(speed: float, moving: bool, running := false):
+	# Transient presentation input from this frame's already-resolved route.
+	# It doesn't alter movement, timing, path ownership, saves or the protocol.
+	has_motion_sample = true
+	sample_speed = maxf(0.0, speed) if is_finite(speed) else 0.0
+	sample_moving = moving
+	sample_running = running
+
+func stride_ratio(speed: float, running: bool) -> float:
+	var reference := 3.25 if running else 1.65
+	var body_height := maxf(0.45, global_basis.y.length())
+	var age_stride: float = [0.84, 0.94, 1.0, 0.88][clampi(int(look.get("band", 2)), 0, 3)]
+	return speed / (reference * body_height * age_stride)
 
 static func scene_for(index: int) -> PackedScene:
 	if index < 0 or index >= PATHS.size(): return null
@@ -164,13 +184,26 @@ func refresh_now():
 	if not actor.is_visible_in_tree() or not cam: return
 	var shadows: int = graphics.values.shadows if graphics != null else 1
 	var quality: String = graphics.mode if graphics != null else "medium"
-	var desired := Appearance.level(quality, global_position.distance_to(cam.global_position), shadows)
+	var distance := global_position.distance_to(cam.global_position)
+	var desired := Appearance.level(quality, distance, shadows)
+	var policy := quality + ":" + str(shadows)
+	# A camera near a threshold shouldn't destroy/restart a rig repeatedly.
+	if quality_key == policy and lod >= 0 and desired != lod:
+		var biased := distance - 0.65 if desired > lod else distance + 0.65
+		if Appearance.level(quality, biased, shadows) == lod: desired = lod
+	quality_key = policy
 	if override_level >= 0: desired = override_level
 	if preview: desired = 0
 	var changed := lod != desired or graphics_key != str(shadows)
 	if changed:
 		graphics_key = str(shadows)
 		lod = desired
+		var old_clip := clip
+		var old_phase := -1.0
+		var old_ratio := 1.0
+		if animation and animation.is_playing() and animation.current_animation_length > 0.0:
+			old_phase = animation.current_animation_position / animation.current_animation_length
+			old_ratio = animation.speed_scale
 		if model: model.free()
 		model = null
 		animation = null
@@ -189,17 +222,21 @@ func refresh_now():
 					model = null
 					animation = null
 				else:
+					animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 					interaction.bind(model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D)
 					paint(model, shadows > 0 and lod < 2)
 					personalize_head()
 					personalize_clothes()
+					if old_phase >= 0.0 and animation.has_animation(old_clip):
+						_play(old_clip, old_ratio, old_phase, 0.0)
 			else: instance.free()
 	_compatibility(model == null)
 	if preview: _play("idle", 0.0)
 	return
 
-func _play(next: String, ratio: float = 1.0):
+func _play(next: String, ratio: float = 1.0, phase: float = -1.0, blend: float = 0.14):
 	if not animation: return
+	if next == "run" and not animation.has_animation("run"): next = "walk"
 	if not animation.has_animation(next): next = "idle"
 	if not animation.has_animation(next): return
 	if next == clip and animation.is_playing():
@@ -207,15 +244,19 @@ func _play(next: String, ratio: float = 1.0):
 		return
 	clip = next
 	animation.speed_scale = ratio
-	animation.play(next, 0.15)
+	animation.play(next, blend)
 	clip_remaining = animation.get_animation(next).length
-	if ratio == 0.0: animation.advance(0.0)
+	if phase >= 0.0:
+		animation.seek(fposmod(phase, 1.0) * clip_remaining, true)
+		clip_remaining *= 1.0 - clampf(phase, 0.0, 1.0)
+	elif ratio == 0.0:
+		animation.advance(0.0)
 
-func set_pose_now(dt: float = 0.0) -> bool:
+func set_pose_now(dt: float = 0.0, layer_prop := false) -> bool:
 	if not animation or not model.visible: return false
 	var actor := get_parent() as Node3D
 	var requested := str(actor.get_meta("character_pose", ""))
-	if not requested in InteractionPose.ACTIONS:
+	if not requested in InteractionPose.ACTIONS or layer_prop:
 		if not active_pose.is_empty():
 			interaction.rig.reset_bone_poses()
 			active_pose = ""
@@ -228,11 +269,23 @@ func set_pose_now(dt: float = 0.0) -> bool:
 		pose_time = 0.0
 		clip = requested
 	pose_time += dt
-	interaction.apply(actor, requested, legacy, pose_time)
+	var progress: float = actor.get_meta("character_action_phase", -1.0)
+	var weight := smoothstep(0.0, 0.095, progress) * smoothstep(0.0, 0.095, 1.0 - progress) if progress >= 0.0 else 1.0
+	interaction.apply(actor, requested, legacy, pose_time, weight)
 	return true
+
+func layer_prop_grips(actor: Node3D):
+	# The current gait already evaluated on the rig. Only the arm chains
+	# are adjusted here; both knees and feet remain driven by locomotion.
+	for side in range(2):
+		var target = actor.get_meta("character_right_target" if side == 1 else "character_left_target", Vector3.INF)
+		if target is Vector3 and target.is_finite():
+			interaction.reach(InteractionPose.CHAINS[side], target, 1.0 if side == 1 else -1.0, 1.0)
 
 func _process(dt: float):
 	var actor := get_parent() as Node3D
+	var sampled := has_motion_sample
+	has_motion_sample = false
 	if not actor or not is_visible_in_tree():
 		if animation and animation.is_playing(): animation.pause()
 		previous = Vector3.INF
@@ -247,27 +300,47 @@ func _process(dt: float):
 		refresh_now()
 	visible_before = true
 	if preview: return
-	var speed := 0.0 if previous == Vector3.INF else global_position.distance_to(previous) / maxf(0.0001, dt)
+	var delta := Vector3.ZERO if previous == Vector3.INF else global_position - previous
+	var speed := Vector2(delta.x, delta.z).length() / maxf(0.0001, dt)
 	var turn := absf(angle_difference(heading, actor.rotation.y))
 	previous = global_position
 	heading = actor.rotation.y
 	if not animation or not model.visible:
 		if animation and animation.is_playing(): animation.pause()
 		return
-	if set_pose_now(dt):
-		movement = false
-		return
 	var talking: bool = actor.get_meta("character_talk", false)
+	# Pure positional fallback rejects teleports; sampled routes already
+	# provide their own movement intent and actual planar step.
+	var moving := speed > 0.16 and speed < 9.0
+	var running := moving and speed > 4.9
+	if sampled:
+		speed = sample_speed
+		moving = sample_moving and speed > 0.001
+		running = sample_running
 	if explicit_motion != "":
 		talking = explicit_motion == "talk"
-		speed = explicit_speed if explicit_motion == "walk" else 0.0
-	clip_remaining -= dt
-	var moving := speed > 0.22 and speed < 9.0
-	if talking: _play("talk")
-	elif moving: _play("walk", clampf(speed / 1.65, 0.45, 2.25))
+		moving = explicit_motion in ["walk", "run"] and explicit_speed > 0.001
+		running = explicit_motion == "run"
+		speed = explicit_speed if moving else 0.0
+	var layer_prop: bool = moving and actor.get_meta("character_pose", "") == "prop"
+	if set_pose_now(dt, layer_prop):
+		movement = false
+		return
+	var step := minf(dt, 0.25)
+	clip_remaining -= step
+	if moving:
+		var state := "run" if running and animation.has_animation("run") else "walk"
+		var resume_phase := explicit_phase
+		explicit_phase = -1.0
+		if resume_phase < 0.0 and clip != state and clip in ["walk", "run"] and animation.current_animation_length > 0.0:
+			resume_phase = animation.current_animation_position / animation.current_animation_length
+		_play(state, stride_ratio(speed, state == "run"), resume_phase)
+	elif talking: _play("talk")
 	elif movement: _play("stop")
-	elif turn > 0.055 and clip != "stop": _play("turn")
+	elif turn > 0.055 and (clip != "stop" or not animation.is_playing()): _play("turn")
 	elif clip_remaining <= 0.0 or not clip in ["turn", "stop"]: _play("idle")
+	animation.advance(step)
+	if layer_prop: layer_prop_grips(actor)
 	movement = moving
 
 func has_modern_model() -> bool:

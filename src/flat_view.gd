@@ -336,6 +336,7 @@ func bed_anchor(furniture_model: Node3D, item: String) -> Vector3:
 func reset_task_pose():
 	actor.set_meta("character_pose", "")
 	actor.set_meta("character_action", "")
+	actor.remove_meta("character_action_phase")
 	actor.remove_meta("character_right_target")
 	actor.remove_meta("character_left_target")
 	actor.remove_meta("character_seat_height")
@@ -358,7 +359,15 @@ func _process(dt):
 			for pivot in leaf[1]:
 				pivot.rotation.y = move_toward(pivot.rotation.y, goal, dt * 6.5)
 	if path.is_empty():
-		if doing == "": return
+		game.publish_character_motion(actor, actor.position, dt)
+		if doing == "":
+			if game.phone_gesture_active():
+				actor.set_meta("character_pose", "domestic")
+				actor.set_meta("character_action", "phone")
+			elif actor.get_meta("character_action", "") == "phone":
+				actor.set_meta("character_pose", "")
+				actor.set_meta("character_action", "")
+			return
 		if timer == 0: return_spot = actor.position
 		timer += dt
 		var furniture_model := models.get(target) as Node3D
@@ -366,6 +375,7 @@ func _process(dt):
 		actor.rotation.y = PI + (furniture_model.rotation.y if furniture_model else 0.0)
 		actor.set_meta("character_pose", "domestic")
 		actor.set_meta("character_action", doing)
+		actor.set_meta("character_action_phase", clampf(timer / 1.65, 0.0, 1.0))
 		if furniture_model and base == "shower" and doing in ["wash", "rinse"]:
 			var tray := 0.34 if I.style(target) == 0 else 0.28
 			actor.position = furniture_model.to_global(Vector3(0, tray, 0.05))
@@ -396,8 +406,15 @@ func _process(dt):
 			used.emit()
 		return
 	var diff = path[0] - actor.position
+	if actor.get_meta("character_action", "") == "phone":
+		actor.set_meta("character_pose", "")
+		actor.set_meta("character_action", "")
 	if diff.length() > 0.01: actor.rotation.y = atan2(diff.x, diff.z)
+	var origin: Vector3 = actor.position
 	actor.position = actor.position.move_toward(path[0], dt * 4.8)
+	# Indoors the controller's 4.8 m/s keeps navigation snappy; visually it is
+	# a brisk walk, not the separate sprint action used outdoors.
+	game.publish_character_motion(actor, origin, dt)
 	phase += dt * 12
 	if actor.position.distance_to(path[0]) < 0.01: path.pop_front()
 	var swing = 0 if path.is_empty() else sin(phase) * 0.5
