@@ -151,7 +151,11 @@ func citizen_style(i):
 	var outfits = latest.get("fashion", [])
 	return Fashion.dressed(base, outfits[i]) if i >= 0 and i < outfits.size() else base
 
-func person(n, i, style = [0, 0, 0, 0], years: int = 24, legacy_only: bool = false):
+func character_key(player: Dictionary, minute: int) -> String:
+	return str([str(player.get("name", "")), Life.safe_index(player.get("look"), palette.size()),
+		Life.safe_style(player.get("style")), CharacterAppearance.band(CharacterAppearance.years(player, minute))])
+
+func person(n, i, style = [0, 0, 0, 0], years: int = 24):
 	i = Life.safe_index(i, palette.size())
 	style = Life.safe_style(style)
 	var fit = style[6]
@@ -229,12 +233,11 @@ func person(n, i, style = [0, 0, 0, 0], years: int = 24, legacy_only: bool = fal
 		for side in [-1, 1]: rounded(body, Vector3(0.16 * side, 1.08, 0.19), Vector3(0.18, 0.13, 0.07), "b96a20")
 	if not top and fit == 2: rounded(body, Vector3(0, 1.2, 0.18), Vector3(0.52, 0.17, 0.2), "efb556")
 	if not top and fit == 3: rounded(body, Vector3(0, 1.01, 0.213), Vector3(0.042, 0.51, 0.035), "e8edff")
-	if not legacy_only:
-		var visual := CharacterVisual.new()
-		var legacy: Array[Node3D] = []
-		for child in body.get_children(): legacy.append(child)
-		visual.setup(CharacterAppearance.decode(i, style, palette, years), graphics_settings, legacy)
-		body.add_child(visual)
+	var visual := CharacterVisual.new()
+	var legacy: Array[Node3D] = []
+	for child in body.get_children(): legacy.append(child)
+	visual.setup(CharacterAppearance.decode(i, style, palette, years), graphics_settings, legacy)
+	body.add_child(visual)
 	caption(body, Vector3(0, 2.25, 0), n)
 	return body
 
@@ -803,11 +806,12 @@ func _process(dt):
 	walk(dt)
 	if actor:
 		var prop_pose: bool = handling.carrying or handling.timer > 0 or (not queue.is_empty() and queue[0] in ["take_cup", "place_cup"] and not moving())
-		var keep_original_rig: bool = actor.get_meta("pose", "") in ["sit", "sleep"] or domestic.action not in ["", "talk", "shift"] or prop_pose
-		if actor.get_meta("character_legacy_pose", false) != keep_original_rig:
-			actor.set_meta("character_legacy_pose", keep_original_rig)
-			var visual = actor.get_node_or_null("CharacterVisual")
-			if visual: visual.refresh_now()
+		var pose: String = str(actor.get_meta("pose", ""))
+		if moving(): pose = ""
+		if domestic.action not in ["", "talk", "shift"]: pose = "domestic"
+		if prop_pose: pose = "prop"
+		actor.set_meta("character_pose", pose if pose in ["domestic", "prop", "sit", "sleep"] else "")
+		actor.set_meta("character_action", domestic.action)
 		actor.set_meta("character_talk", domestic.action in ["talk", "shift"] or (is_instance_valid(conversation) and conversation.visible))
 	street_prompt(actor)
 	domestic.animate(self, actor, dt)
@@ -1043,7 +1047,7 @@ func show_world(d):
 	marker.hide()
 	for p in d.players:
 		var years := CharacterAppearance.years(p, m)
-		var appearance = str([p.name, p.get("look"), p.get("style"), CharacterAppearance.band(years)])
+		var appearance := character_key(p, m)
 		var prev = people.get(p.id)
 		if not prev or prev.get_meta("appearance") != appearance:
 			var replacement := person(p.name, p.get("look"), p.get("style"), years) as Node3D
@@ -1078,7 +1082,8 @@ func show_world(d):
 		actor.set_meta("last_room", p.room)
 		actor.set_meta("goal", goal)
 		actor.set_meta("pose", p.get("pose", ""))
-		actor.set_meta("character_legacy_pose", p.get("pose", "") in ["sit", "sleep"])
+		if p.id != me.id:
+			actor.set_meta("character_pose", p.get("pose", "") if actor.get_meta("path").is_empty() else "")
 		if p.id == me.id and riding:
 			actor.hide()
 			continue

@@ -62,10 +62,50 @@ func run():
 		visual.explicit_motion = "talk"
 		visual._process(0.016)
 		check(visual.clip == "talk", "existing conversation uses talk animation")
-		actor.set_meta("character_legacy_pose", true)
-		visual.refresh_now()
-		check(not visual.has_modern_model() and fallback.visible, "legacy poses still render")
-		actor.set_meta("character_legacy_pose", false)
+		actor.set_meta("character_pose", "sit")
+		actor.set_meta("character_seat_height", 0.65)
+		visual._process(0.016)
+		var skeleton := visual.model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var thigh := skeleton.find_bone("thigh.L")
+		var shin := skeleton.find_bone("shin.L")
+		var hip := skeleton.get_bone_global_pose(thigh).origin
+		var knee := skeleton.get_bone_global_pose(shin).origin
+		check(visual.has_modern_model() and not fallback.visible and knee.z - hip.z > 0.3, "seated pose uses a bent 0.4.4 rig")
+		check(absf(skeleton.get_bone_global_pose(skeleton.find_bone("pelvis")).origin.y - 0.75) < 0.03, "seated pelvis follows furniture height")
+		actor.remove_meta("character_seat_height")
+		actor.set_meta("character_pose", "sleep")
+		actor.rotation.x = -PI / 2.0
+		var actor_transform := actor.transform
+		visual._process(0.016)
+		check(visual.clip == "sleep" and actor.transform == actor_transform and visual.has_modern_model(), "lying pose recognizes the existing world anchor")
+		actor.rotation.x = 0.0
+		actor.set_meta("character_pose", "prop")
+		var target := skeleton.to_global(Vector3(0.25, 1.28, 0.35))
+		actor.set_meta("character_right_target", target)
+		visual._process(0.016)
+		var hand := skeleton.find_bone("hand.L")
+		check(skeleton.to_global(skeleton.get_bone_global_pose(hand).origin).distance_to(target) < 0.03, "grip reaches synthetic furniture target")
+		var other_target := skeleton.to_global(Vector3(-0.25, 1.28, 0.35))
+		actor.set_meta("character_left_target", other_target)
+		visual._process(0.016)
+		var other_hand := skeleton.find_bone("hand.R")
+		check(skeleton.to_global(skeleton.get_bone_global_pose(other_hand).origin).distance_to(other_target) < 0.03, "two-handed furniture reach supports both grip targets")
+		actor.set_meta("character_right_target", skeleton.to_global(Vector3(0, 2, 5)))
+		visual._process(0.016)
+		var shoulder := skeleton.find_bone("upper_arm.L")
+		check(skeleton.get_bone_global_pose(shoulder).origin.distance_to(skeleton.get_bone_global_pose(hand).origin) < 0.50, "out-of-reach grip clamps rather than stretching")
+		actor.remove_meta("character_right_target")
+		actor.remove_meta("character_left_target")
+		actor.set_meta("character_pose", "domestic")
+		for action in ["shower", "wash", "bath", "toilet", "cook", "food", "mop", "study", "coffee", "talk"]:
+			actor.set_meta("character_action", action)
+			visual._process(0.016)
+			check(visual.clip == "domestic" and visual.has_modern_model() and not fallback.visible, "%s keeps the new rig active" % action)
+		actor.remove_meta("character_action")
+		actor.remove_meta("character_pose")
+		visual.explicit_motion = "walk"
+		visual._process(0.016)
+		check(visual.clip == "walk" and visual.active_pose.is_empty(), "clearing furniture pose resumes locomotion")
 
 	var regular: PackedScene = Visual.scene_for(0)
 	Visual.scenes[0] = null

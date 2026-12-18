@@ -1,6 +1,7 @@
 extends Node3D
 ## Holds only presentation. Never modifies the actor transform or gameplay data.
 const Appearance = preload("res://character_appearance.gd")
+const InteractionPose = preload("res://character_pose.gd")
 const PATHS := [
 	"res://assets/characters/citizen_lod0.glb",
 	"res://assets/characters/citizen_lod1.glb",
@@ -32,6 +33,9 @@ var compatibility := true
 var override_level := -1
 var explicit_motion := "" # Used only by the retained, batched NPC lane renderer.
 var explicit_speed := 0.0
+var interaction := InteractionPose.new()
+var pose_time := 0.0
+var active_pose := ""
 
 func setup(description: Dictionary, settings, fallback: Array[Node3D] = []):
 	look = description
@@ -170,6 +174,7 @@ func refresh_now():
 		if model: model.free()
 		model = null
 		animation = null
+		active_pose = ""
 		clip = ""
 		var packed := scene_for(lod)
 		if packed:
@@ -184,11 +189,12 @@ func refresh_now():
 					model = null
 					animation = null
 				else:
+					interaction.bind(model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D)
 					paint(model, shadows > 0 and lod < 2)
 					personalize_head()
 					personalize_clothes()
 			else: instance.free()
-	_compatibility(model == null or actor.get_meta("character_legacy_pose", false))
+	_compatibility(model == null)
 	if preview: _play("idle", 0.0)
 	return
 
@@ -205,6 +211,26 @@ func _play(next: String, ratio: float = 1.0):
 	clip_remaining = animation.get_animation(next).length
 	if ratio == 0.0: animation.advance(0.0)
 
+func set_pose_now(dt: float = 0.0) -> bool:
+	if not animation or not model.visible: return false
+	var actor := get_parent() as Node3D
+	var requested := str(actor.get_meta("character_pose", ""))
+	if not requested in InteractionPose.ACTIONS:
+		if not active_pose.is_empty():
+			interaction.rig.reset_bone_poses()
+			active_pose = ""
+			clip = ""
+			pose_time = 0.0
+		return false
+	if requested != active_pose:
+		animation.stop(true)
+		active_pose = requested
+		pose_time = 0.0
+		clip = requested
+	pose_time += dt
+	interaction.apply(actor, requested, legacy, pose_time)
+	return true
+
 func _process(dt: float):
 	var actor := get_parent() as Node3D
 	if not actor or not is_visible_in_tree():
@@ -215,9 +241,9 @@ func _process(dt: float):
 	var preview: bool = actor.get_meta("character_preview", false)
 	if preview and visible_before: return
 	check_after -= dt
-	if check_after <= 0.0 or not visible_before or pose_variant != str(actor.get_meta("character_legacy_pose", false)):
+	if check_after <= 0.0 or not visible_before or pose_variant != str(actor.get_meta("character_pose", "")):
 		check_after = 0.24
-		pose_variant = str(actor.get_meta("character_legacy_pose", false))
+		pose_variant = str(actor.get_meta("character_pose", ""))
 		refresh_now()
 	visible_before = true
 	if preview: return
@@ -227,6 +253,9 @@ func _process(dt: float):
 	heading = actor.rotation.y
 	if not animation or not model.visible:
 		if animation and animation.is_playing(): animation.pause()
+		return
+	if set_pose_now(dt):
+		movement = false
 		return
 	var talking: bool = actor.get_meta("character_talk", false)
 	if explicit_motion != "":

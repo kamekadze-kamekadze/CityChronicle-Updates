@@ -39,6 +39,11 @@ func segment(mesh, a, b, width):
 
 func reach(actor, target):
 	var shoulder = actor.get_child(3)
+	actor.set_meta("character_right_target", target)
+	var visual = actor.get_node_or_null("CharacterVisual")
+	if visual and visual.has_modern_model():
+		arm.hide()
+		return
 	var start = shoulder.global_position
 	var elbow = (start + target) * 0.5
 	var axis = start.direction_to(target)
@@ -56,7 +61,9 @@ func reach(actor, target):
 
 func release(actor):
 	arm.hide()
-	actor.get_child(3).show()
+	actor.remove_meta("character_right_target")
+	var visual = actor.get_node_or_null("CharacterVisual")
+	if not visual or not visual.has_modern_model(): actor.get_child(3).show()
 	bite.hide()
 	plate.hide()
 

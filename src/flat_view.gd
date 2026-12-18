@@ -31,6 +31,7 @@ func setup(g, n, finish, live):
 	add_child(view)
 	view.add_child(stage)
 	stage.add_child(camera)
+	camera.make_current()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	var env = Environment.new()
@@ -104,8 +105,8 @@ func setup(g, n, finish, live):
 			game.block(stage, Vector3(point.x, 0.031, point.y), Vector3(0.23, 0.009, 0.16), "786555", true)
 	if live:
 		nav = I.grid(n, layout, plan)
-		# Apartment prop interactions retain their existing pose rig.
-		actor = g.person("", int(g.me.look), g.me.style, 24, true)
+		var years: int = g.CharacterAppearance.years(g.me, int(g.latest.get("minutes", 0)))
+		actor = g.person("", g.me.get("look"), g.me.get("style"), years)
 		actor.reparent(stage, false)
 		actor.position = Vector3(I.entry(plan).x, 0.1, I.entry(plan).y)
 		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -267,7 +268,9 @@ func gesture():
 				actor.add_child(mop_handle)
 				game.block(mop_handle, Vector3(0, 0.6, 0), Vector3(0.045, 1.35, 0.045), "eca958")
 				game.block(mop_handle, Vector3(0, 0, 0), Vector3(0.52, 0.08, 0.21), "7acdc9")
-			mop_handle.position = Vector3(0.37 * wave, - 0.035, 0.62 + 0.16 * cos(t * 8))
+			# Keep both hand grips inside this pilot's reach; the head still sweeps.
+			mop_handle.position = Vector3(0.11 * wave, -0.035, 0.275 + 0.036 * cos(t * 8))
+			mop_handle.rotation.z = 0.17 * wave
 			left.rotation.x = -1.25
 			right.rotation.x = - 0.91
 			left.rotation.z = 0.52 * wave
@@ -309,6 +312,43 @@ func gesture():
 			right.rotation.x = -1.3 + 1.12 * wave
 			left.rotation.x = right.rotation.x
 
+const SEAT_HEIGHT := {"sofa": 0.755, "chair": 0.66, "office": 0.61, "bench": 0.584, "pouf": 0.584, "wc": 0.91}
+
+static func seat_height(item: String) -> float:
+	var base: String = I.base(item)
+	var style: int = I.style(item)
+	if style == 0 or base == "office": return SEAT_HEIGHT.get(base, 0.0)
+	if base == "wc": return 0.72
+	if base == "bench" and style == 1: return 0.66
+	if base in ["sofa", "chair", "bench", "pouf"]: return 0.625
+	return SEAT_HEIGHT.get(base, 0.0)
+
+func bed_anchor(furniture_model: Node3D, item: String) -> Vector3:
+	var visual := actor.get_node_or_null("CharacterVisual") as Node3D
+	var appearance_scale := visual.scale if visual else Vector3.ONE
+	var body_scale: Vector3 = actor.scale * appearance_scale
+	var standard: bool = I.style(item) == 0
+	var depth := 1.011 if standard else 0.915
+	var length_factor := maxf(0.1, furniture_model.scale.z)
+	var foot := clampf(1.62 * body_scale.y - (0.82 if standard else 0.88) * length_factor, 0.62, 1.30 * length_factor)
+	return furniture_model.to_global(Vector3(-0.68 if standard else -0.66, depth + 0.11 * body_scale.z, foot / length_factor))
+
+func reset_task_pose():
+	actor.set_meta("character_pose", "")
+	actor.set_meta("character_action", "")
+	actor.remove_meta("character_right_target")
+	actor.remove_meta("character_left_target")
+	actor.remove_meta("character_seat_height")
+	if return_spot != null:
+		actor.position = return_spot
+		return_spot = null
+	actor.rotation.x = 0.0
+	for j in range(4): actor.get_child(j).rotation = Vector3.ZERO
+	for j in [0, 2]: actor.get_child(j).get_child(1).rotation = Vector3.ZERO
+	if is_instance_valid(mop_handle):
+		mop_handle.queue_free()
+		mop_handle = null
+
 func _process(dt):
 	if not visiting: return
 	if actor and actor.visible:
@@ -321,29 +361,38 @@ func _process(dt):
 		if doing == "": return
 		if timer == 0: return_spot = actor.position
 		timer += dt
-		actor.rotation.y = PI + (models[target].rotation.y if models.has(target) else 0.0)
-		if I.base(target) == "shower":
-			actor.position = models[target].to_global(Vector3(0, 0.34, 0.05))
+		var furniture_model := models.get(target) as Node3D
+		var base: String = I.base(target)
+		actor.rotation.y = PI + (furniture_model.rotation.y if furniture_model else 0.0)
+		actor.set_meta("character_pose", "domestic")
+		actor.set_meta("character_action", doing)
+		if furniture_model and base == "shower" and doing in ["wash", "rinse"]:
+			var tray := 0.34 if I.style(target) == 0 else 0.28
+			actor.position = furniture_model.to_global(Vector3(0, tray, 0.05))
 			actor.get_child(1).rotation.x = -1.5 + 0.3 * sin(timer * 12)
-		elif doing == "rest" or (doing == "nap" and I.base(target) == "bed"):
-			actor.rotation = Vector3( - PI / 2, models[target].rotation.y, 0)
-			actor.position = models[target].to_global(Vector3(0, 1.18, 0.47))
-		elif doing in ["office", "chair", "toilet"] or I.base(target) in ["chair", "sofa", "bench", "pouf"]:
-			if I.base(target) == "sofa":
-				actor.rotation.y = models[target].rotation.y
-				actor.position = models[target].to_global(Vector3(0, 0.12, 0.24))
-			else:
-				actor.rotation.y = models[target].rotation.y
-				actor.position = models[target].position + Vector3.UP * (0.04 if target == "chair" else 0.1)
+			actor.get_child(3).rotation.x = -1.5 - 0.3 * sin(timer * 12)
+		elif furniture_model and base == "bed" and doing in ["rest", "nap"]:
+			actor.set_meta("character_pose", "sleep")
+			actor.rotation = Vector3(-PI / 2, furniture_model.rotation.y, 0)
+			actor.position = bed_anchor(furniture_model, target)
+		elif furniture_model and SEAT_HEIGHT.has(base) and (base != "wc" or doing == "toilet"):
+			actor.set_meta("character_pose", "sit")
+			actor.rotation.y = furniture_model.rotation.y
+			actor.position = furniture_model.to_global(Vector3(0, 0.1, 0.26 if base == "sofa" else 0.11))
+			actor.set_meta("character_seat_height", seat_height(target) - 0.1)
 			for j in [0, 2]:
 				actor.get_child(j).rotation.x = -1.45
 				actor.get_child(j).get_child(1).rotation.x = 1.45
 		else:
 			gesture()
+			if is_instance_valid(mop_handle):
+				actor.set_meta("character_right_target", mop_handle.to_global(Vector3(0, 1.17, 0)))
+				actor.set_meta("character_left_target", mop_handle.to_global(Vector3(0, 1.07, 0)))
 		if doing == "office": actor.rotation.x = - 0.19 * sin(timer * 1.9)
 		if timer >= 1.65:
 			timer = 0
 			doing = ""
+			reset_task_pose()
 			used.emit()
 		return
 	var diff = path[0] - actor.position

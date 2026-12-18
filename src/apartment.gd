@@ -210,6 +210,7 @@ func rebuild():
 	parent.move_child(flat, 0)
 	flat.external = true
 	flat.setup(g, n, g.me.finish, true)
+	last_look = g.character_key(g.me, int(g.latest.get("minutes", 0)))
 	flat.custom_minimum_size = Vector2.ZERO
 	flat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flat.mouse_filter = MOUSE_FILTER_IGNORE
@@ -770,43 +771,89 @@ var guest
 var guest_key = ""
 var guest_flat
 var guest_mode = ""
+var guest_appearance := ""
 var family_models = []
 var family_signature = ""
 var last_look = ""
+var remote_players: Dictionary = {}
+var remote_flat
+var remote_signature := ""
 
 func update_guest():
 	var m = g.me.get("meeting", {})
 	var id = m.get("id", "") if m.get("place", "") == "home" and m.get("until", 0) > g.latest.minutes else ""
 	var h = g.me.get("household", {})
+	var minute := int(g.latest.get("minutes", 0))
 	var signature = ""
 	if h:
-		signature = str([h.partner_active, h.other.name, h.children.size(), int(g.latest.minutes / 1440)])
-	if id == guest_key and guest_flat == flat and guest_mode == mode and family_signature == signature: return
+		var members: Array = [h.other] + h.children
+		signature = str([h.partner_active, members.map(func(member): return g.character_key(member, minute))])
+	var visiting_style: Array = g.citizen_style(int(id)) if id != "" else []
+	if id == guest_key and guest_flat == flat and guest_mode == mode and family_signature == signature and guest_appearance == str(visiting_style): return
 	guest_mode = mode
 	family_signature = signature
 	guest_flat = flat
 	guest_key = id
-	if is_instance_valid(guest): guest.queue_free()
+	guest_appearance = str(visiting_style)
+	if is_instance_valid(guest):
+		guest.hide()
+		guest.queue_free()
+	guest = null
 	for model in family_models:
-		if is_instance_valid(model): model.queue_free()
+		if is_instance_valid(model):
+			model.hide()
+			model.queue_free()
 	family_models.clear()
 	if mode != "live": return
 	var occupied = []
 	if id != "":
 		var i = int(id)
-		guest = g.person(Neighbours.citizen(i)[0], Neighbours.look(i), g.citizen_style(i), Neighbours.age(i))
+		guest = g.person(Neighbours.citizen(i)[0], Neighbours.look(i), visiting_style, Neighbours.age(i))
 		position_member(guest, occupied)
 	if h:
 		for member in [h.other] + h.children:
 			var age := g.CharacterAppearance.years(member, int(g.latest.minutes)) as int
 			var model = g.person(member.name, int(member.look), member.style, age)
-			if member.has("born"):
-				model.scale = Vector3.ONE * clampf(0.45 + 0.032 * age, 0.45, 1.0)
-				# Existing interior scaling already gives children age-appropriate height.
-				var visual = model.get_node_or_null("CharacterVisual")
-				if visual: visual.scale = Vector3.ONE
 			position_member(model, occupied)
 			family_models.append(model)
+
+func update_remote_players():
+	# Player snapshots carry room and appearance, not the independent flat
+	# viewport's local route. Show arrival/presence without inventing movement.
+	var here := {}
+	var minute := int(g.latest.get("minutes", 0))
+	if mode == "live":
+		for player in g.latest.get("players", []):
+			var id = player.get("id")
+			if id != null and id != g.me.id and player.get("place") == "home" and player.get("room") == n:
+				here[id] = g.character_key(player, minute)
+	var signature := str(here)
+	if remote_flat == flat and remote_signature == signature: return
+	remote_signature = signature
+	var occupied := []
+	for id in remote_players.keys():
+		var actor = remote_players[id]
+		if is_instance_valid(actor) and remote_flat == flat and here.has(id) and actor.get_meta("appearance") == here[id]:
+			if actor.visible: occupied.append(Vector2i((Vector2(actor.position.x, actor.position.z) * 4).round()))
+			continue
+		if is_instance_valid(actor):
+			actor.hide()
+			actor.queue_free()
+		remote_players.erase(id)
+	remote_flat = flat
+	var locals := family_models.duplicate()
+	locals.append_array([guest, flat.actor])
+	for actor in locals:
+		if is_instance_valid(actor) and actor.visible:
+			occupied.append(Vector2i((Vector2(actor.position.x, actor.position.z) * 4).round()))
+	for player in g.latest.get("players", []):
+		var id = player.get("id")
+		if not here.has(id) or remote_players.has(id): continue
+		var years: int = g.CharacterAppearance.years(player, minute)
+		var actor = g.person(player.get("name", ""), player.get("look"), player.get("style"), years)
+		actor.set_meta("appearance", here[id])
+		position_member(actor, occupied)
+		remote_players[id] = actor
 
 func position_member(model, occupied):
 	model.reparent(flat.stage, false)
@@ -829,10 +876,10 @@ func _process(_dt):
 	if upper != last_upper and mode == "live" and not busy():
 		last_upper = upper
 		menu()
-	var appearance = str([g.me.name, g.me.look, g.me.style])
-	if last_look != "" and last_look != appearance and not busy(): rebuild()
-	if not busy(): last_look = appearance
+	var appearance: String = g.character_key(g.me, int(g.latest.get("minutes", 0)))
+	if last_look != appearance and not busy(): rebuild()
 	update_guest()
+	update_remote_players()
 	move_family(_dt)
 	# Generated apartment plans have no lot tiles. Read just the saved layout
 	# marker here instead of rebuilding the default plan every rendered frame.
