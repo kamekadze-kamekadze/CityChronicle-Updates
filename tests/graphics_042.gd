@@ -23,8 +23,9 @@ func run():
 	var settings = g.graphics_settings
 	var cell = g.roads.nearest(Vector2.ZERO)
 	var route = g.roads.grid.get_id_path(cell, g.roads.nearest(Vector2(10, 6)))
-	var menu = g.pages.graphics.get_child(0)
+	check(g.pages.graphics.get_child_count() == 0, "graphics options not allocated before opening")
 	g.screen("graphics")
+	var menu = g.pages.graphics.get_child(0)
 	check(menu.is_visible_in_tree(), "menu entry")
 	menu.preset.item_selected.emit(0)
 	check(settings.mode == "low", "menu changes settings")

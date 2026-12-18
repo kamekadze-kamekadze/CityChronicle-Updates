@@ -446,10 +446,6 @@ func _ready():
 	button(pages.web, "Войти по коду", internet.bind(false))
 	var options = pages.options
 	button(options, "Графика", screen.bind("graphics"))
-	var graphics_menu = preload("res://graphics_menu.gd").new()
-	pages.graphics.add_child(graphics_menu)
-	graphics_menu.build(graphics_settings)
-	button(pages.graphics, "Назад", back)
 	note(options, "Настройки игры")
 	var tutorial_toggle := CheckButton.new()
 	tutorial_toggle.text = "Обучение при входе"
@@ -508,6 +504,11 @@ func setting(value, key):
 		"zoom": camera.size = value
 
 func screen(id):
+	if id == "graphics" and pages.graphics.get_child_count() == 0:
+		var graphics_menu = preload("res://graphics_menu.gd").new()
+		pages.graphics.add_child(graphics_menu)
+		graphics_menu.build(graphics_settings)
+		button(pages.graphics, "Назад", back)
 	page = id
 	menu.position.y = 58 if id == "main" else (10 if id in ["web", "options", "graphics"] else 42)
 	title.text = "Городская\nхроника" if id == "main" else page_names.get(id, "Меню")

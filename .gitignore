@@ -1,2 +1,5 @@
 release-secrets.json
 .godot/
+
+# Local profiling results with synthetic saves and screenshots
+/tests/profile_042/run.*/
