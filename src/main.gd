@@ -37,11 +37,24 @@ var cancel_connection = Button.new()
 var relay_host = false
 var ui = CanvasLayer.new()
 var page = "main"
+var menu_animation: Tween
 var pages = {}
 var updater = preload("res://updates.gd").new()
 var speed = Button.new()
 var voted = false
 var sensitivity = 1.0
+const Interface = preload("res://interface_theme.gd")
+var interface_theme: Theme
+var menu_frame := PanelContainer.new()
+var menu_scroll := ScrollContainer.new()
+var reduced_motion := false
+var text_scale := 100
+var activity_feed = preload("res://activity_feed.gd").new()
+var previous_notice_seq := -1
+var last_mail_id := ""
+var update_seen := false
+var character_name := Label.new()
+var character_details := Label.new()
 var menu = VBoxContainer.new()
 var bar = HBoxContainer.new()
 var actions = VBoxContainer.new()
@@ -58,7 +71,7 @@ var notice_text = ""
 var toast = Label.new()
 var graphics_settings = preload("res://graphics_settings.gd").new()
 var distant_decor: Array[GeometryInstance3D] = []
-var page_names = {"graphics": "Графика", "network": "Сетевая игра", "host": "Создать игру", "join": "Подключение", "solo": "Одиночная игра", "options": "Настройки", "web": "Через интернет", "backups": "Копии мира", "updates": "Обновления"}
+var page_names = {"interface": "Интерфейс", "controls": "Управление", "about": "Об игре", "graphics": "Графика", "network": "Сетевая игра", "host": "Создать игру", "join": "Подключение", "solo": "Одиночная игра", "options": "Настройки", "web": "Через интернет", "backups": "Копии мира", "updates": "Обновления"}
 var status = Label.new()
 var message = Label.new()
 var address = LineEdit.new()
@@ -276,7 +289,7 @@ func street():
 func button(parent, txt, fn):
 	var b = Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(90, 52)
+	b.custom_minimum_size = Vector2(78, 48)
 	b.pressed.connect(fn)
 	parent.add_child(b)
 	return b
@@ -316,47 +329,35 @@ func _ready():
 	http.body_size_limit = NetworkSession.MAX_BODY_BYTES
 	http.request_completed.connect(reply)
 	add_child(ui)
-	var theme = Theme.new()
-	theme.default_font_size = 19
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("203c49f5")
-	style.set_corner_radius_all(16)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	for t in ["Button", "OptionButton", "LineEdit", "Label"]:
-		theme.set_stylebox("normal", t, style)
-	var label_style = style.duplicate()
-	label_style.bg_color = Color("122b37e8")
-	label_style.content_margin_top = 6
-	label_style.content_margin_bottom = 6
-	theme.set_stylebox("normal", "Label", label_style)
-	for type in ["Button", "OptionButton"]:
-		for state in ["hover", "pressed", "focus", "disabled"]:
-			var variant = style.duplicate()
-			variant.bg_color = Color("376371") if state == "hover" else Color("217c76")
-			if state == "focus": variant = StyleBoxEmpty.new()
-			if state == "disabled": variant.bg_color = Color("19343f")
-			theme.set_stylebox(state, type, variant)
-	for box in [menu, bar, actions, message, quick, extra, hud_right, toast]:
+	interface_theme = Interface.build()
+	var theme := interface_theme
+	ui.add_child(menu_frame)
+	menu_frame.theme = theme
+	menu_frame.add_child(menu_scroll)
+	menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	menu_scroll.add_child(menu)
+	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.theme = theme
+	menu.add_theme_constant_override("separation", 10)
+	for box in [bar, actions, message, quick, extra, hud_right, toast]:
 		ui.add_child(box)
 		box.theme = theme
-	menu.position = Vector2(48, 40)
-	menu.custom_minimum_size.x = 404
-	menu.add_theme_constant_override("separation", 9)
-	var backdrop = Panel.new()
-	ui.add_child(backdrop)
-	ui.move_child(backdrop, 0)
-	backdrop.position = Vector2(0, 0)
-	backdrop.size = Vector2(505, 1200)
-	var panel = StyleBoxFlat.new()
-	panel.bg_color = Color("102733f5")
-	backdrop.add_theme_stylebox_override("panel", panel)
-	menu.visibility_changed.connect( func(): backdrop.visible = menu.visible)
 	get_tree().quit_on_go_back = false
 	bar.position = Vector2(22, 18)
-	bar.add_child(status)
+	var hud_card := PanelContainer.new()
+	hud_card.add_theme_stylebox_override("panel", Interface.card(Color("#132731ED"), 17, 7))
+	bar.add_child(hud_card)
+	var hud_values := VBoxContainer.new()
+	hud_card.add_child(hud_values)
+	hud_values.add_theme_constant_override("separation", 0)
+	for value in [status, calendar]:
+		hud_values.add_child(value)
+		value.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.add_theme_font_size_override("font_size", 20)
-	bar.add_child(calendar)
+	status.add_theme_color_override("font_color", Interface.GOLD)
+	calendar.add_theme_font_size_override("font_size", 14)
+	calendar.add_theme_color_override("font_color", Interface.DIM)
 	speed.custom_minimum_size = Vector2(118, 48)
 	speed.pressed.connect( func(): command("normal" if voted else "fast"))
 	hud_right.add_child(speed)
@@ -364,6 +365,7 @@ func _ready():
 	button(extra, "Обучение", guide)
 	button(extra, "Жильё", listings)
 	button(extra, "К персонажу", center_player)
+	button(extra, "Уведомления", open_notifications)
 	button(extra, "Внешность", wardrobe)
 	button(extra, "Приблизить", zoom.bind(-2))
 	button(extra, "Отдалить", zoom.bind(2))
@@ -371,6 +373,8 @@ func _ready():
 	extra.hide()
 	hud_right.hide()
 	quick.hide()
+	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	message.position = Vector2(22, 78)
 	toast.position = Vector2(22, 128)
 	toast.hide()
@@ -382,6 +386,10 @@ func _ready():
 			actions.hide()
 			toast.hide())
 	profile.load("user://local.cfg")
+	reduced_motion = profile.get_value("ui", "reduced_motion", false) == true
+	var saved_scale = profile.get_value("ui", "text_scale", 100)
+	if typeof(saved_scale) == TYPE_INT and saved_scale in [100, 110, 120]: text_scale = saved_scale
+	interface_theme.default_font_size = roundi(17 * text_scale / 100.0)
 	sensitivity = profile.get_value("settings", "sensitivity", 1.0)
 	tutorial = profile.get_value("settings", "tutorial", true)
 	graphics_settings.read(profile)
@@ -393,26 +401,30 @@ func _ready():
 	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", Color("ffe3af"))
 	menu.add_child(title)
-	for id in ["main", "network", "solo", "host", "join", "web", "options", "graphics", "backups", "updates"]:
+	for id in ["main", "network", "solo", "host", "join", "web", "options", "controls", "interface", "about", "graphics", "backups", "updates"]:
 		var box = VBoxContainer.new()
 		box.add_theme_constant_override("separation", 9)
 		menu.add_child(box)
 		pages[id] = box
 	var home = pages.main
-	note(home, "СТАБИЛИЗАЦИЯ     /     " + updater.VERSION)
-	home.add_theme_constant_override("separation", 13)
-	var space = Control.new()
-	space.custom_minimum_size.y = 6
-	home.add_child(space)
-	var play = button(home, "Одиночная игра", screen.bind("solo"))
-	var primary = style.duplicate()
-	primary.bg_color = Color("ffd18c")
-	play.add_theme_stylebox_override("normal", primary)
-	play.add_theme_color_override("font_color", Color("143840"))
-	button(home, "Сетевая игра", screen.bind("network"))
+	var saved_at_start := FileAccess.file_exists("user://quarter.json")
+	var intro = note(home, "СИМУЛЯТОР ЖИЗНИ    /    " + updater.VERSION)
+	intro.add_theme_color_override("font_color", Interface.MINT)
+	home.add_theme_constant_override("separation", 8)
+	var play = button(home, "Продолжить игру" if saved_at_start else "Создать первый мир",
+		open_world.bind(false) if saved_at_start else screen.bind("solo"))
+	play.add_theme_stylebox_override("normal", Interface.card(Interface.GOLD))
+	play.add_theme_stylebox_override("hover", Interface.card(Interface.GOLD.lightened(0.15)))
+	play.add_theme_stylebox_override("pressed", Interface.card(Interface.GOLD.darkened(0.12)))
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		play.add_theme_color_override(key, Interface.INK)
+	button(home, "Одиночная игра и копии", screen.bind("solo"))
+	button(home, "Мультиплеер", screen.bind("network"))
 	button(home, "Настройки", screen.bind("options"))
-
-	update_btn = button(home, "Обновления", screen.bind("updates"))
+	update_btn = button(home, "Проверить обновления", screen.bind("updates"))
+	button(home, "Об игре", screen.bind("about"))
+	if not OS.has_feature("android"):
+		button(home, "Выйти", get_tree().quit)
 	pages.updates.add_child(updater)
 	button(pages.updates, "Назад", back)
 	var net = pages.network
@@ -446,15 +458,43 @@ func _ready():
 	button(pages.web, "Войти по коду", internet.bind(false))
 	var options = pages.options
 	button(options, "Графика", screen.bind("graphics"))
-	note(options, "Настройки игры")
+	button(options, "Управление", screen.bind("controls"))
+	button(options, "Интерфейс", screen.bind("interface"))
+	button(options, "Подключение и сеть", screen.bind("network"))
+	button(options, "Об игре", screen.bind("about"))
+	var motion := CheckButton.new()
+	motion.text = "Уменьшить анимацию интерфейса"
+	motion.custom_minimum_size.y = 48
+	motion.set_pressed_no_signal(reduced_motion)
+	motion.toggled.connect(setting.bind("reduced_motion"))
+	pages.interface.add_child(motion)
+	note(pages.interface, "Отключает переходы меню и смартфона. Не меняет скорость игры.")
+	var text_size := OptionButton.new()
+	for choice in [100, 110, 120]: text_size.add_item("%d%%" % choice, choice)
+	text_size.select(text_size.get_item_index(text_scale))
+	text_size.custom_minimum_size.y = 48
+	note(pages.interface, "Размер основного текста")
+	pages.interface.add_child(text_size)
+	text_size.item_selected.connect(func(i): setting(text_size.get_item_id(i), "text_scale"))
+	button(pages.interface, "По умолчанию", func():
+		motion.button_pressed = false
+		text_size.select(0)
+		setting(100, "text_scale"))
+	note(pages.about, "Городская хроника
+Версия %s (код %d)
+Симулятор жизни в городе" % [updater.VERSION, updater.CODE])
+	note(pages.about, "Сохранения и резервные копии хранятся на устройстве.")
+	button(pages.about, "Проверить обновления", screen.bind("updates"))
+	var controls = pages.controls
+	note(controls, "Касание — идти. Смахивание — повернуть камеру. Два пальца — приблизить.")
 	var tutorial_toggle := CheckButton.new()
 	tutorial_toggle.text = "Обучение при входе"
 	tutorial_toggle.custom_minimum_size.y = 50
 	tutorial_toggle.button_pressed = tutorial
 	tutorial_toggle.toggled.connect(setting.bind("tutorial"))
-	options.add_child(tutorial_toggle)
+	controls.add_child(tutorial_toggle)
 	for entry in [["sensitivity", "Чувствительность камеры", 0.4, 2.0, 0.1, sensitivity], ["zoom", "Начальный масштаб камеры", 10, 24, 1, camera.size]]:
-		note(options, entry[1])
+		note(controls, entry[1])
 		var slider = HSlider.new()
 		slider.min_value = entry[2]
 		slider.max_value = entry[3]
@@ -462,8 +502,8 @@ func _ready():
 		slider.value = entry[5]
 		slider.custom_minimum_size.y = 40
 		slider.value_changed.connect(setting.bind(entry[0]))
-		options.add_child(slider)
-	for id in ["network", "solo", "host", "join", "web", "options"]:
+		controls.add_child(slider)
+	for id in ["network", "solo", "host", "join", "web", "options", "controls", "interface", "about"]:
 		button(pages[id], "Назад", back)
 	ui.add_child(info)
 	info.position = Vector2(22, 128)
@@ -483,6 +523,11 @@ func _ready():
 	message.hide()
 	setup_life(theme)
 	get_viewport().size_changed.connect(position_hud)
+	for widget in [bar, hud_right, quick, tools_bar, panel, extra, actions, upcoming]:
+		widget.minimum_size_changed.connect(queue_interface_layout)
+		widget.resized.connect(queue_interface_layout)
+	for widget in [bar, panel, actions]:
+		widget.visibility_changed.connect(queue_interface_layout)
 	position_hud()
 	actions.hide()
 	screen("main")
@@ -493,12 +538,19 @@ func note(parent, txt):
 	label.add_theme_font_size_override("font_size", 17)
 	label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	label.add_theme_color_override("font_color", Color("b8ded3"))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
+	return label
 
 func setting(value, key):
-	profile.set_value("settings", key, value)
+	profile.set_value("ui" if key in ["reduced_motion", "text_scale"] else "settings", key, value)
 	profile.save("user://local.cfg")
 	match key:
+		"reduced_motion": reduced_motion = value
+		"text_scale":
+			text_scale = value
+			interface_theme.default_font_size = roundi(17 * text_scale / 100.0)
+			queue_interface_layout()
 		"tutorial": tutorial = value
 		"sensitivity": sensitivity = value
 		"zoom": camera.size = value
@@ -510,9 +562,14 @@ func screen(id):
 		graphics_menu.build(graphics_settings)
 		button(pages.graphics, "Назад", back)
 	page = id
-	menu.position.y = 58 if id == "main" else (10 if id in ["web", "options", "graphics"] else 42)
+	menu_scroll.set_deferred("scroll_vertical", 0)
+	if menu_animation and menu_animation.is_valid(): menu_animation.kill()
+	menu.modulate.a = 1.0 if reduced_motion else 0.75
+	if not reduced_motion:
+		menu_animation = create_tween()
+		menu_animation.tween_property(menu, "modulate:a", 1.0, 0.14)
 	title.text = "Городская\nхроника" if id == "main" else page_names.get(id, "Меню")
-	title.add_theme_font_size_override("font_size", 52 if id == "main" else 32)
+	title.add_theme_font_size_override("font_size", 43 if id == "main" else 30)
 	title.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	menu.get_child(-1).text = ""
 	for k in pages: pages[k].visible = k == id
@@ -529,6 +586,10 @@ func screen(id):
 			if f == invite: f.visible = id in ["join", "web"]
 
 func back():
+	var history = ui.get_node_or_null("ActivityHistory")
+	if history and history.visible:
+		history.hide()
+		return
 	if session.active() and (session.attempts > 0 or me.is_empty()):
 		leave_connection()
 		return
@@ -542,7 +603,7 @@ func back():
 		if me.is_empty(): get_tree().reload_current_scene.call_deferred()
 		else: exit_world()
 	elif page != "main":
-		screen("network" if page in ["host", "join", "web"] else ("solo" if page == "backups" else ("options" if page == "graphics" else "main")))
+		screen("network" if page in ["host", "join", "web"] else ("solo" if page == "backups" else ("options" if page in ["graphics", "interface", "controls"] else "main")))
 	else: get_tree().quit()
 
 func exit_world():
@@ -640,6 +701,7 @@ func open_world(lan = true):
 	show_world(host_server.request(pending))
 
 func _notification(what):
+	if is_node_ready() and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]: clear_world_touch()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready(): back()
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and host_server:
 		host_server.save()
@@ -692,9 +754,13 @@ func _process(dt):
 	boulevard.tick(dt, focus, actor, me.get("place", ""))
 	landscape.update()
 	if not running:
-		if updater.manual.visible: update_btn.text = "Обновление доступно  ›"
+		if updater.manual.visible:
+			update_btn.text = "Обновление доступно  ›"
+			if not update_seen:
+				update_seen = true
+				activity_feed.push("Обновление", "Доступна новая версия игры")
 		elif updater.busy: update_btn.text = updater.action.text
-		else: update_btn.text = "Обновления"
+		else: update_btn.text = "Проверить обновления"
 		var spin = 0.34 + 0.14 * sin(Time.get_ticks_msec() * 0.00012)
 		camera.position = Vector3(4 + sin(spin) * 20, 8.8, cos(spin) * 20)
 		camera.look_at(Vector3(1, 2.15, 1.7))
@@ -716,7 +782,6 @@ func _process(dt):
 	notice_time -= dt
 	message.visible = notice_time > 0 and not me.is_empty() and not (is_instance_valid(conversation) and conversation.visible)
 	if info.visible and Time.get_ticks_msec() > info_until and not extra.visible: info.hide()
-	position_hud()
 	walk(dt)
 	street_prompt(actor)
 	domestic.animate(self, actor, dt)
@@ -802,16 +867,18 @@ func update_connection_status():
 	if connection_label.text != status_text:
 		connection_label.text = status_text
 		connection_bar.reset_size()
-	var bounds = get_viewport().get_visible_rect().size
-	connection_bar.position = Vector2(maxf(10, (bounds.x - connection_bar.size.x) * 0.5), 76)
+	var safe := Interface.safe_region(get_viewport())
+	connection_bar.position = Vector2(safe.position.x + maxf(10, (safe.size.x - connection_bar.size.x) * 0.5), safe.position.y + 76)
 
 func network_retry(status_text):
 	if not session.active(): return
+	activity_feed.push("Сеть", status_text)
 	session.retry(Time.get_ticks_msec(), status_text)
 	delay = 0.0
 	update_connection_status()
 
 func failure(s):
+	activity_feed.push("Ошибка", str(s))
 	if me.is_empty():
 		menu.get_child(-1).text = s
 		running = false
@@ -861,6 +928,7 @@ func show_world(d):
 				link = null
 			pending.clear()
 		if not me.is_empty():
+			menu_frame.show()
 			menu.show()
 			tools_bar.hide()
 			upcoming.hide()
@@ -882,6 +950,7 @@ func show_world(d):
 		failure(d.error)
 		return
 	menu.hide()
+	menu_frame.hide()
 	bar.show()
 	latest = d
 	cottages.sync(self)
@@ -889,6 +958,24 @@ func show_world(d):
 	mail_notification()
 	Life.prepare(me)
 	portrait.configure(me, palette)
+	var profile_title: String = str(me.get("name", "Персонаж"))
+	character_name.text = profile_title
+	var years: int = int(me.get("age", 0))
+	var home_label: String = Housing.unit(me.room) if me.get("room", 0) else "Нет выбранного жилья"
+	var household = me.get("household", {})
+	var relationship := "Не в браке"
+	if not household.is_empty():
+		relationship = "В браке" if household.get("stage", 0) >= 3 else "Есть партнёр"
+	var employment := "Нет активной работы"
+	if me.get("shift", false): employment = "Смена в кафе"
+	elif me.has("contract"): employment = "Выполняет заказ"
+	character_details.text = "%d лет · %d ₽
+%s
+%s · %s" % [years, int(me.get("cash", 0)), home_label, relationship, employment]
+	var seq := int(me.get("seq", -1))
+	if seq != previous_notice_seq and not str(me.get("msg", "")).is_empty():
+		activity_feed.push("Квартал", str(me.msg))
+	previous_notice_seq = seq
 	tools_bar.show()
 	upcoming.show()
 	var acknowledgement = NetworkSession.acknowledgement(pending, d)
@@ -935,7 +1022,7 @@ func show_world(d):
 		bars[k].value = score
 		bars[k].modulate = Color("ff9775") if score < 30 else Color.WHITE
 	update_queue()
-	status.text = "%02d:%02d     %d ₽" % [m / 60 % 24, m % 60, me.cash]
+	status.text = "%d ₽   ·   %02d:%02d" % [me.cash, m / 60 % 24, m % 60]
 	if d.players.size() == 1: speed.text = "Обычное ×1" if d.get("fast", false) else "Ускорить ×3"
 	action_btn.text = (Housing.address(me.porch) if me.place == "porch" else (("Дом" if me.room >= 30 else "Квартира") if me.place == "home" and me.room else City.PLACES.get(me.place, ["Улица"])[0])) + "  •  Действия"
 	message.text = me.msg
@@ -989,6 +1076,7 @@ func show_world(d):
 
 func open_mobile():
 	if is_instance_valid(mobile) and mobile.visible: return
+	clear_world_touch()
 	actions.hide()
 	extra.hide()
 	panel.hide()
@@ -1314,11 +1402,32 @@ func show_map():
 		if not box.visible: box.queue_free())
 	box.popup_centered(Vector2i(1010, 560))
 
+func clear_world_touch():
+	touch_points.clear()
+	gesture = false
+	press = null
+
+func world_modal_active() -> bool:
+	if me.is_empty() or is_instance_valid(home_view): return true
+	for child in ui.get_children():
+		if child is Window and child.visible: return true
+	return false
+
+func touches_interface(at: Vector2) -> bool:
+	for control in [bar, tools_bar, hud_right, quick, upcoming, extra, panel, actions, street_btn, info, connection_bar, mail_banner]:
+		if is_instance_valid(control) and control.is_visible_in_tree() and control.get_global_rect().has_point(at):
+			return true
+	return false
+
 func _input(e):
-	if is_instance_valid(home_view): return
-	if me.is_empty(): return
+	if world_modal_active():
+		if not touch_points.is_empty() or gesture or press != null: clear_world_touch()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
+			if touches_interface(e.position):
+				press = null
+				return
 			if touch_points.is_empty(): gesture = false
 			touch_points[e.index] = e.position
 			if touch_points.size() >= 2:
@@ -1341,15 +1450,16 @@ func _input(e):
 			tracking = false
 
 func _unhandled_input(e):
-	if is_instance_valid(home_view): return
+	if world_modal_active(): return
 	if gesture and e is InputEventMouse: return
 	if me.is_empty(): return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
+			if touches_interface(e.position): return
 			press = e.position
 			dragged = false
 		elif press != null:
-			if not dragged and press.distance_to(e.position) < 12:
+			if not dragged and not touches_interface(e.position) and press.distance_to(e.position) < 12:
 				if picked(e.position):
 					press = null
 					return
@@ -1486,6 +1596,8 @@ func setup_life(theme):
 	street_btn.theme = theme
 	street_btn.hide()
 	action_btn = button(quick, "Действия", toggle_actions)
+	action_btn.custom_minimum_size.x = 155
+	action_btn.clip_text = true
 	var map_button = button(quick, "Карта", show_map)
 	var gold = StyleBoxFlat.new()
 	gold.bg_color = Color("ffcf88")
@@ -1496,6 +1608,10 @@ func setup_life(theme):
 	street_btn.add_theme_color_override("font_color", Color("142b35"))
 	map_button.add_theme_stylebox_override("normal", gold)
 	map_button.add_theme_color_override("font_color", Color("142b35"))
+	panel.add_child(character_name)
+	character_name.add_theme_font_size_override("font_size", 22)
+	panel.add_child(character_details)
+	character_details.add_theme_color_override("font_color", Interface.DIM)
 	button(panel, "Изменить внешность", wardrobe)
 	upcoming.position = Vector2(22, 474)
 	panel.position = Vector2(15, 170)
@@ -1875,16 +1991,59 @@ func posture(actor):
 		actor.rotation.x = - PI / 2
 		actor.position = Vector3(7, 1.23, -2.02)
 
+var layout_queued := false
+func queue_interface_layout():
+	if layout_queued: return
+	layout_queued = true
+	position_hud.call_deferred()
+
 func position_hud():
-	var size2 = get_viewport().get_visible_rect().size
-	hud_right.position = Vector2(size2.x - hud_right.size.x - 22, 18)
-	quick.position = size2 - quick.size - Vector2(22, 28)
-	tools_bar.position.y = size2.y - 84
-	panel.position.y = tools_bar.position.y - panel.size.y - 12
-	extra.position = Vector2(size2.x - extra.size.x - 22, 84)
-	actions.position = size2 - actions.size - Vector2(22, 102)
-	upcoming.position.y = size2.y - 154
+	layout_queued = false
+	var safe := Interface.safe_region(get_viewport())
+	var left := safe.position.x + 12.0
+	var top := safe.position.y + 10.0
+	var right := safe.end.x - 12.0
+	var floor_y := safe.end.y - 12.0
+	menu_frame.position = Vector2(left, top)
+	menu_frame.size = Vector2(minf(412.0, maxf(140.0, right - left)), maxf(100.0, floor_y - top))
+	bar.position = Vector2(left, top)
+	hud_right.position = Vector2(maxf(left, right - hud_right.size.x), top)
+	quick.position = Vector2(maxf(left, right - quick.size.x), floor_y - quick.size.y)
+	tools_bar.position = Vector2(left, floor_y - tools_bar.size.y)
+	if tools_bar.position.x + tools_bar.size.x + 6 > quick.position.x:
+		quick.position.y = tools_bar.position.y - quick.size.y - 5
+	panel.position = Vector2(left, maxf(top + 58.0, tools_bar.position.y - panel.size.y - 8.0))
+	extra.position = Vector2(maxf(left, right - extra.size.x), top + 54.0)
+	actions.position = Vector2(maxf(left, right - actions.size.x), maxf(top + 54.0, quick.position.y - actions.size.y - 8.0))
+	upcoming.position = Vector2(left, maxf(top + 58.0, tools_bar.position.y - upcoming.size.y - 8.0))
 	upcoming.visible = bar.visible and not actions.visible and not panel.visible
+	message.position = Vector2(left, top + 66.0)
+	message.size.x = minf(450.0, maxf(145.0, right - left))
+	toast.position = Vector2(left, top + 116.0)
+	info.position = Vector2(left, top + 158.0)
+	if is_instance_valid(mail_banner):
+		mail_banner.position = Vector2(maxf(left, right - mail_banner.size.x), top + 105.0)
+
+func open_notifications():
+	if ui.has_node("ActivityHistory"): return
+	if is_instance_valid(mobile) and mobile.visible: mobile.hide()
+	clear_world_touch()
+	var card = sheet("Уведомления")
+	var window: Window = card.get_parent()
+	window.name = "ActivityHistory"
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var dims: Vector2 = Interface.safe_region(get_viewport()).size
+	scroll.custom_minimum_size = Vector2(minf(380.0, dims.x - 50.0), minf(300.0, dims.y - 120.0))
+	card.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	if activity_feed.entries.is_empty(): note(rows, "Пока нет событий.")
+	for index in range(activity_feed.entries.size() - 1, -1, -1):
+		var entry: Dictionary = activity_feed.entries[index]
+		note(rows, "%s · %s%s" % [entry.kind, entry.message, " ×%d" % entry.count if entry.count > 1 else ""])
+	window.popup_centered()
 
 func toggle_person():
 	extra.hide()
@@ -1996,7 +2155,7 @@ var mail_sender = ""
 func mail_notification():
 	if not is_instance_valid(mail_banner):
 		mail_banner = button(ui, "", open_unread)
-		mail_banner.position = Vector2(401, 84)
+		mail_banner.theme = interface_theme
 		mail_banner.size = Vector2(350, 52)
 		mail_banner.clip_text = true
 		var panel = StyleBoxFlat.new()
@@ -2011,7 +2170,13 @@ func mail_notification():
 		mail_sender = id
 		mail_banner.text = "Сообщение • " + preload("res://messages.gd").title(me, id) + "   ›"
 		mail_banner.show()
+		var mail_key := "%s:%d" % [id, int(r.get("unread", 0))]
+		if last_mail_id != mail_key:
+			last_mail_id = mail_key
+			activity_feed.push("Почта", mail_banner.text.trim_suffix("   ›"))
+		position_hud()
 		return
+	last_mail_id = ""
 
 func open_unread():
 	mail_banner.hide()

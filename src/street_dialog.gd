@@ -1,5 +1,7 @@
 extends Window
 const City = preload("res://city.gd")
+const Interface = preload("res://interface_theme.gd")
+const Residents = preload("res://residents.gd")
 var game
 var hud_visibility = {}
 var body = VBoxContainer.new()
@@ -13,16 +15,15 @@ func launch(g, id):
 	exclusive = true
 	transparent = true
 	transparent_bg = true
-	size = Vector2i(338, 494)
-	var bg = PanelContainer.new()
+	var bg := PanelContainer.new()
 	add_child(bg)
+	bg.theme = g.interface_theme
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel = StyleBoxFlat.new()
-	panel.bg_color = Color("102937f7")
-	panel.set_corner_radius_all(21)
-	panel.set_content_margin_all(14)
-	bg.add_theme_stylebox_override("panel", panel)
-	bg.add_child(body)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bg.add_child(scroll)
+	scroll.add_child(body)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 8)
 	close_requested.connect(hide)
 	visibility_changed.connect( func():
@@ -30,10 +31,16 @@ func launch(g, id):
 			end_street()
 			restore_hud()
 			queue_free())
-	var rect = g.get_viewport().get_visible_rect().size
-	position = Vector2i(rect.x - size.x - 20, (rect.y - size.y) / 2)
+	fit_to_host()
 	show()
+	g.get_viewport().size_changed.connect(fit_to_host)
 	street_dialog(id)
+
+func fit_to_host():
+	if not is_instance_valid(game): return
+	var safe := Interface.safe_region(game.get_viewport())
+	size = Vector2i(minf(370.0, safe.size.x - 20.0), minf(505.0, safe.size.y - 20.0))
+	position = Vector2i(safe.end.x - size.x - 10, safe.position.y + (safe.size.y - size.y) * 0.5)
 
 func restore_hud():
 	if is_instance_valid(game) and not game.me.is_empty() and not game.menu.visible:
@@ -131,7 +138,22 @@ func street_dialog(id):
 	game.tracking = true
 	crowd.pause_person(id, point)
 	street_id = id
-	line(Street.title(id), 24).add_theme_color_override("font_color", Color("ffce7c"))
+	var identity := HBoxContainer.new()
+	body.add_child(identity)
+	var avatar = preload("res://portrait.gd").new()
+	avatar.custom_minimum_size = Vector2(60, 56)
+	identity.add_child(avatar)
+	if id < 0:
+		avatar.configure({"look": Residents.look(-id - 1)}, game.palette)
+	else:
+		avatar.configure({"look": id % game.palette.size()}, game.palette)
+	var heading := Label.new()
+	heading.text = Street.title(id)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_color_override("font_color", Interface.GOLD)
+	identity.add_child(heading)
 	var known = game.me.get("street_talk", {}).has(str(id))
 	speech = line("Подходим к собеседнику…" if approaching else ("Снова встретились! Как дела?" if known else "Привет! О чём поговорим?"), 17)
 	speech.custom_minimum_size.y = 84
