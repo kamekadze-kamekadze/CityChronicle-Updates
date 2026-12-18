@@ -95,6 +95,12 @@ static func decode(bytes):
 	if not valid(data): return {"status": "corrupt"}
 	return {"status": "ok", "world": data}
 
+static func digest(bytes):
+	var state = HashingContext.new()
+	state.start(HashingContext.HASH_SHA256)
+	if not bytes.is_empty(): state.update(bytes)
+	return state.finish().hex_encode()
+
 static func read(path):
 	if not FileAccess.file_exists(path):
 		return {"status": "io" if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(path)) else "missing"}

@@ -105,7 +105,8 @@ func restore_backup(data, key):
 	var head = entry.get("world", {})
 	if entry.status == "ok" and not head.players.has(key):
 		return "Копия не принадлежит текущему миру"
-	var recent = Save.read(LAST_PATH).get("world", {})
+	var last = Save.read(LAST_PATH)
+	var recent = last.get("world", {})
 	if not recent.get("players", {}).has(key): recent = {}
 	if head.get("version") == Save.SCHEMA and recent.get("version") == Save.SCHEMA and head._save.id != recent._save.id:
 		recent = {}
@@ -125,9 +126,18 @@ func restore_backup(data, key):
 		# Keep the exact healthy prior snapshot as the existing undo slot.
 		if Save.read(BEFORE_PATH).status == "future" or not write_world_file(BEFORE_PATH, entry.bytes):
 			return "Не удалось сохранить текущий мир"
-	elif entry.status == "corrupt":
-		if not entry.has("bytes") or not archive_original(entry.bytes):
-			return "Не удалось архивировать исходный мир. Файлы не изменены."
+	else:
+		# The next successful autosave will rotate LAST_PATH. Preserve the
+		# newest still-readable progress first, even if the primary was lost.
+		if not recent.is_empty():
+			var undo = Save.read(BEFORE_PATH)
+			var undo_meta = undo.get("world", {}).get("_save", {})
+			var recent_meta = recent.get("_save", {})
+			var keep_undo = not undo_meta.is_empty() and undo_meta.id == recent_meta.get("id") and undo_meta.revision >= recent_meta.get("revision", 0)
+			if not keep_undo and (undo.status == "future" or not write_world_file(BEFORE_PATH, last.bytes)):
+				return "Не удалось сохранить последнюю исправную копию"
+		if entry.status == "corrupt" and (not entry.has("bytes") or not archive_original(entry.bytes)):
+			return "Не удалось архивировать повреждённый оригинал. Основной файл не изменён."
 	if not write_world_file(PATH, bytes):
 		return "Не удалось проверить итог восстановления. Вернитесь в меню и откройте мир заново." if primary_uncertain else "Ошибка восстановления"
 	restored.version = Save.SCHEMA
@@ -148,7 +158,11 @@ func save(path = PATH):
 	if primary:
 		if not committed_bytes.is_empty() and verify_bytes(PATH, committed_bytes):
 			previous = {"status": "ok", "world": {"version": Save.SCHEMA, "_save": committed_meta}, "bytes": committed_bytes}
-		else: previous = Save.read(PATH)
+		else:
+			previous = Save.read(PATH)
+			if not committed_bytes.is_empty() and previous.status == "ok":
+				save_error = "Файл мира изменился вне этой игры. Откройте мир заново."
+				return false
 	if primary and (previous.status not in ["ok", "missing"] or (previous.status == "missing" and loaded_primary)):
 		save_error = "Основной файл больше недоступен; проверьте резервные копии"
 		return false
@@ -162,9 +176,12 @@ func save(path = PATH):
 		save_error = "Состояние мира не прошло проверку"
 		return false
 	if previous.status == "ok":
-		if legacy and not FileAccess.file_exists(LEGACY_PATH) and not write_world_file(LEGACY_PATH, previous.bytes):
-			save_error = "Не удалось сохранить оригинал перед миграцией"
-			return false
+		if legacy:
+			var keep_original = write_world_file(LEGACY_PATH, previous.bytes) if not FileAccess.file_exists(LEGACY_PATH) else (
+				verify_bytes(LEGACY_PATH, previous.bytes) or archive_original(previous.bytes))
+			if not keep_original:
+				save_error = "Не удалось сохранить оригинал перед миграцией"
+				return false
 		if reserved_bytes.is_empty() or not verify_bytes(LAST_PATH, reserved_bytes):
 			var good = Save.read(LAST_PATH)
 			if good.status == "future":

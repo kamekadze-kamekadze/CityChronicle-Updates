@@ -50,6 +50,8 @@ func _initialize():
 	check(FileAccess.get_file_as_string(Host.PATH) == "{}", "original")
 	check(not host.save(), "autosave cannot replace corrupt primary")
 	check(host.write_world_file(Host.PATH, good_before_corruption), "reset isolated fixture after corruption")
+	check(host.start(key, false).is_empty(), "reopen fixture after external test write")
+	p = host.world.players[key]
 	host.world.estate["1"] = {"owner": 2, "listed": true}
 	Host.Housing.trade(p, "estate:rent:1", host.world, host.prices)
 	check(p.cash == 1000500 and p.room == 0, "missing landlord")

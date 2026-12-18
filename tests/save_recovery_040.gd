@@ -81,6 +81,18 @@ func _initialize():
 		check(not Host.new().start(KEY, false).is_empty(), "reject invalid main")
 		check(Host.new().restore_backup(good_world, KEY).is_empty(), "restore valid copy over invalid main")
 		check(Host.new().start(KEY, false).is_empty(), "open recovered main")
+	var newer = Host.new()
+	check(newer.start(KEY, false).is_empty(), "open to prepare a newer existing fallback")
+	newer.world.players[KEY].cash = 777
+	check(newer.save(), "write recoverable newer progression")
+	var newer_bytes = FileAccess.get_file_as_bytes(Host.PATH)
+	newer.world.players[KEY].cash = 888
+	check(newer.save() and FileAccess.get_file_as_bytes(Host.LAST_PATH) == newer_bytes, "fallback holds newer snapshot")
+	put_bytes(Host.PATH, "{new".to_utf8_buffer())
+	check(Host.new().restore_backup(good_world, KEY).is_empty(), "choose earlier copy while newest is damaged")
+	var after = Host.new()
+	check(after.start(KEY, false).is_empty() and after.save(), "continue after recovery")
+	check(FileAccess.get_file_as_bytes(Host.BEFORE_PATH) == newer_bytes, "undo retains newest readable progress after subsequent save")
 	check(DirAccess.remove_absolute(primary) == OK, "simulate missing primary")
 	check(not Host.new().start(KEY, false).is_empty(), "missing primary with copies cannot start new world")
 	check(Host.new().restore_backup(good_world, KEY).is_empty(), "restore with missing primary")

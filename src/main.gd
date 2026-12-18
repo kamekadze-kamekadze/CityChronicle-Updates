@@ -1401,7 +1401,7 @@ func list_backups():
 		if slot == WorldHost.BACKUP_COUNT: kind = "До отката"
 		if path == WorldHost.LAST_PATH: kind = "Предыдущая"
 		if path == WorldHost.LEGACY_PATH: kind = "До миграции"
-		records.append({"label": kind + " · " + save_date(stamp), "stamp": stamp, "path": path, "day": minutes / 1440 + 1,
+		records.append({"label": kind + " · " + save_date(stamp), "stamp": stamp, "path": path, "digest": WorldSave.digest(copy.bytes), "day": minutes / 1440 + 1,
 			"count": data.players.size(), "cash": player.cash, "room": player.room, "rev": data.get("_save", {}).get("revision", 0),
 			"verified": data.version == 2})
 	records.sort_custom(func(a, b): return a.stamp > b.stamp if a.stamp != b.stamp else a.rev > b.rev)
@@ -1431,8 +1431,8 @@ func confirm_restore(record):
 	box.cancel_button_text = "Отмена"
 	box.confirmed.connect(func():
 		var copy = WorldSave.read(record.path)
-		if copy.status != "ok":
-			failure("Выбранная копия больше недоступна.")
+		if copy.status != "ok" or WorldSave.digest(copy.bytes) != record.digest:
+			failure("Выбранная копия изменилась. Откройте список заново.")
 			return
 		var store = WorldHost.new()
 		var err = store.restore_backup(copy.world, profile.get_value("local", "owner", ""))
