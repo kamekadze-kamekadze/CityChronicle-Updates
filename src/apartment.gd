@@ -703,7 +703,10 @@ func _process(_dt):
 	if not busy(): last_look = appearance
 	update_guest()
 	move_family(_dt)
-	if flat.plan.get("tiles", "") != I.design(g.me, n).get("tiles", ""):
+	# Generated apartment plans have no lot tiles. Read just the saved layout
+	# marker here instead of rebuilding the default plan every rendered frame.
+	var lot_tiles = g.me.get("plans", {}).get(str(int(n)), {}).get("tiles", "")
+	if flat.plan.get("tiles", "") != lot_tiles:
 		reset_camera()
 		rebuild()
 	var supplies = g.me.get("supplies", {})
