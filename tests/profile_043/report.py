@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 LABELS = OrderedDict(menu="Главное меню", settings="Настройки", hud="HUD",
-                     phone="Смартфон", family="Семья", estate="Недвижимость", catalog="Каталог мебели")
+                     phone="Смартфон", family="Семья", catalog="Каталог мебели")
 
 def open_run(path):
     source = path / "metrics.log"
@@ -17,7 +17,7 @@ def open_run(path):
         source = files[0] if files else path / "profile.log"
     chunks = source.read_text().splitlines()
     data = {x["scene"]: x for x in (json.loads(l[8:]) for l in chunks if l.startswith("PROFILE "))}
-    if set(data) != set(LABELS):
+    if not set(LABELS).issubset(data):
         raise ValueError(f"Incomplete captures: {path}")
     loads = {}
     for line in chunks:
@@ -52,6 +52,7 @@ def main():
         '<style>body{background:#101d26;color:#e8f6f5;margin:auto;padding:20px;max-width:1050px;font:16px/1.5 system-ui}h1,h2{line-height:1.2}h1{color:#8fe0ca}a{color:#8fe0ca}code{overflow-wrap:anywhere}section{background:#192c38;margin:16px 0;border-radius:17px;padding:16px}svg{width:100%;height:auto}svg text{fill:#e8f6f5;font:15px system-ui}img{width:100%;border-radius:8px}figure{margin:0}strong{color:#ffd69c}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}pre{white-space:pre-wrap;font:inherit}</style>',
         '<h1>CityChronicle 0.4.3: интерфейс до и после</h1><p><a href="https://github.com/kamekadze-kamekadze/CityChronicle-Updates/tree/codex/043-modern-ui">Исходный код и коммиты на GitHub</a></p>',
         f'<p>Исходная версия: <code>{escape(ar)}</code><br>Проверенная рабочая версия: <code>{escape(br)}</code></p>',
+        '<section><h2>Что изменилось для игрока</h2><ul><li>В главном меню отдельные кнопки продолжения или создания мира, сетевой игры, копий, настроек и обновлений.</li><li>В HUD деньги, время и дата собраны в компактный блок; прежние действия сохранены.</li><li>В смартфоне появились рабочий стол с приложениями, строка поиска, закреплённые приложения и список всех приложений.</li><li>Раздел семьи показывает отдельные карточки персонажа и партнёра, возраст и прежние семейные действия.</li><li>В каталоге мебели есть поиск, категории, сортировка и цены на карточках. Покупка по-прежнему проходит через подтверждение.</li><li>В настройках выделены графика, управление, интерфейс и сеть.</li></ul></section>',
         '<p><strong>Методика.</strong> Linux, Xorg, программный OpenGL llvmpipe, два потока, Godot 4.7.2, Compatibility, 960×540, низкий графический пресет. Один короткий прогон с отдельным синтетическим миром на ревизию. FPS — число завершённых кадров за 3 секунды. Показатели не являются результатами Windows или Android. Кадры динамической сцены могут расходиться. Пиковая статическая память движка — не RSS и не видеопамять.</p>']
     for title,key,divisor in (("Средний FPS", "fps",1),("Вызовы отрисовки на кадр", "draw_calls",1),("P95 времени кадра, мс", "p95_ms",1),("Пиковая статическая память движка, MiB", "godot_peak_static_bytes",1048576),("Первый кадр после открытия, мс", "first_post_draw_ms",1),("Выполнение вызова открытия, мс", "call_ms",1)):
         body.append(chart(title, [(n, a[k][key]/divisor, b[k][key]/divisor) for k,n in LABELS.items()]))
@@ -60,6 +61,11 @@ def main():
     for name, label in LABELS.items():
         images = [base64.b64encode(src[name].read_bytes()).decode("ascii") for src in (ai,bi)]
         body.append(f'<section><h2>{escape(label)}</h2><div class="grid">'+''.join(f'<figure><figcaption>{tag}</figcaption><img alt="{escape(label)} — {tag}" src="data:image/png;base64,{img}"></figure>' for tag,img in zip(("До","После"),images))+'</div></section>')
+    for name, label in (("estate", "Недвижимость"),):
+        after_extra = list((args.after / "data").rglob(name + ".png"))
+        if after_extra and name in b and b[name]["ui_nodes"] >= b["hud"]["ui_nodes"] + 10:
+            image = base64.b64encode(after_extra[0].read_bytes()).decode("ascii")
+            body.append(f'<section><h2>{label}: рабочая версия</h2><p>Окно исходной версии не отрисовалось в точке замера. Сопоставимые цифры не приводятся.</p><img alt="{label}" src="data:image/png;base64,{image}"></section>')
     if args.technical:
         body.append("<section><h2>Технический отчёт</h2><pre>"+escape(args.technical.read_text())+"</pre></section>")
     body.append('</html>')

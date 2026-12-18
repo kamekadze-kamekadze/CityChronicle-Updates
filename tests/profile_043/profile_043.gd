@@ -45,7 +45,7 @@ func open_and_sample(label: String, action: Callable):
 		var node = todo.pop_back()
 		ui_nodes += 1
 		todo.append_array(node.get_children())
-	record("PROFILE ", JSON.stringify({
+	record("PROFILE " + JSON.stringify({
 		"scene": label, "width": root.size.x, "height": root.size.y, "samples": samples.size(),
 		"call_ms": call_ms, "first_post_draw_ms": first_ms,
 		"fps": samples.size() * 1000000.0 / (last - begin),
@@ -62,7 +62,7 @@ func run():
 	await process_frame
 	await process_frame
 	game = current_scene
-	record("LOAD_MS ", JSON.stringify({"scene_ready": (Time.get_ticks_usec() - start) / 1000.0}))
+	record("LOAD_MS " + JSON.stringify({"scene_ready": (Time.get_ticks_usec() - start) / 1000.0}))
 	game.get("graphics_settings").choose("low")
 	await open_and_sample("menu", func(): game.screen("main"))
 	await open_and_sample("settings", func(): game.screen("options"))
@@ -85,6 +85,7 @@ func run():
 	game.me.erase("household")
 	game.mobile.hide()
 	await process_frame
+	await process_frame
 	await open_and_sample("estate", func(): game.real_estate(1, true))
 	for child in game.ui.get_children():
 		if child is Window and child.get_script() == load("res://estate.gd"): child.hide()
@@ -98,7 +99,7 @@ func run():
 		return
 	start = Time.get_ticks_usec()
 	game.show_world(result)
-	record("LOAD_MS ", JSON.stringify({"apartment_call": (Time.get_ticks_usec() - start) / 1000.0}))
+	record("LOAD_MS " + JSON.stringify({"apartment_call": (Time.get_ticks_usec() - start) / 1000.0}))
 	await RenderingServer.frame_post_draw
 	if not is_instance_valid(game.home_view):
 		push_error("fixture apartment not rendered")
