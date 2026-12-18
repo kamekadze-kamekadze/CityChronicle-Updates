@@ -423,7 +423,15 @@ func task(key, k):
 	details.text = "Выполняется • " + (I.ITEMS[I.base(k)][2] if k != "" else I.EXTRA.get(key, I.Life.VERBS.get(key, key)))
 	clear_list()
 
+var task_ready = false
+
 func submit_task():
+	task_ready = not pending_action.is_empty()
+	flush_task()
+
+func flush_task():
+	if not task_ready or wait_seq >= 0 or not g.queue.is_empty() or g.moving(): return
+	task_ready = false
 	var cmd = pending_action
 	pending_action = ""
 	send(cmd)
@@ -450,6 +458,7 @@ func _process(_dt):
 	if g.me.is_empty() or g.me.room != n or g.me.place != "home":
 		hide()
 		return
+	if task_ready: flush_task()
 	if wait_seq >= 0 and g.me.seq >= wait_seq:
 		wait_seq = -1
 		feedback = g.me.msg

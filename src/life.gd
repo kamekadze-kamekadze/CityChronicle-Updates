@@ -18,6 +18,20 @@ const VERBS = {"tidy": "Пропылесосить", "soup": "Сварить с�
 const HAIR = ["49332e", "ce8c4e", "252635", "e7c491"]
 const SKIN = ["efba8f", "bc7954", "80513d", "f7d2ac"]
 
+static func safe_index(value, count):
+	if typeof(value) in [TYPE_INT, TYPE_FLOAT] and value >= 0 and value < count and value == int(value):
+		return int(value)
+	return 0
+
+# Render a copy so reading a legacy appearance never changes the save.
+static func safe_style(raw):
+	var result = [0, 0, 0, 0, 0, 0, 0, 0]
+	if raw is Array:
+		const LIMITS = [2, 3, 4, 4, 3, 3, 4, 256]
+		for i in range(mini(raw.size(), result.size())):
+			result[i] = safe_index(raw[i], LIMITS[i])
+	return result
+
 static func prepare(p):
 	for k in RATE:
 		if not p.has(k): p[k] = 85

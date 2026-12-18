@@ -22,6 +22,8 @@ static func talk(p, id, msg, m):
 	if not id.is_valid_int() or int(id) not in range(R.COUNT) or p.get("household", {}).get("id", "") == id or msg.is_empty(): return "Проверьте сообщение"
 	var r = p.get("friends", {}).get(id, {})
 	if not r or ( not r.get("phone", false) and not R.close_by(p, R.status(p, int(id), m))): return "Нужна встреча или номер"
+	if not r.get("times") is Dictionary: r.times = {}
+	if not r.get("memory") is Array: r.memory = []
 	if m - r.times.get("write", -100) < 10: return "Подождите ответа"
 	var row = R.citizen(int(id))
 	var text = msg.to_lower()

@@ -18,11 +18,31 @@ var snapshot = 0.0
 var dirty = false
 const PATH = "user://quarter.json"
 
+static func valid_world(data):
+	if not data is Dictionary or data.get("version") != 1: return false
+	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
+	if typeof(data.get("seconds")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(data.seconds) or data.seconds < 0: return false
+	if data.has("fashion") or data.has("fashion_day") or data.has("boutique"):
+		if not data.get("fashion") is Array or not data.get("boutique") is Array: return false
+		if data.fashion.size() < Residents.COUNT or data.boutique.size() < Residents.COUNT: return false
+		for i in range(Residents.COUNT):
+			var wallet = data.boutique[i]
+			if not wallet is Array or wallet.size() < 2: return false
+			for value in [wallet[0], wallet[1], data.fashion[i]]:
+				if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value): return false
+	for player in data.players.values():
+		if not player is Dictionary or not player.has_all(["id", "name", "place", "shift"]): return false
+		for field in ["id", "cash", "room", "seq"]:
+			if typeof(player.get(field)) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(player[field]): return false
+	for rec in data.get("estate", {}).values():
+		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
+	return true
+
 func start(key, lan = true):
 	owner = key
 	if FileAccess.file_exists(PATH):
 		var saved = JSON.parse_string(FileAccess.get_file_as_string(PATH))
-		if not saved is Dictionary: return "Ошибка чтения сохранения"
+		if not valid_world(saved): return "Ошибка чтения сохранения"
 		world = saved
 	if not world.has("estate"): world.estate = {}
 	if lan and listener.listen(8787, "0.0.0.0") != OK: return "Не удалось открыть порт 8787"

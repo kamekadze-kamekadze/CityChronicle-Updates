@@ -120,9 +120,11 @@ func citizen_style(i):
 	return Fashion.dressed(base, outfits[i]) if i >= 0 and i < outfits.size() else base
 
 func person(n, i, style = [0, 0, 0, 0]):
-	var fit = int(style[6]) if style.size() > 6 else 0
-	var face = int(style[5]) if style.size() > 5 else 0
-	var shape = int(style[4]) if style.size() > 4 else 0
+	i = Life.safe_index(i, palette.size())
+	style = Life.safe_style(style)
+	var fit = style[6]
+	var face = style[5]
+	var shape = style[4]
 	var cloth = [palette[i], "47b99d", "ab415e", "45539c"][fit]
 	var shoes = ["342f32", "fff6ed", "673e27", "f1b550"][fit]
 	var outfit = Fashion.code(style)
@@ -810,13 +812,13 @@ func show_world(d):
 	for actor in people.values(): actor.hide()
 	marker.hide()
 	for p in d.players:
-		var appearance = str([p.name, p.look, p.get("style", [0, 0, 0, 0])])
+		var appearance = str([p.name, p.get("look"), p.get("style")])
 		if people.has(p.id) and people[p.id].get_meta("appearance") != appearance:
 			var prev = people[p.id]
 			people.erase(p.id)
 			prev.queue_free()
 		if not people.has(p.id):
-			people[p.id] = person(p.name, int(p.look), p.get("style", [0, 0, 0, 0]))
+			people[p.id] = person(p.name, p.get("look"), p.get("style"))
 			people[p.id].set_meta("appearance", appearance)
 		var actor = people[p.id]
 		actor.visible = not (p.place == "home" and p.room and p.room != me.room)
@@ -1246,7 +1248,8 @@ func list_backups():
 		var path = "user://before.json" if slot == 6 else "user://backup%d.json" % slot
 		if not FileAccess.file_exists(path): continue
 		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if not data is Dictionary or data.get("version") != 1 or not data.get("players") is Dictionary: continue
+		if not preload("res://host.gd").valid_world(data): continue
+		if typeof(data.get("created")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(data.created): continue
 		var player = data.players.get(profile.get_value("local", "owner", ""))
 		if not player is Dictionary or not player.has_all(["cash", "room", "seq", "place", "name"]): continue
 		var minutes = int(data.seconds * 0.8) + 480
@@ -1474,9 +1477,10 @@ func wardrobe():
 	stack.theme = menu.theme
 	row.add_child(stack)
 	var fields = []
-	var values = me.style.slice(0, 4)
-	values.append(me.look)
-	values.append_array(me.style.slice(4, 6) if me.style.size() >= 6 else [0, 0])
+	var appearance = Life.safe_style(me.get("style"))
+	var values = appearance.slice(0, 4)
+	values.append(Life.safe_index(me.get("look"), palette.size()))
+	values.append_array(appearance.slice(4, 6))
 	for choices in [["Мужчина", "Женщина"], ["Короткая стрижка", "Каре", "Пучок"], ["Каштановые волосы", "Рыжие волосы", "Чёрные волосы", "Светлые волосы"], ["Светлая кожа", "Смуглая кожа", "Тёмная кожа", "Фарфоровая кожа"], ["Терракотовая рубашка", "Бирюзовая рубашка", "Сиреневая рубашка"], ["Среднее телосложение", "Высокое и стройное", "Крепкое телосложение"], ["Классика", "Очки", "Румянец"]]:
 		var select = OptionButton.new()
 		select.custom_minimum_size.y = 54
@@ -1489,8 +1493,8 @@ func wardrobe():
 		for field in fields: opts.append(field.selected)
 		var shirt = opts[4]
 		opts.remove_at(4)
-		opts.append(me.style[6] if me.style.size() > 6 else 0)
-		dress(preview, shirt, Fashion.dressed(opts, Fashion.code(me.style)))
+		opts.append(appearance[6])
+		dress(preview, shirt, Fashion.dressed(opts, Fashion.code(appearance)))
 	for field in fields: field.item_selected.connect(refresh_model)
 	refresh_model.call(0)
 	box.confirmed.connect( func():

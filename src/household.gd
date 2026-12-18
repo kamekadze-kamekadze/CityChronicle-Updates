@@ -109,7 +109,7 @@ static func act(p, cmd, m):
 		return "Приглашение принято"
 	if op == "surname":
 		if h.stage != 3: return "Сначала зарегистрируйте брак"
-		var surname = cmd.get_slice(":", 2).strip_edges().left(14)
+		var surname = cmd.substr("family:surname:".length()).strip_edges().left(14)
 		if surname.is_empty(): return "Введите фамилию"
 		for actor in [p, h.other]:
 			if not actor.has("first_name"): actor.first_name = actor.name
@@ -189,11 +189,12 @@ static func act(p, cmd, m):
 			result = "Ждём ребёнка!"
 		"birth":
 			if not h.has("due_birth") or m < h.due_birth: return "Ещё рано"
-			var title = cmd.get_slice(":", 2).strip_edges().left(16)
+			var title = cmd.substr("family:birth:".length()).strip_edges().left(16)
 			if title.is_empty(): return "Введите имя"
-			var style = p.style.duplicate()
-			style[1] = h.other.style[1]
-			style[2] = h.other.style[2]
+			var style = Life.safe_style(p.get("style"))
+			var other_style = Life.safe_style(h.other.get("style"))
+			style[1] = other_style[1]
+			style[2] = other_style[2]
 			h.children.append({"name": title, "born": m, "style": style, "look": h.other.look, "care": m, "parents": [p.name, h.other.name]})
 			h.erase("due_birth")
 			result = "Родился ребёнок • " + title

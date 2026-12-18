@@ -153,6 +153,7 @@ static func apply(p, a, prices, mobile = false):
 			p.comfort = min(100, p.comfort + 20)
 			return "Прогулка в парке • досуг и комфорт выросли"
 		"checkup":
+			p.cash -= cost
 			return "Осмотр • энергия %d, сытость %d, гигиена %d" % [p.energy, 100 - p.hunger, p.clean]
 		"recover":
 			if p.energy == 100 and p.comfort == 100: return "Вы уже полны сил"

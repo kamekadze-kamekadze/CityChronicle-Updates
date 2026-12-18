@@ -9,14 +9,15 @@ var face = 0
 var happy = true
 var outfit = 0
 func configure(p, colors):
-	skin = Color(Life.SKIN[int(p.style[3])])
-	hair = Color(Life.HAIR[int(p.style[2])])
-	style = int(p.style[1])
-	face = int(p.style[5]) if p.style.size() > 5 else 0
-	var fit = int(p.style[6]) if p.style.size() > 6 else 0
-	shirt = Color([colors[int(p.look)], "47b99d", "ab415e", "45539c"][fit])
-	outfit = Fashion.code(p.style)
-	shirt = Color(Fashion.tint(Fashion.code(p.style), 0, shirt.to_html(false)))
+	var appearance = Life.safe_style(p.get("style"))
+	skin = Color(Life.SKIN[int(appearance[3])])
+	hair = Color(Life.HAIR[int(appearance[2])])
+	style = int(appearance[1])
+	face = appearance[5]
+	var fit = appearance[6]
+	shirt = Color([colors[Life.safe_index(p.get("look"), colors.size())], "47b99d", "ab415e", "45539c"][fit])
+	outfit = Fashion.code(appearance)
+	shirt = Color(Fashion.tint(outfit, 0, shirt.to_html(false)))
 	happy = p.get("energy", 80) > 25 and p.get("hunger", 0) < 85 and p.get("social", 60) > 25
 	queue_redraw()
 

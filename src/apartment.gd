@@ -568,7 +568,15 @@ func perform(i, key, k):
 	pending = "flat:%d:%d:%s:%s" % [n, i, "do" if k == "" else "use", key]
 	note.text = "Выполняется • " + (I.ITEMS[k][2] if k != "" else I.EXTRA.get(key, I.Life.VERBS.get(key, key)))
 
+var task_ready = false
+
 func finish_task():
+	task_ready = not pending.is_empty()
+	flush_task()
+
+func flush_task():
+	if not task_ready or sequence >= 0 or not g.queue.is_empty() or g.moving(): return
+	task_ready = false
 	var cmd = pending
 	pending = ""
 	send(cmd)
@@ -655,6 +663,7 @@ func _process(_dt):
 	if g.me.is_empty() or g.me.room != n or g.me.place != "home":
 		queue_free()
 		return
+	if task_ready: flush_task()
 	var upper = g.latest.get("estate", {}).get(str(n), {}).get("upper", false)
 	if upper != last_upper and mode == "live" and not busy():
 		last_upper = upper
