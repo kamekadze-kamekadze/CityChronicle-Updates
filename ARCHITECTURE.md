@@ -35,3 +35,7 @@ Godot 4.7 (GDScript), OpenGL Compatibility, Android ARM64 + Windows. Без гл
 - Деньги/состояние — только на хосте; клиент делает предикт, но авторитет у `host.gd`.
 - Персонажи: `main.gd.person()` (делегирует в `people.gd` в ветке `visual/people-upgrade`) возвращает `Node3D` со строгой структурой детей (0/2 — hip, 1/3 — shoulder; `hip.get_child(1)` — knee; `shoulder.get_child(0/1)` — sleeve/forearm; последний ребёнок — `Label3D`-подпись). Анимация опирается на эти индексы.
 - Толпа: один `MultiMeshInstance3D` (24 чел. × 26 частей), рельеф и ландшафт — батчинг в `MultiMesh` (`landscape.flush`, `decor.batch`).
+
+## Уточнения к 13a2ea8
+
+Локальный владелец вызывает Host.request напрямую. Ограничение TCP на ключ владельца сохраняется. Host.valid_world проверяет базовые поля v1 при загрузке и отборе резервных копий. Life.safe_style возвращает отдельный массив. В apartment и estate сигнал used разрешает отправку, flush_task ждёт свободной очереди, затем действует прежний механизм seq.
