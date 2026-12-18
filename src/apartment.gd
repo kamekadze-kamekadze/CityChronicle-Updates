@@ -794,14 +794,17 @@ func update_guest():
 	var occupied = []
 	if id != "":
 		var i = int(id)
-		guest = g.person(Neighbours.citizen(i)[0], Neighbours.look(i), g.citizen_style(i))
+		guest = g.person(Neighbours.citizen(i)[0], Neighbours.look(i), g.citizen_style(i), Neighbours.age(i))
 		position_member(guest, occupied)
 	if h:
 		for member in [h.other] + h.children:
-			var model = g.person(member.name, int(member.look), member.style)
+			var age := g.CharacterAppearance.years(member, int(g.latest.minutes)) as int
+			var model = g.person(member.name, int(member.look), member.style, age)
 			if member.has("born"):
-				var age = int((g.latest.minutes - member.born) / 1440)
 				model.scale = Vector3.ONE * clampf(0.45 + 0.032 * age, 0.45, 1.0)
+				# Existing interior scaling already gives children age-appropriate height.
+				var visual = model.get_node_or_null("CharacterVisual")
+				if visual: visual.scale = Vector3.ONE
 			position_member(model, occupied)
 			family_models.append(model)
 

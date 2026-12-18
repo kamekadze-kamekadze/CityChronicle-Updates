@@ -560,7 +560,7 @@ func profile(i):
 	var portrait = preload("res://portrait.gd").new()
 	description.add_child(portrait)
 	portrait.custom_minimum_size = Vector2(60, 62)
-	portrait.configure({"style": game.citizen_style(i), "look": R.look(i)}, game.palette)
+	portrait.configure({"style": game.citizen_style(i), "look": R.look(i), "age": R.age(i)}, game.palette, m)
 	var bio = Label.new()
 	bio.add_theme_font_size_override("font_size", 14)
 	bio.text = row[5] + " • " + str(R.age(i)) + " г." + "\n" + row[6] + "\n" + topic_label(i)
@@ -654,8 +654,8 @@ func visit(i):
 	flat.camera.position = Vector3(5.4, 9, 12)
 	flat.camera.look_at(Vector3(5.4, 0.75, 1.8))
 	flat.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var host_actor = game.person(R.citizen(i)[0], R.look(i), game.citizen_style(i))
-	for person in [host_actor, game.person(game.me.name, int(game.me.look), game.me.style)]:
+	var host_actor = game.person(R.citizen(i)[0], R.look(i), game.citizen_style(i), R.age(i))
+	for person in [host_actor, game.person(game.me.name, int(game.me.look), game.me.style, game.CharacterAppearance.years(game.me, int(game.latest.minutes)))]:
 		person.reparent(flat.stage, false)
 		person.position = Vector3(5.8 if person == host_actor else 4.1, 0.1, 0.47)
 		person.rotation.y = PI * 0.5 if person.position.x < 5 else - PI * 0.5
@@ -676,7 +676,7 @@ func try_on(i):
 	while opts.size() < 7: opts.append(0)
 	opts[6] = i
 	if opts.size() > 7: opts[7] = 0
-	game.dress(preview, game.me.look, opts)
+	game.dress(preview, game.me.look, opts, game.CharacterAppearance.years(game.me, int(game.latest.minutes)))
 	line(R.OUTFITS[i])
 	var free = i == 0 or str(i) in game.me.get("closet", [])
 	key(body, "Надеть" if free else "Купить за %d ₽" % R.COST[i], social.bind(-1, str(i)), "127563").disabled = not free and game.me.cash < R.COST[i]
@@ -735,7 +735,7 @@ func family_card(parent: Control, resident: Dictionary, role: String, details: S
 	face.custom_minimum_size = Vector2(58, 57)
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(face)
-	face.configure(resident, game.palette)
+	face.configure(resident, game.palette, int(game.latest.get("minutes", 0)))
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
@@ -1078,8 +1078,8 @@ func mail_face(parent, id, fn):
 	var face = preload("res://portrait.gd").new()
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(face)
-	var person = game.me.household.other if Mail.family(game.me, id) else {"style": game.citizen_style(int(id)), "look": R.look(int(id))}
-	face.configure(person, game.palette)
+	var person = game.me.household.other if Mail.family(game.me, id) else {"style": game.citizen_style(int(id)), "look": R.look(int(id)), "age": R.age(int(id))}
+	face.configure(person, game.palette, int(game.latest.get("minutes", 0)))
 	return b
 
 func inbox():
@@ -1408,7 +1408,7 @@ func look_at_item(v):
 	var current = Fashion.code(p.style)
 	var model = Fashion.dressed(p.style, Fashion.change(current, rack, v))
 	var preview = game.fitting_room(body, Vector2i(264, 197))
-	game.dress(preview, p.look, model)
+	game.dress(preview, p.look, model, game.CharacterAppearance.years(p, int(game.latest.minutes)))
 	var row = HBoxContainer.new()
 	body.add_child(row)
 	for j in range(1, 4):

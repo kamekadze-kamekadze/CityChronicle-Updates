@@ -39,7 +39,7 @@ func sync_walkers(dt, focus):
 			if npc.get_meta("outfit", []) != outfit:
 				npc.hide()
 				npc.queue_free()
-				npc = game.person(R.CAST[i][0], R.look(i), outfit)
+				npc = game.person(R.CAST[i][0], R.look(i), outfit, R.age(i))
 				npc.set_meta("outfit", outfit)
 				walkers[i] = npc
 			npc.set_meta("state", state)
@@ -75,6 +75,7 @@ func sync_walkers(dt, focus):
 			var dir = focus - pos
 			npc.rotation.y = atan2(dir.x, dir.z)
 		npc.position = pos
+		npc.set_meta("character_talk", crowd.talking == - i - 1)
 		npc.visible = absf(focus.x - pos.x) < 23 and absf(focus.z - pos.z) < 19
 		if not npc.visible: continue
 		npc.get_child(-1).visible = game.camera.size < 20
@@ -99,7 +100,7 @@ var street_decor := []
 func build(g):
 	game = g
 	for i in range(8):
-		var citizen = g.person(R.CAST[i][0], R.look(i), R.style(i))
+		var citizen = g.person(R.CAST[i][0], R.look(i), R.style(i), R.age(i))
 		walkers.append(citizen)
 	var start: int = g.get_child_count()
 	box(g, 0, - 0.045, 18.5, 60, 0.08, 15, "b8b29f")

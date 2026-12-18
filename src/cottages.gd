@@ -63,7 +63,7 @@ static func create(g, parent, index, rec):
 	if rec.get("lease", {}).has("tenant"):
 		var i = int(rec.lease.tenant)
 		var r = M.Residents
-		var tenant = g.person(r.citizen(i)[0], r.look(i), g.citizen_style(i))
+		var tenant = g.person(r.citizen(i)[0], r.look(i), g.citizen_style(i), r.age(i))
 		tenant.reparent(root, false)
 		tenant.name = "Resident"
 		tenant.position = Vector3( - 0.9, 0.3, -2.6)

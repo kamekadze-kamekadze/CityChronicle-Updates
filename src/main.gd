@@ -1,5 +1,7 @@
 extends Node3D
 const Fashion = preload("res://fashion.gd")
+const CharacterAppearance = preload("res://character_appearance.gd")
+const CharacterVisual = preload("res://character_visual.gd")
 
 const Life = preload("res://life.gd")
 var district = preload("res://district.gd").new()
@@ -149,7 +151,7 @@ func citizen_style(i):
 	var outfits = latest.get("fashion", [])
 	return Fashion.dressed(base, outfits[i]) if i >= 0 and i < outfits.size() else base
 
-func person(n, i, style = [0, 0, 0, 0]):
+func person(n, i, style = [0, 0, 0, 0], years: int = 24, legacy_only: bool = false):
 	i = Life.safe_index(i, palette.size())
 	style = Life.safe_style(style)
 	var fit = style[6]
@@ -227,6 +229,12 @@ func person(n, i, style = [0, 0, 0, 0]):
 		for side in [-1, 1]: rounded(body, Vector3(0.16 * side, 1.08, 0.19), Vector3(0.18, 0.13, 0.07), "b96a20")
 	if not top and fit == 2: rounded(body, Vector3(0, 1.2, 0.18), Vector3(0.52, 0.17, 0.2), "efb556")
 	if not top and fit == 3: rounded(body, Vector3(0, 1.01, 0.213), Vector3(0.042, 0.51, 0.035), "e8edff")
+	if not legacy_only:
+		var visual := CharacterVisual.new()
+		var legacy: Array[Node3D] = []
+		for child in body.get_children(): legacy.append(child)
+		visual.setup(CharacterAppearance.decode(i, style, palette, years), graphics_settings, legacy)
+		body.add_child(visual)
 	caption(body, Vector3(0, 2.25, 0), n)
 	return body
 
@@ -793,6 +801,14 @@ func _process(dt):
 	message.visible = notice_time > 0 and not me.is_empty() and not (is_instance_valid(conversation) and conversation.visible)
 	if info.visible and Time.get_ticks_msec() > info_until and not extra.visible: info.hide()
 	walk(dt)
+	if actor:
+		var prop_pose: bool = handling.carrying or handling.timer > 0 or (not queue.is_empty() and queue[0] in ["take_cup", "place_cup"] and not moving())
+		var keep_original_rig: bool = actor.get_meta("pose", "") in ["sit", "sleep"] or domestic.action not in ["", "talk", "shift"] or prop_pose
+		if actor.get_meta("character_legacy_pose", false) != keep_original_rig:
+			actor.set_meta("character_legacy_pose", keep_original_rig)
+			var visual = actor.get_node_or_null("CharacterVisual")
+			if visual: visual.refresh_now()
+		actor.set_meta("character_talk", domestic.action in ["talk", "shift"] or (is_instance_valid(conversation) and conversation.visible))
 	street_prompt(actor)
 	domestic.animate(self, actor, dt)
 	handling.tick(self, actor, dt)
@@ -967,7 +983,7 @@ func show_world(d):
 	me = d.me
 	mail_notification()
 	Life.prepare(me)
-	portrait.configure(me, palette)
+	portrait.configure(me, palette, int(latest.get("minutes", 0)))
 	update_character_details(me)
 	var seq := int(me.get("seq", -1))
 	if seq != previous_notice_seq and not str(me.get("msg", "")).is_empty():
@@ -1026,14 +1042,20 @@ func show_world(d):
 	for actor in people.values(): actor.hide()
 	marker.hide()
 	for p in d.players:
-		var appearance = str([p.name, p.get("look"), p.get("style")])
-		if people.has(p.id) and people[p.id].get_meta("appearance") != appearance:
-			var prev = people[p.id]
-			people.erase(p.id)
-			prev.queue_free()
-		if not people.has(p.id):
-			people[p.id] = person(p.name, p.get("look"), p.get("style"))
-			people[p.id].set_meta("appearance", appearance)
+		var years := CharacterAppearance.years(p, m)
+		var appearance = str([p.name, p.get("look"), p.get("style"), CharacterAppearance.band(years)])
+		var prev = people.get(p.id)
+		if not prev or prev.get_meta("appearance") != appearance:
+			var replacement := person(p.name, p.get("look"), p.get("style"), years) as Node3D
+			if prev:
+				# A visual refresh is not a move. Preserve live route and position.
+				replacement.position = prev.position
+				replacement.rotation = prev.rotation
+				for key in prev.get_meta_list():
+					if key != "appearance": replacement.set_meta(key, prev.get_meta(key))
+				prev.queue_free()
+			people[p.id] = replacement
+			replacement.set_meta("appearance", appearance)
 		var actor = people[p.id]
 		actor.visible = not (p.place == "home" and p.room and p.room != me.room)
 		if p.place == "home" and me.place != "home" and p.room: actor.visible = false
@@ -1056,6 +1078,7 @@ func show_world(d):
 		actor.set_meta("last_room", p.room)
 		actor.set_meta("goal", goal)
 		actor.set_meta("pose", p.get("pose", ""))
+		actor.set_meta("character_legacy_pose", p.get("pose", "") in ["sit", "sleep"])
 		if p.id == me.id and riding:
 			actor.hide()
 			continue
@@ -1737,9 +1760,11 @@ func fitting_room(parent, dimensions):
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var viewport = SubViewport.new()
 	tile.add_child(viewport)
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	var lens = Camera3D.new()
+	lens.name = "PreviewCamera"
 	viewport.add_child(lens)
 	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
 	lens.size = 2.4
@@ -1755,28 +1780,57 @@ func fitting_room(parent, dimensions):
 	fill.light_energy = 0.64
 	return viewport
 
-func dress(viewport, look, style):
+func dress(viewport, look, style, years := 24):
 	if viewport.has_node("Model"): viewport.get_node("Model").free()
-	var model = person("", int(look), style)
+	var model = person("", int(look), style, years)
 	model.name = "Model"
+	model.set_meta("character_preview", true)
 	model.reparent(viewport, false)
+	var visual = model.get_node_or_null("CharacterVisual")
+	if visual: visual.refresh_now()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func wardrobe():
+	var existing := ui.get_node_or_null("AppearanceEditor")
+	if is_instance_valid(existing):
+		existing.grab_focus()
+		return
 	panel.hide()
 	extra.hide()
 	var box = ConfirmationDialog.new()
+	box.name = "AppearanceEditor"
+	box.theme = interface_theme
+	box.exclusive = true
 	ui.add_child(box)
 	box.title = "Внешность"
 	box.ok_button_text = "Сохранить"
 	box.cancel_button_text = "Отмена"
 	var row = HBoxContainer.new()
 	box.add_child(row)
-	var preview = fitting_room(row, Vector2i(235, 396))
+	var size := Vector2i(Interface.safe_region(get_viewport()).size)
+	var canvas := VBoxContainer.new()
+	row.add_child(canvas)
+	var preview = fitting_room(canvas, Vector2i(clampi(size.x / 3, 135, 235), clampi(size.y - 235, 135, 300)))
+	preview.name = "AppearanceViewport"
+	var angle := wardrobe_slider(canvas, "Поворот", "PreviewAngle", -180, 180, 0, 5)
+	var zoom := wardrobe_slider(canvas, "Масштаб", "PreviewZoom", 0.85, 1.45, 1.0, 0.05)
+	var update_view := func(_value):
+		var model := preview.get_node_or_null("Model") as Node3D
+		if model == null: return
+		model.rotation_degrees.y = angle.value
+		preview.get_node("PreviewCamera").size = 2.4 / zoom.value
+		preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+	angle.value_changed.connect(update_view)
+	zoom.value_changed.connect(update_view)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.x = clampi(size.x / 2 - 60, 200, 320)
+	row.add_child(scroll)
 	var stack = VBoxContainer.new()
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.theme = menu.theme
-	row.add_child(stack)
+	scroll.add_child(stack)
 	var fields = []
 	var appearance = Life.safe_style(me.get("style"))
 	var values = appearance.slice(0, 4)
@@ -1795,7 +1849,8 @@ func wardrobe():
 		var shirt = opts[4]
 		opts.remove_at(4)
 		opts.append(appearance[6])
-		dress(preview, shirt, Fashion.dressed(opts, Fashion.code(appearance)))
+		dress(preview, shirt, Fashion.dressed(opts, Fashion.code(appearance)), CharacterAppearance.years(me, int(latest.get("minutes", 0))))
+		update_view.call(0)
 	for field in fields: field.item_selected.connect(refresh_model)
 	refresh_model.call(0)
 	box.confirmed.connect( func():
@@ -1804,7 +1859,22 @@ func wardrobe():
 		command(a))
 	box.visibility_changed.connect( func():
 		if not box.visible: box.queue_free())
-	box.popup_centered(Vector2i(640, 490))
+	box.popup_centered(Vector2i(mini(700, size.x - 32), mini(460, size.y - 64)))
+
+func wardrobe_slider(container: Control, caption: String, slider_name: String, least: float, most: float, initial: float, step: float) -> HSlider:
+	var label := Label.new()
+	label.text = caption
+	container.add_child(label)
+	var slider := HSlider.new()
+	slider.name = slider_name
+	slider.tooltip_text = caption
+	slider.custom_minimum_size.y = 32
+	slider.min_value = least
+	slider.max_value = most
+	slider.step = step
+	slider.value = initial
+	container.add_child(slider)
+	return slider
 
 func nearby_house(actor):
 	if not actor: return 0

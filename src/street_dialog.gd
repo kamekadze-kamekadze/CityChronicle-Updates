@@ -143,10 +143,8 @@ func street_dialog(id):
 	var avatar = preload("res://portrait.gd").new()
 	avatar.custom_minimum_size = Vector2(60, 56)
 	identity.add_child(avatar)
-	if id < 0:
-		avatar.configure({"look": Residents.look(-id - 1)}, game.palette)
-	else:
-		avatar.configure({"look": id % game.palette.size()}, game.palette)
+	var resident: int = -id - 1 if id < 0 else id + 8
+	avatar.configure({"look": Residents.look(resident), "style": game.citizen_style(resident), "age": Residents.age(resident)}, game.palette)
 	var heading := Label.new()
 	heading.text = Street.title(id)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

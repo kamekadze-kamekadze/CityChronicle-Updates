@@ -104,7 +104,8 @@ func setup(g, n, finish, live):
 			game.block(stage, Vector3(point.x, 0.031, point.y), Vector3(0.23, 0.009, 0.16), "786555", true)
 	if live:
 		nav = I.grid(n, layout, plan)
-		actor = g.person("", int(g.me.look), g.me.style)
+		# Apartment prop interactions retain their existing pose rig.
+		actor = g.person("", int(g.me.look), g.me.style, 24, true)
 		actor.reparent(stage, false)
 		actor.position = Vector3(I.entry(plan).x, 0.1, I.entry(plan).y)
 		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE

@@ -1,5 +1,7 @@
 extends RefCounted
 const Fashion = preload("res://fashion.gd")
+const CharacterVisual = preload("res://character_visual.gd")
+const Appearance = preload("res://character_appearance.gd")
 
 
 const LINES = [
@@ -32,10 +34,6 @@ const LINES = [
 	[4, 84, 60, 92, 60], 
 	[5, -8, 45.5, 8, 45.5], 
 	[7, 18, 59, 42, 58, 66, 54, 90, 60]]
-const SHIRTS = ["bf5546", "2b918a", "334965", "db9741", "7557a1", "577a4a", "df737f", "4d85b2", "f2dec0", "995343"]
-const SKINS = ["ffcf9a", "c3825e", "f1b283", "8f543c"]
-const HAIR = ["412d26", "261f27", "cb8e4d", "83523d", "dbbb94"]
-const PANTS = ["2e3950", "474455", "586782", "79564b"]
 const LIMIT = 24
 const PARTS = 26
 var node
@@ -100,6 +98,39 @@ var refresh = 0.0
 var pose_delay = 0.0
 var last = Vector3.INF
 var night = false
+var modern: Dictionary = {}
+var looks: Dictionary = {}
+
+func citizen_look(game, id: int, outfit: int) -> Dictionary:
+	var current: Dictionary = looks.get(id, {})
+	if current.is_empty() or current.outfit != outfit:
+		var citizen_id := id + 8
+		current = Appearance.decode(R.look(citizen_id), Fashion.dressed(R.style(citizen_id), outfit), game.palette, R.age(citizen_id))
+		looks[id] = current
+	return current
+
+func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary) -> bool:
+	if not CharacterVisual.scene_for(1): return false
+	var item: Dictionary = modern.get(id, {})
+	if item.is_empty() or item.outfit != look.outfit:
+		if not item.is_empty():
+			item.actor.hide()
+			item.actor.queue_free()
+		var actor := Node3D.new()
+		actor.set_meta("mobile", true)
+		game.add_child(actor)
+		var visual := CharacterVisual.new()
+		visual.setup(look, game.graphics_settings)
+		actor.add_child(visual)
+		item = {"actor": actor, "visual": visual, "outfit": look.outfit}
+		modern[id] = item
+	item.actor.position = pos
+	item.actor.rotation.y = yaw
+	item.actor.show()
+	item.visual.explicit_motion = "talk" if id == talking else ("walk" if walking else "idle")
+	item.visual.explicit_speed = speed
+	if item.visual.lod < 0: item.visual.refresh_now()
+	return item.visual.has_modern_model()
 
 func init(game):
 	node = MultiMeshInstance3D.new()
@@ -153,6 +184,9 @@ func tick(game, dt, focus):
 	fashion = game.latest.get("fashion", [])
 	if not game.running:
 		if ready: node.hide()
+		for item in modern.values(): item.actor.queue_free()
+		modern.clear()
+		looks.clear()
 		return
 	if not ready: init(game)
 	node.show()
@@ -179,6 +213,8 @@ func tick(game, dt, focus):
 		nearby.sort_custom(closer)
 	var distant_budget: int = game.graphics_settings.values.crowd
 	var distant_count := 0
+	var detailed := {}
+	var budget := 2 if game.graphics_settings.mode == "low" else (6 if game.graphics_settings.mode == "high" else 4)
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
 	visible_positions.clear()
@@ -213,7 +249,19 @@ func tick(game, dt, focus):
 			distant_count += 1
 		visible_positions.append(pos)
 		visible_ids.append(c[4])
-		draw_person(pos, yaw, c[4], 0.0 if c[4] == talking or known.has(c[4]) else age * c[3] * 5.4)
+		var walking: bool = c[4] != talking and not known.has(c[4])
+		var outfit := int(fashion[c[4] + 8]) if c[4] + 8 < fashion.size() else 0
+		var look := citizen_look(game, c[4], outfit)
+		var range_sq := 55.0 if modern.has(c[4]) else 38.0
+		if c[4] == talking or (detailed.size() < budget and pos.distance_squared_to(focus) < range_sq):
+			detailed[c[4]] = true
+			if detailed_person(game, c[4], pos, yaw, walking, c[3], look): continue
+		draw_person(pos, yaw, c[4], age * c[3] * 5.4 if walking else 0.0, look)
+	for id in modern.keys():
+		if id not in detailed:
+			modern[id].actor.hide()
+			modern[id].actor.queue_free()
+			modern.erase(id)
 	mesh.visible_instance_count = cursor
 	count = visible_positions.size()
 
@@ -222,17 +270,15 @@ func part(loc, dims, tint, angle = 0.0):
 	mesh.set_instance_color(cursor, Color(tint).srgb_to_linear())
 	cursor += 1
 
-func draw_person(pos, yaw, id, t):
+func draw_person(pos, yaw, id, t, look):
 	var step = sin(t)
 	var scale_factor = 0.91 + (id * 7 % 13) * 0.012
 	root_pose = Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(scale_factor, scale_factor, scale_factor)), pos + Vector3.UP * (0.025 * absf(step)))
-	var shirt = SHIRTS[id % SHIRTS.size()]
-	var skin = SKINS[(id / 3) % 4]
-	var hair = HAIR[(id / 2) % 5]
-	var outfit = int(fashion[id + 8]) if id + 8 < fashion.size() else 0
-	shirt = Fashion.tint(outfit, 0, shirt)
-	var pants = Fashion.tint(outfit, 1, PANTS[id % 4])
-	var shoes = Fashion.tint(outfit, 2, "ece5d7" if id % 3 else "382f33")
+	var shirt = look.top
+	var skin = look.skin
+	var hair = look.hair
+	var pants = look.pants
+	var shoes = look.shoes
 	for side in [-1, 1]:
 		var swing = step * side * 0.51
 		var hip = Vector3(side * 0.13, 0.68, 0)
@@ -248,13 +294,15 @@ func draw_person(pos, yaw, id, t):
 	part(Vector3(0, 0.96, 0), Vector3(0.66, 0.46, 0.46), shirt)
 	part(Vector3(0, 1.51, 0), Vector3(0.51, 0.28, 0.49), skin)
 	part(Vector3(0, 1.73, - 0.04), Vector3(0.56, 0.17, 0.53), hair)
-	part(Vector3(0, 1.56, - 0.15), Vector3(0.54, 0.23 if id % 2 else 0.39, 0.32), hair)
+	part(Vector3(0, 1.56, - 0.15), Vector3(0.54, 0.39 if look.hair_shape == 1 else 0.23, 0.32), hair)
+	if look.hair_shape == 2 and look.hat == 0:
+		part(Vector3(0, 1.76, -0.3), Vector3.ONE * 0.24, hair)
 	for side in [-1, 1]:
 		part(Vector3(0.105 * side, 1.54, 0.226), Vector3(0.052, 0.032, 0.04), "302330")
 	part(Vector3(0, 1.42, 0.23), Vector3(0.11, 0.016, 0.035), "a45e50")
-	var hat = Fashion.slot(outfit, 3)
+	var hat = look.hat
 	if hat:
-		var col = Fashion.tint(outfit, 3, shirt)
+		var col = look.hat_color
 		part(Vector3(0, 1.84, 0), Vector3(0.6, 0.18, 0.59), col)
 		if hat == 1: part(Vector3(0, 1.78, 0.23), Vector3(0.57, 0.04, 0.54), col)
 		if hat == 2: part(Vector3(0, 2.03, 0), Vector3(0.16, 0.09, 0.16), "fff0d7")
