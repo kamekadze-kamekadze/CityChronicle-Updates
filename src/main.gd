@@ -793,7 +793,11 @@ func show_world(d):
 	portrait.configure(me, palette)
 	tools_bar.show()
 	upcoming.show()
-	if pending.has("seq") and me.seq >= pending.seq:
+	if pending.has("seq") and d.get("rejected_seq") == pending.seq:
+		queue.pop_front()
+		pending.erase("seq")
+		pending.erase("action")
+	elif pending.has("seq") and me.seq >= pending.seq:
 		if pending.action == "shift" and me.shift and people.has(me.id): handling.reset(people[me.id])
 		domestic.begin(self, pending.action)
 		if pending.action.begins_with("taxi:"):
@@ -1266,22 +1270,25 @@ func list_backups():
 	choices.custom_minimum_size.y = 54
 	box.add_child(choices)
 	var records = []
-	for slot in range(7):
-		var path = "user://before.json" if slot == 6 else "user://backup%d.json" % slot
+	var copies_found = false
+	var Host = preload("res://host.gd")
+	for slot in range(Host.BACKUP_COUNT + 1):
+		var path = Host.backup_path(slot)
 		if not FileAccess.file_exists(path): continue
-		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if not preload("res://host.gd").valid_world(data): continue
+		copies_found = true
+		var data = Host.parse_save(FileAccess.get_file_as_bytes(path))
+		if not Host.valid_world(data): continue
 		if typeof(data.get("created")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(data.created): continue
 		var player = data.players.get(profile.get_value("local", "owner", ""))
 		if not player is Dictionary or not player.has_all(["cash", "room", "seq", "place", "name"]): continue
 		var minutes = int(data.seconds * 0.8) + 480
 		var stamp = Time.get_datetime_string_from_unix_time(int(data.created) + Time.get_time_zone_from_system().bias * 60, true).left(16)
-		var label = ("До отката" if slot == 6 else stamp) + " • День %d, %02d:%02d" % [minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
+		var label = ("До отката" if slot == Host.BACKUP_COUNT else stamp) + " • День %d, %02d:%02d" % [minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
 		records.append({"label": label, "world": data, "cash": player.cash, "room": player.room})
 	records.sort_custom( func(a, b): return a.world.created > b.world.created)
 	if records.is_empty():
 		choices.hide()
-		note(box, "Первая копия появится через 5 минут игры.")
+		note(box, "Нет пригодных копий для этого мира. Файлы не изменены." if copies_found else "Первая копия появится через 5 минут игры.")
 	else:
 		for r in records: choices.add_item(r.label)
 		var details = Label.new()

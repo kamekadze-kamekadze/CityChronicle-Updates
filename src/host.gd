@@ -17,6 +17,11 @@ var interval = 0.0
 var snapshot = 0.0
 var dirty = false
 const PATH = "user://quarter.json"
+const BACKUP_COUNT = 6
+const BEFORE_PATH = "user://before.json"
+
+static func backup_path(slot):
+	return "user://backup%d.json" % slot if slot < BACKUP_COUNT else BEFORE_PATH
 
 static func valid_world(data):
 	if not data is Dictionary or data.get("version") != 1: return false
@@ -49,6 +54,10 @@ func start(key, lan = true):
 		var saved = parse_save(FileAccess.get_file_as_bytes(PATH))
 		if not valid_world(saved): return "Ошибка чтения сохранения"
 		world = saved
+	else:
+		for slot in range(BACKUP_COUNT + 1):
+			if FileAccess.file_exists(backup_path(slot)):
+				return "Файл мира отсутствует. Проверьте резервные копии в меню"
 	if not world.has("estate"): world.estate = {}
 	if lan and listener.listen(8787, "0.0.0.0") != OK: return "Не удалось открыть порт 8787"
 	return ""
@@ -70,7 +79,7 @@ func restore_backup(data, key):
 					var player = restored.players[player_key]
 					player.seq = max(player.seq, current.players[player_key].seq)
 			current.created = Time.get_unix_time_from_system()
-			if not write_world_file("user://before.json", JSON.stringify(current).to_utf8_buffer()):
+			if not write_world_file(BEFORE_PATH, JSON.stringify(current).to_utf8_buffer()):
 				return "Не удалось сохранить текущий мир"
 		else:
 			var archive = "user://quarter-recovery-%s.json" % Crypto.new().generate_random_bytes(12).hex_encode()
@@ -115,8 +124,8 @@ func tick(dt):
 		interval = 0
 	if snapshot >= 300:
 		world.created = Time.get_unix_time_from_system()
-		world.slot = (int(world.get("slot", 0)) + 1) % 6
-		save("user://backup%d.json" % world.slot)
+		world.slot = (int(world.get("slot", 0)) + 1) % BACKUP_COUNT
+		save(backup_path(world.slot))
 		snapshot -= 300
 	var now = Time.get_ticks_msec()
 	if listener.is_listening() and listener.is_connection_available() and clients.size() < 16:
@@ -184,8 +193,14 @@ func request(q):
 	if Fashion.shop(world, Residents.COUNT, int((480 + world.seconds * 0.8) / 1440)): dirty = true
 	var p = users[key]
 	Life.prepare(p)
+	var rejected_seq = null
 	if q.get("seq") == p.seq + 1:
 		var action = str(q.get("action", ""))
+		# Real-estate commands can modify both accounts, occupancy and ownership.
+		var transactional = action.begins_with("estate:") or (action.begins_with("rent") and action.substr(4).is_valid_int())
+		var previous = world.duplicate(true) if transactional else {}
+		var previous_history = history.duplicate() if transactional else {}
+		var was_dirty = dirty
 		if action == "test_cash_30":
 			if key != owner:
 				p.msg = "Только для владельца мира"
@@ -206,7 +221,16 @@ func request(q):
 			p.msg = act(p, action)
 		p.seq += 1
 		dirty = true
-	if dirty: dirty = not save()
+		if transactional and not save():
+			rejected_seq = q.seq
+			world = previous
+			history = previous_history
+			users = world.players
+			p = users[key]
+			dirty = was_dirty
+		elif transactional:
+			dirty = false
+	if dirty and rejected_seq == null: dirty = not save()
 	var players = []
 	var occupied = []
 	for k in online:
@@ -219,7 +243,12 @@ func request(q):
 	for u in users.values():
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
-	return {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices}
+	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices}
+	if rejected_seq != null:
+		response.rejected_seq = rejected_seq
+		response.me = p.duplicate()
+		response.me.msg = "Не удалось сохранить мир. Операция отменена"
+	return response
 
 var roads = preload("res://paths.gd").new()
 const Supplies = preload("res://supplies.gd")
