@@ -17,8 +17,11 @@ var vacuum
 var sign_label
 
 var clock = -1
+var street_decor := []
+const StaticVisuals = preload("res://static_visual_batch.gd")
 
 func build(g):
+	var start: int = g.get_child_count()
 	var b = g.block
 	# Balcony rails are static; keep windows/emission and interior materials separate.
 	var rails = StandardMaterial3D.new()
@@ -83,6 +86,7 @@ func build(g):
 		for side in [-1, 1]:
 			for j in range(3):
 				b.call(g, Vector3(x + side * (2 + j * 0.5), 0.35, 5.65), Vector3(0.6, 0.7, 0.6), "57805b", true)
+	street_decor = g.get_children().slice(start)
 	rug = b.call(g, Vector3(6, 0.099, - 0.45), Vector3(2.43, 0.012, 1.64), "457388")
 	for x in [-1, 1]:
 		b.call(g, Vector3(6 + x, 0.108, - 0.45), Vector3(0.07, 0.01, 1.48), "ffe5bc")
@@ -155,6 +159,12 @@ func build(g):
 	rain.color = Color("b4d5ed")
 	rain.emitting = false
 	g.add_child(rain)
+
+func bake_scenery(g):
+	StaticVisuals.bake(g, street_decor, glow, 16.0)
+	street_decor.clear()
+	for roof in roofs.values():
+		StaticVisuals.bake(roof, roof.get_children(), glow)
 
 func update(g, m, place):
 	for k in roofs: roofs[k].visible = k != place

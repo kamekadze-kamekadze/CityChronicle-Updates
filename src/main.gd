@@ -90,10 +90,13 @@ var handling = preload("res://handling.gd").new()
 var domestic = preload("res://domestic.gd").new()
 var apartment = []
 var tutorial = true
+const StaticVisuals = preload("res://static_visual_batch.gd")
+var box_geometry := BoxMesh.new()
+var cylinder_geometry := CylinderMesh.new()
 
 func block(parent, pos, size3, color, round_shape = false, shared_material: Material = null):
 	var obj = MeshInstance3D.new()
-	obj.mesh = CylinderMesh.new() if round_shape else BoxMesh.new()
+	obj.mesh = cylinder_geometry if round_shape else box_geometry
 	obj.scale = size3 * Vector3(1, 0.5 if round_shape else 1, 1)
 	obj.position = pos
 	if shared_material:
@@ -277,6 +280,7 @@ func button(parent, txt, fn):
 
 func _ready():
 	street()
+	var street_decor = get_children()
 	district.build(self)
 	boulevard.build(self)
 	landscape.build(self)
@@ -294,6 +298,10 @@ func _ready():
 			sign.visibility_range_end = 44
 			house.add_child(sign)
 	roads.index_scene(self)
+	# Navigation sees all original individual AABBs. Only visual ownership changes.
+	StaticVisuals.bake(self, street_decor, apartment, 16.0)
+	district.bake_scenery(self)
+	boulevard.bake_scenery()
 	handling.build(self)
 	district.update(self, 480, "")
 	marker = block(self, Vector3.ZERO, Vector3(0.62, 0.03, 0.62), "ffcf42", true)

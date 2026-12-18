@@ -93,11 +93,15 @@ var time = 0.0
 func box(parent, x, y, z, w, h, d, c, round_shape = false):
 	return game.block(parent, Vector3(x, y, z), Vector3(w, h, d), c, round_shape)
 
+const StaticVisuals = preload("res://static_visual_batch.gd")
+var street_decor := []
+
 func build(g):
 	game = g
 	for i in range(8):
 		var citizen = g.person(R.CAST[i][0], R.look(i), R.style(i))
 		walkers.append(citizen)
+	var start: int = g.get_child_count()
 	box(g, 0, - 0.045, 18.5, 60, 0.08, 15, "b8b29f")
 	box(g, 0, - 0.035, 13, 60, 0.09, 3.3, "eddbb8")
 	box(g, 0, 0.018, 11.25, 60, 0.065, 0.4, "ffebd8")
@@ -147,6 +151,7 @@ func build(g):
 		box(g, x, 0.026, 8.75 + side * 1.09, 0.19, 0.025, 1.97, "fff6ce")
 	park()
 	for id in City.SHOPS: shop(id)
+	street_decor = g.get_children().slice(start)
 	for i in range(10):
 		var car = Node3D.new()
 		car.set_meta("mobile", true)
@@ -185,6 +190,19 @@ func build(g):
 		car.rotation.y = PI if i % 2 else 0
 		car.position = Vector3(i * 18 - 83, 0, 7.65 if i % 2 else 9.8)
 		cars.append(car)
+
+func bake_scenery():
+	var exclude = water + game.district.glow
+	for signal_parts in lights: exclude.append_array(signal_parts)
+	StaticVisuals.bake(game, street_decor, exclude, 16.0)
+	street_decor.clear()
+	for facade in fronts.values():
+		var shop_root = facade.get_parent()
+		StaticVisuals.bake(shop_root, shop_root.get_children(), [])
+		StaticVisuals.bake(facade, facade.get_children(), [])
+	# Physics and traffic keep the same car roots; only their static trim changes.
+	for car in cars:
+		StaticVisuals.bake(car, car.get_children(), [])
 
 func park():
 	box(game, 0, 0.01, 19, 18, 0.048, 13.9, "75a769")
