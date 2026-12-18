@@ -209,7 +209,9 @@ func rebuild():
 	menu()
 
 func clear(box):
-	if box == bottom: stock_open = false
+	if box == bottom:
+		stock_open = false
+		trim_previews.call_deferred()
 	for child in box.get_children():
 		box.remove_child(child)
 		child.queue_free()
@@ -385,10 +387,11 @@ func menu():
 			btn(bottom, "Склад", warehouse)
 			if flat.plan.has("tiles"):
 				note.text = "Купить → выбрать предмет → коснуться пола → подтвердить покупку"
+			var locations = {} if flat.plan.has("tiles") else I.locations(g.me)
 			for k in ([] if flat.plan.has("tiles") else I.ITEMS):
 				if (mode == "devices") != (k in ["washer", "tv", "coffee", "lamp", "pc", "oven", "micro", "hood", "kettle", "pendant", "switcher", "vacuum"]): continue
 				var cost = "%d ₽" % I.ITEMS[k][1]
-				if g.me.get("furniture", {}).has(k): cost = "В квартире" if I.locations(g.me).has(k) else "На складе"
+				if g.me.get("furniture", {}).has(k): cost = "В квартире" if locations.has(k) else "На складе"
 				var b = btn(bottom, I.ITEMS[k][0] + "\n" + cost, select.bind(k))
 				b.icon = icon_for(k)
 			if not flat.plan.has("tiles"): note.text = "Выберите покупку или нажмите на мебель в квартире, чтобы её передвинуть"
@@ -480,12 +483,38 @@ func variants(k, group):
 		b.icon = icon_for(id)
 	note.text = I.name_of(k) + " • выберите вариант, затем место"
 
+const PREVIEW_CACHE_LIMIT = 24
+var previews = {}
+var preview_order = []
+
+func trim_previews():
+	# ViewportTexture needs its viewport to stay alive while a button uses it.
+	var visible = {}
+	for child in bottom.get_children():
+		if child is Button and child.icon != null:
+			visible[child.icon] = true
+	for key in preview_order.duplicate():
+		if previews.size() <= PREVIEW_CACHE_LIMIT: break
+		var vp = previews[key]
+		if visible.has(vp.get_texture()): continue
+		previews.erase(key)
+		preview_order.erase(key)
+		vp.queue_free()
+
 func icon_for(k):
+	# An inventory serial changes ownership/placement, not appearance.
+	var key = I.variant(k, I.style(k))
+	if previews.has(key):
+		preview_order.erase(key)
+		preview_order.append(key)
+		return previews[key].get_texture()
 	var vp = SubViewport.new()
 	vp.size = Vector2i(52, 52)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
-	bottom.add_child(vp)
+	add_child(vp)
+	previews[key] = vp
+	preview_order.append(key)
 	var cam = Camera3D.new()
 	vp.add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -606,7 +635,8 @@ func climb_house():
 		send("house_stairs"))
 
 var last_upper = false
-var last_stock = ""
+var last_stock = []
+var last_clock = []
 const Neighbours = preload("res://residents.gd")
 var guest
 var guest_key = ""
@@ -676,13 +706,18 @@ func _process(_dt):
 	if flat.plan.get("tiles", "") != I.design(g.me, n).get("tiles", ""):
 		reset_camera()
 		rebuild()
-	var stock = str(g.me.get("supplies", {})) + str(g.me.get("furniture", {}))
-	if stock != last_stock:
-		last_stock = stock
+	var supplies = g.me.get("supplies", {})
+	var furniture = g.me.get("furniture", {})
+	if last_stock.is_empty() or supplies != last_stock[0] or furniture != last_stock[1]:
+		last_stock = [supplies.duplicate(), furniture.duplicate()]
 		if mode != "live" and sequence < 0:
 			if stock_open: warehouse()
 			else: menu()
-	clock_label.text = "%d ₽  •  %02d:%02d" % [g.me.cash, int(g.latest.minutes / 60) % 24, int(g.latest.minutes) % 60]
+	var cash = int(g.me.cash)
+	var minute = int(g.latest.minutes)
+	if last_clock.is_empty() or cash != last_clock[0] or minute != last_clock[1]:
+		last_clock = [cash, minute]
+		clock_label.text = "%d ₽  •  %02d:%02d" % [cash, int(minute / 60) % 24, minute % 60]
 	if sequence >= 0 and g.me.seq >= sequence:
 		sequence = -1
 		status = g.me.msg
