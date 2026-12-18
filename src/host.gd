@@ -29,6 +29,12 @@ var saved_at := 0
 var save_error := ""
 var loaded_primary := false
 var primary_uncertain := false
+# These snapshots have already passed decode. The fast path still re-reads
+# and compares the exact bytes, so external changes cannot bypass validation.
+var committed_bytes := PackedByteArray()
+var committed_meta := {}
+var reserved_bytes := PackedByteArray()
+
 
 static func backup_path(slot):
 	if slot < BACKUP_COUNT: return "user://backup%d.json" % slot
@@ -46,6 +52,9 @@ func start(key, lan = true):
 	owner = key
 	loaded_primary = false
 	primary_uncertain = false
+	committed_bytes.clear()
+	committed_meta.clear()
+	reserved_bytes.clear()
 	var entry = Save.read(PATH)
 	match entry.status:
 		"future": return "Сохранение создано в более новой версии игры. Файл не изменён."
@@ -54,7 +63,10 @@ func start(key, lan = true):
 			loaded_primary = true
 			if world.version == 1:
 				if not save(): return "Не удалось обновить формат. Исходный мир не изменён."
-			else: saved_at = int(world._save.saved_at)
+			else:
+				saved_at = int(world._save.saved_at)
+				committed_meta = world._save.duplicate()
+				committed_bytes = entry.bytes
 		"missing":
 			for slot in range(BACKUP_COUNT + 3):
 				if FileAccess.file_exists(backup_path(slot)):
@@ -123,6 +135,8 @@ func restore_backup(data, key):
 	world = restored
 	saved_at = now
 	loaded_primary = true
+	committed_meta = meta.duplicate()
+	committed_bytes = bytes
 	history.clear()
 	code = Crypto.new().generate_random_bytes(4).hex_encode()
 	return ""
@@ -130,7 +144,11 @@ func restore_backup(data, key):
 func save(path = PATH):
 	var primary = path == PATH
 	if primary_uncertain: return false
-	var previous = Save.read(PATH) if primary else {"status": "missing"}
+	var previous = {"status": "missing"}
+	if primary:
+		if not committed_bytes.is_empty() and verify_bytes(PATH, committed_bytes):
+			previous = {"status": "ok", "world": {"version": Save.SCHEMA, "_save": committed_meta}, "bytes": committed_bytes}
+		else: previous = Save.read(PATH)
 	if primary and (previous.status not in ["ok", "missing"] or (previous.status == "missing" and loaded_primary)):
 		save_error = "Основной файл больше недоступен; проверьте резервные копии"
 		return false
@@ -147,10 +165,17 @@ func save(path = PATH):
 		if legacy and not FileAccess.file_exists(LEGACY_PATH) and not write_world_file(LEGACY_PATH, previous.bytes):
 			save_error = "Не удалось сохранить оригинал перед миграцией"
 			return false
-		var good = Save.read(LAST_PATH)
-		if good.status == "future" or (good.get("bytes", PackedByteArray()) != previous.bytes and not write_world_file(LAST_PATH, previous.bytes)):
-			save_error = "Не удалось сохранить предыдущую копию"
-			return false
+		if reserved_bytes.is_empty() or not verify_bytes(LAST_PATH, reserved_bytes):
+			var good = Save.read(LAST_PATH)
+			if good.status == "future":
+				save_error = "Резервная копия из новой версии защищена"
+				return false
+			reserved_bytes = good.get("bytes", PackedByteArray())
+		if reserved_bytes != previous.bytes:
+			if not write_world_file(LAST_PATH, previous.bytes):
+				save_error = "Не удалось сохранить предыдущую копию"
+				return false
+			reserved_bytes = previous.bytes
 	if not write_world_file(path, bytes):
 		if not primary_uncertain: save_error = "Ошибка записи. Последняя исправная копия сохранена."
 		return false
@@ -159,6 +184,8 @@ func save(path = PATH):
 		world._save = meta
 		saved_at = now
 		loaded_primary = true
+		committed_meta = meta.duplicate()
+		committed_bytes = bytes
 		save_error = ""
 	return true
 

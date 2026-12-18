@@ -87,7 +87,7 @@ func _initialize():
 	host.world.estate["2"] = {"owner": 1}
 	cash = wallet(OWNER).cash
 	verify_command(OWNER, "estate:sell:2", func(): return wallet(OWNER).cash > cash and not host.world.estate.has("2"))
-	wallet(OWNER).household = {"fund": 0, "due": 80}
+	wallet(OWNER).household = {"fund": 0, "due": 80, "other": {"name": "Partner"}, "children": [], "memory": []}
 	cash = wallet(OWNER).cash
 	verify_command(OWNER, "family:deposit", func(): return wallet(OWNER).cash == cash - 100 and wallet(OWNER).household.fund == 100)
 	verify_command(OWNER, "family:withdraw", func(): return wallet(OWNER).cash == cash and wallet(OWNER).household.fund == 0)

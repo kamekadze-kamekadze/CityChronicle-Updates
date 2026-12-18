@@ -24,9 +24,9 @@ static func money_fields(record, names):
 	return true
 
 static func valid(data):
-	if not data is Dictionary or (data.get("version") != 1 and data.get("version") != SCHEMA): return false
+	if not data is Dictionary or not integer(data.get("version"), 1, SCHEMA): return false
 	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
-	if not number(data.get("seconds")) or data.seconds < 0: return false
+	if not number(data.get("seconds")) or data.seconds < 0 or data.seconds > 100000000000.0: return false
 	if not typed_fields(data, ["post", "chat"], TYPE_ARRAY): return false
 	if data.has("fashion") or data.has("fashion_day") or data.has("boutique"):
 		if not data.get("fashion") is Array or not data.get("boutique") is Array: return false
@@ -43,7 +43,13 @@ static func valid(data):
 		if not money_fields(player, ["savings", "age", "health", "look", "finish", "stock", "tx", "tz", "hunger", "energy", "clean", "social", "fun", "comfort", "wc"]): return false
 		if not typed_fields(player, ["furniture", "plans", "layouts", "supplies", "friends", "household"], TYPE_DICTIONARY): return false
 		if not typed_fields(player, ["style", "lineage"], TYPE_ARRAY): return false
-		for field in ["plans", "layouts", "friends"]:
+		if not money_fields(player.get("supplies", {}), player.get("supplies", {}).keys()): return false
+		for address in player.get("layouts", {}).values():
+			if not address is Dictionary: return false
+			for placement in address.values():
+				if not placement is Array or placement.size() not in [0, 3]: return false
+				if not placement.is_empty() and (not number(placement[0]) or not number(placement[1]) or not integer(placement[2], 0, 3)): return false
+		for field in ["plans", "friends"]:
 			for entry in player.get(field, {}).values():
 				if not entry is Dictionary: return false
 		if player.has("household"):
@@ -63,7 +69,7 @@ static func valid(data):
 		if not meta is Dictionary or not guid(meta.get("id")) or not guid(meta.get("epoch")): return false
 		for field in ["created_at", "saved_at", "revision"]:
 			if not integer(meta.get(field), 1 if field == "revision" else 0): return false
-		if not meta.get("created_by") is String or not meta.get("saved_by") is String: return false
+		if not meta.get("created_by") is String or not meta.get("saved_by") is String or not typed_fields(meta, ["restored"], TYPE_BOOL): return false
 	return true
 
 static func guid(value):

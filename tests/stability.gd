@@ -162,6 +162,7 @@ func run_stage_two():
 			print("LAN initial connection timed out. Retrying.")
 			joined = await lan_exchange(http, q)
 		check(joined.get("me", {}).get("name") == "Ирина", "LAN client with UTF-8")
+		q.world_epoch = joined.get("world_epoch", "")
 		q.seq = 1
 		q.action = "estate:rent:1"
 		host.world.estate["1"] = {"owner": 1, "listed": true}
