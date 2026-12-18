@@ -46,5 +46,8 @@ character_world_044 CityChronicle-QA-044
 wardrobe_044 CityChronicle-QA-044
 interior_characters_0441 CityChronicle-QA-Interior-0441
 crowd_visual_0441 CityChronicle-QA-Crowd-0441
+crowd_walk_0442 CityChronicle-QA-Crowd-0442
+locomotion_rig_0442 CityChronicle-QA-Rig-0442
+locomotion_0442 CityChronicle-QA-Locomotion-0442
 TESTS
 exit "$failed"
