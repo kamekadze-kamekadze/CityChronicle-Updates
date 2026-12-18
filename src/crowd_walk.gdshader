@@ -16,7 +16,9 @@ vec3 leg_offset(vec3 v, float a, float lift) {
 	vec3 p = rotate_pitch(v - hip, a) + hip;
 	// Keep the lower foot near sidewalk height even when it swings forward.
 	// The swing-side foot alone gets an added clearance above the sidewalk.
-	p.y += (cos(a) - 1.0) * 0.89 + lift;
+	float toe_heel = max(0.0, sin(a)) * 0.155 + max(0.0, -sin(a)) * 0.052;
+	float ankle_weight = 1.0 - smoothstep(0.12, 0.86, v.y);
+	p.y += ((cos(a) - 1.0) * 0.89 + toe_heel + lift) * ankle_weight;
 	return p - v;
 }
 
