@@ -20,6 +20,9 @@ var clock = -1
 
 func build(g):
 	var b = g.block
+	# Balcony rails are static; keep windows/emission and interior materials separate.
+	var rails = StandardMaterial3D.new()
+	rails.albedo_color = Color("29434a")
 	b.call(g, Vector3(0, - 0.025, 8.8), Vector3(60, 0.04, 4.5), "525b64")
 	b.call(g, Vector3(0, 0, 6.25), Vector3(45, 0.1, 0.45), "eee0c9")
 	for i in range(-9, 10):
@@ -53,9 +56,9 @@ func build(g):
 						b.call(roof, Vector3(x + dx, y, -2 + face * 3.12), Vector3(0.08, 1.73, 0.08), "f4e4c6")
 					var bx = x + (-2.6 if level % 2 else 2.6)
 					b.call(roof, Vector3(bx, y - 1, -2 + face * 3.45), Vector3(2.12, 0.18, 0.94), "f6dcb8")
-					b.call(roof, Vector3(bx, y - 0.25, -2 + face * 3.86), Vector3(2.1, 0.09, 0.1), "29434a")
+					b.call(roof, Vector3(bx, y - 0.25, -2 + face * 3.86), Vector3(2.1, 0.09, 0.1), "29434a", false, rails)
 					for j in range(-3, 4):
-						b.call(roof, Vector3(bx + j * 0.32, y - 0.63, -2 + face * 3.86), Vector3(0.055, 0.77, 0.07), "29434a")
+						b.call(roof, Vector3(bx + j * 0.32, y - 0.63, -2 + face * 3.86), Vector3(0.055, 0.77, 0.07), "29434a", false, rails)
 					b.call(roof, Vector3(bx, y - 0.42, -2 + face * 3.9), Vector3(1.13, 0.24, 0.27), "ab6554")
 					b.call(roof, Vector3(bx, y - 0.23, -2 + face * 3.9), Vector3(1.18, 0.18, 0.28), "458356")
 					for dz in [-1.4, 1.4]:

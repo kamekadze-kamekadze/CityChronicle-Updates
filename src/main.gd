@@ -91,14 +91,17 @@ var domestic = preload("res://domestic.gd").new()
 var apartment = []
 var tutorial = true
 
-func block(parent, pos, size3, color, round_shape = false):
+func block(parent, pos, size3, color, round_shape = false, shared_material: Material = null):
 	var obj = MeshInstance3D.new()
 	obj.mesh = CylinderMesh.new() if round_shape else BoxMesh.new()
 	obj.scale = size3 * Vector3(1, 0.5 if round_shape else 1, 1)
 	obj.position = pos
-	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(color)
-	obj.material_override = mat
+	if shared_material:
+		obj.material_override = shared_material
+	else:
+		var mat = StandardMaterial3D.new()
+		mat.albedo_color = Color(color)
+		obj.material_override = mat
 	parent.add_child(obj)
 	return obj
 
