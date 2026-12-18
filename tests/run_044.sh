@@ -44,5 +44,7 @@ catalog_044 CityChronicle-QA-Catalog-044
 characters_044 CityChronicle-QA-Characters-044
 character_world_044 CityChronicle-QA-044
 wardrobe_044 CityChronicle-QA-044
+interior_characters_0441 CityChronicle-QA-Interior-0441
+crowd_visual_0441 CityChronicle-QA-Crowd-0441
 TESTS
 exit "$failed"
