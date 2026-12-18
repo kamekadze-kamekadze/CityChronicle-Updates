@@ -28,6 +28,13 @@ var host_server
 var info = Label.new()
 var camera = Camera3D.new()
 var http = HTTPRequest.new()
+const NetworkSession = preload("res://network_session.gd")
+const RelayLink = preload("res://link.gd")
+var session = NetworkSession.new()
+var connection_bar = HBoxContainer.new()
+var connection_label = Label.new()
+var cancel_connection = Button.new()
+var relay_host = false
 var ui = CanvasLayer.new()
 var page = "main"
 var pages = {}
@@ -290,6 +297,7 @@ func _ready():
 	marker.hide()
 	add_child(http)
 	http.timeout = 4
+	http.body_size_limit = NetworkSession.MAX_BODY_BYTES
 	http.request_completed.connect(reply)
 	add_child(ui)
 	var theme = Theme.new()
@@ -450,6 +458,15 @@ func _ready():
 	info.position = Vector2(22, 128)
 	info.theme = theme
 	info.hide()
+	ui.add_child(connection_bar)
+	connection_bar.theme = theme
+	connection_bar.add_child(connection_label)
+	connection_label.add_theme_font_size_override("font_size", 16)
+	connection_bar.add_child(cancel_connection)
+	cancel_connection.text = "В меню"
+	cancel_connection.custom_minimum_size.y = 44
+	cancel_connection.pressed.connect(leave_connection)
+	connection_bar.hide()
 	menu.add_child(Label.new())
 	bar.hide()
 	message.hide()
@@ -498,6 +515,9 @@ func screen(id):
 			if f == invite: f.visible = id in ["join", "web"]
 
 func back():
+	if session.active() and (session.attempts > 0 or me.is_empty()):
+		leave_connection()
+		return
 	if is_instance_valid(conversation) and conversation.visible:
 		conversation.hide()
 		return
@@ -550,17 +570,19 @@ func internet(create):
 	if not create and invite.text.strip_edges().length() != 12:
 		failure("Введите код из 12 символов")
 		return
-	link = preload("res://link.gd").new()
-	relay_room = invite.text.strip_edges().to_lower()
-	link.start(url, relay_room)
+	link = RelayLink.new()
+	var room = invite.text.strip_edges().to_lower()
+	link.start(url, room)
 	if link.error:
 		failure(link.error)
 		link = null
 		return
 	profile.set_value("net", "relay", url)
 	if create:
+		relay_host = true
 		open_world()
 		if not running:
+			relay_host = false
 			link = null
 			return
 		info.text = "Подключение к серверу связи…"
@@ -570,6 +592,7 @@ func internet(create):
 		profile.set_value("guests", url.sha256_text(), key)
 		profile.save("user://local.cfg")
 		pending = {"key": key, "name": nickname.text, "start": capital.get_selected_id(), "look": look.selected}
+		session.begin("relay", url, room)
 		running = true
 		delay = 0
 
@@ -619,6 +642,7 @@ func login():
 	profile.set_value("net", "name", nickname.text)
 	profile.save("user://local.cfg")
 	pending = {"key": profile.get_value("keys", host), "name": nickname.text, "invite": invite.text.strip_edges(), "start": capital.get_selected_id(), "look": look.selected}
+	session.begin("lan", host)
 	running = true
 	delay = 0
 
@@ -692,11 +716,11 @@ func _process(dt):
 			if actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4: boulevard.fronts[id].hide()
 	if actor and not me.is_empty(): transit(actor)
 	if host_server: host_server.tick(dt)
-	if relay_retry_at > 0:
-		if Time.get_ticks_msec() < relay_retry_at: return
-		relay_retry_at = 0
-		link = preload("res://link.gd").new()
-		link.start(profile.get_value("net", "relay", ""), relay_room)
+	update_connection_status()
+	if session.active() and not session.ready(Time.get_ticks_msec()): return
+	if session.mode == "relay" and not link:
+		link = RelayLink.new()
+		link.start(session.endpoint, session.room)
 	if link:
 		link.poll(self)
 		if link.error:
@@ -707,11 +731,8 @@ func _process(dt):
 			if host_server:
 				info.text = reason + " • Игра продолжается локально"
 			else:
-				if not disconnected:
-					show_world({"error": reason})
-					return
-				relay_retry_at = Time.get_ticks_msec() + 2000
-				network_retry("Восстанавливаем связь…")
+				if disconnected: network_retry("Связь с комнатой прервана")
+				else: show_world({"error": reason})
 				return
 		elif not host_server and ( not link.ready or link.waiting): return
 	delay -= dt
@@ -726,21 +747,50 @@ func _process(dt):
 		show_world(host_server.request(pending))
 		if host_server.dirty: message.text = "Ошибка сохранения"
 		return
-	if link:
-		link.send(pending)
+	if session.mode == "relay":
+		if link and link.send(pending): session.sent(Time.get_ticks_msec())
+		else: network_retry("Нет связи с комнатой")
 		return
-	if http.request("http://" + profile.get_value("net", "address"), [], HTTPClient.METHOD_POST, JSON.stringify(pending)) != OK:
-		network_retry("Нет связи. Повтор подключения…")
+	if session.mode == "lan":
+		if http.request("http://" + session.endpoint, [], HTTPClient.METHOD_POST, JSON.stringify(pending)) == OK:
+			session.sent(Time.get_ticks_msec())
+		else: network_retry("Нет связи с хозяином")
 
-var relay_retry_at = 0
-var relay_room = ""
+func leave_connection():
+	session.stop()
+	running = false
+	http.cancel_request()
+	if link:
+		link.socket.close()
+		link = null
+	connection_bar.hide()
+	get_tree().reload_current_scene.call_deferred()
+
+func update_connection_status():
+	var visible_status = session.active() or (host_server and (host_server.listener.is_listening() or relay_host))
+	connection_bar.visible = visible_status
+	if not visible_status: return
+	cancel_connection.visible = session.active() and (me.is_empty() or session.attempts > 0)
+	if session.attempts > 0:
+		var seconds = maxi(1, ceili((session.retry_at - Time.get_ticks_msec()) / 1000.0))
+		connection_label.text = "%s · повтор через %d с" % [session.reason, seconds] if not session.ready(Time.get_ticks_msec()) else "Восстанавливаем связь…"
+	elif session.active() and me.is_empty():
+		connection_label.text = "Подключение…"
+	elif relay_host and not link:
+		connection_label.text = "Ретранслятор отключён · локальная игра"
+	else:
+		var count = latest.get("players", []).size()
+		connection_label.text = "Игроков: %d/5" % count
+		if session.latency_ms >= 0: connection_label.text += " · %d мс" % session.latency_ms
+	connection_bar.reset_size()
+	var bounds = get_viewport().get_visible_rect().size
+	connection_bar.position = Vector2(maxf(10, (bounds.x - connection_bar.size.x) * 0.5), 76)
 
 func network_retry(status_text):
-	delay = 2.0
-	if me.is_empty(): menu.get_child(-1).text = status_text
-	else:
-		message.text = status_text
-		notice_time = 3.0
+	if not session.active(): return
+	session.retry(Time.get_ticks_msec(), status_text)
+	delay = 0.0
+	update_connection_status()
 
 func failure(s):
 	if me.is_empty():
@@ -749,19 +799,34 @@ func failure(s):
 	else: message.text = s
 
 func reply(result, code, _headers, body):
-	if not running: return
+	if not running or session.mode != "lan": return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		network_retry("Нет ответа сервера. Повтор подключения…")
+		network_retry("Нет ответа хозяина")
 		return
-	var d = JSON.parse_string(body.get_string_from_utf8())
-	if not d is Dictionary:
-		network_retry("Ошибка ответа сервера. Повтор подключения…")
+	receive_network(JSON.parse_string(body.get_string_from_utf8()))
+
+func receive_network(data):
+	if not running or not session.active(): return
+	if data is Dictionary and data.get("error") is String:
+		show_world(data)
 		return
-	show_world(d)
+	if not NetworkSession.valid_snapshot(data):
+		network_retry("Неверный ответ хозяина")
+		return
+	session.accept(Time.get_ticks_msec())
+	show_world(data)
 
 func show_world(d):
 	if is_instance_valid(mail_banner): mail_banner.hide()
 	if d.has("error"):
+		if session.active():
+			session.stop()
+			connection_bar.hide()
+			http.cancel_request()
+			if link:
+				link.socket.close()
+				link = null
+			pending.clear()
 		if not me.is_empty():
 			menu.show()
 			tools_bar.hide()
@@ -793,11 +858,17 @@ func show_world(d):
 	portrait.configure(me, palette)
 	tools_bar.show()
 	upcoming.show()
-	if pending.has("seq") and d.get("rejected_seq") == pending.seq:
+	var acknowledgement = NetworkSession.acknowledgement(pending, d)
+	if acknowledgement == "gap":
+		queue.clear()
+		pending.erase("seq")
+		pending.erase("action")
+		me.msg = "Мир загружен из более ранней копии. Очередь действий отменена."
+	elif acknowledgement == "rejected":
 		queue.pop_front()
 		pending.erase("seq")
 		pending.erase("action")
-	elif pending.has("seq") and me.seq >= pending.seq:
+	elif acknowledgement == "confirmed":
 		if pending.action == "shift" and me.shift and people.has(me.id): handling.reset(people[me.id])
 		domestic.begin(self, pending.action)
 		if pending.action.begins_with("taxi:"):

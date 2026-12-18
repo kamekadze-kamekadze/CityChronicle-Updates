@@ -7,12 +7,16 @@ var limit = 0
 var error = ""
 var waiting = false
 var disconnected = false
+const NetworkSession = preload("res://network_session.gd")
 
 func start(url, code):
 	room = code
 	limit = Time.get_ticks_msec() + 10000
-	if not (url.begins_with("wss://") or url == "ws://127.0.0.1:8790") or socket.connect_to_url(url) != OK:
+	if not (url.begins_with("wss://") or url == "ws://127.0.0.1:8790"):
 		error = "Проверьте адрес сервера связи"
+	elif socket.connect_to_url(url) != OK:
+		disconnected = true
+		error = "Сервер связи пока недоступен"
 
 func poll(game):
 	socket.poll()
@@ -23,11 +27,16 @@ func poll(game):
 		return
 	if state != WebSocketPeer.STATE_OPEN: return
 	if not sent:
-		socket.send_text(JSON.stringify({"host": true} if game.host_server else {"room": room}))
+		if socket.send_text(JSON.stringify({"host": true} if game.host_server else {"room": room})) != OK:
+			disconnected = true
+			error = "Не удалось подключиться к комнате"
+			return
 		sent = true
 		if not game.host_server: ready = true
 	for i in range(min(12, socket.get_available_packet_count())):
-		var msg = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+		var packet = socket.get_packet()
+		if packet.size() > NetworkSession.MAX_BODY_BYTES: continue
+		var msg = JSON.parse_string(packet.get_string_from_utf8())
 		if not msg is Dictionary: continue
 		if msg.has("error"):
 			error = str(msg.error)
@@ -36,16 +45,17 @@ func poll(game):
 			if msg.has("room"):
 				game.info.text = "Интернет   •   Код для друга   " + str(msg.room)
 				ready = true
-			elif msg.get("data") is Dictionary:
+			elif msg.has("id") and msg.get("data") is Dictionary:
 				var q = msg.data
 				if q.get("key") == game.host_server.owner: continue
 				socket.send_text(JSON.stringify({"id": msg.id, "data": game.host_server.request(q)}))
-		elif msg.has("me"):
+		elif msg.has("me") and waiting:
 			waiting = false
-			game.show_world(msg)
+			game.receive_network(msg)
 
 func send(q):
-	if ready and not waiting:
-		waiting = true
-		limit = Time.get_ticks_msec() + 8000
-		socket.send_text(JSON.stringify(q))
+	if not ready or waiting or socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return false
+	if socket.send_text(JSON.stringify(q)) != OK: return false
+	waiting = true
+	limit = Time.get_ticks_msec() + 8000
+	return true
