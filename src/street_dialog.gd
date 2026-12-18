@@ -1,12 +1,13 @@
 extends Window
 const City = preload("res://city.gd")
 var game
+var hud_visibility = {}
 var body = VBoxContainer.new()
 func launch(g, id):
 	game = g
-	g.actions.hide()
-	g.panel.hide()
-	g.extra.hide()
+	for widget in [g.actions, g.panel, g.extra]:
+		hud_visibility[widget] = widget.visible
+		widget.hide()
 	g.ui.add_child(self)
 	borderless = true
 	exclusive = true
@@ -27,11 +28,18 @@ func launch(g, id):
 	visibility_changed.connect( func():
 		if not visible:
 			end_street()
+			restore_hud()
 			queue_free())
 	var rect = g.get_viewport().get_visible_rect().size
 	position = Vector2i(rect.x - size.x - 20, (rect.y - size.y) / 2)
 	show()
 	street_dialog(id)
+
+func restore_hud():
+	if is_instance_valid(game) and not game.me.is_empty() and not game.menu.visible:
+		for widget in hud_visibility:
+			if is_instance_valid(widget): widget.visible = hud_visibility[widget]
+	hud_visibility.clear()
 
 func profile(i):
 	hide()

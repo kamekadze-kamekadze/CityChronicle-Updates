@@ -81,6 +81,7 @@ func setup(p):
 	setup_shade()
 
 func reset_view():
+	gesture_pointer = -2
 	mode = ""
 	desk.hide()
 	shade.hide()
@@ -200,12 +201,27 @@ func show_shade():
 	shade.show()
 	shade.queue_redraw()
 
+var gesture_pointer = -2
+
 func _input(e):
-	if not e is InputEventMouseButton or e.button_index != MOUSE_BUTTON_LEFT: return
+	if not is_visible_in_tree() or e.device == InputEvent.DEVICE_ID_EMULATION: return
+	var pointer = -1
+	if e is InputEventScreenTouch:
+		pointer = e.index
+	elif not e is InputEventMouseButton or e.button_index != MOUSE_BUTTON_LEFT:
+		return
 	if e.pressed:
+		if gesture_pointer != -2 or not Rect2(Vector2.ZERO, size).has_point(e.position): return
+		gesture_pointer = pointer
 		start = e.position
 		return
-	var delta = e.position - start
+	if pointer != gesture_pointer: return
+	gesture_pointer = -2
+	if e.canceled: return
+	apply_swipe(e.position)
+
+func apply_swipe(position):
+	var delta = position - start
 	if abs(delta.y) < 46 or abs(delta.y) < abs(delta.x): return
 	if shade.visible:
 		if delta.y < 0: shade.hide()
