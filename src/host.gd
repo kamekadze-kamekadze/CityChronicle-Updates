@@ -196,10 +196,14 @@ func request(q):
 	var rejected_seq = null
 	if q.get("seq") == p.seq + 1:
 		var action = str(q.get("action", ""))
-		# Real-estate commands can modify both accounts, occupancy and ownership.
-		var transactional = action.begins_with("estate:") or (action.begins_with("rent") and action.substr(4).is_valid_int())
+		# World commands can change money, inventory and more than one player.
+		# Ordinary coordinate updates and session votes keep the lightweight path.
+		# Leaving a visited home can change occupancy even on a movement command.
+		var transactional = action not in ["fast", "normal"] and (not action.begins_with("go:") or p.has("return_room"))
 		var previous = world.duplicate(true) if transactional else {}
-		var previous_history = history.duplicate() if transactional else {}
+		var previous_history = history.duplicate(true) if transactional else {}
+		var previous_voice = community.voice
+		var previous_voice_serial = community.serial
 		var was_dirty = dirty
 		if action == "test_cash_30":
 			if key != owner:
@@ -225,6 +229,8 @@ func request(q):
 			rejected_seq = q.seq
 			world = previous
 			history = previous_history
+			community.voice = previous_voice
+			community.serial = previous_voice_serial
 			users = world.players
 			p = users[key]
 			dirty = was_dirty
