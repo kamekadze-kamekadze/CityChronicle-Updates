@@ -96,7 +96,7 @@ func _initialize():
 	verify_command(GUEST, "community:assist:1:pay", func(): return wallet(OWNER).household.fund == 20 and wallet(OWNER).household.due == 0 and wallet(GUEST).cash == 500)
 	wallet(OWNER).age = 90
 	host.world.seconds = 100000
-	wallet(OWNER).household.merge({"id": "1", "other": {"cash": 50, "savings": 20, "name": "Partner", "age": 90}, "children": [{"name": "Heir", "look": 1, "style": [], "born": 0}], "memory": []})
+	wallet(OWNER).household.merge({"id": "1", "other": {"cash": 50, "savings": 20, "name": "Partner", "age": 90}, "children": [{"name": "Heir", "look": 1, "style": [], "born": 0}], "memory": []}, true)
 	cash = wallet(OWNER).cash
 	verify_command(OWNER, "family:successor:0", func(): return wallet(OWNER).cash == cash + 70 and wallet(OWNER).savings == 20 and wallet(OWNER).name == "Heir")
 	print("PASS economy 0.3.9" if failures == 0 else "FAILURES economy 0.3.9 %d" % failures)
