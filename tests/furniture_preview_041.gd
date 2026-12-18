@@ -45,6 +45,7 @@ func check():
 	app.surface.free()
 	app.flat.view.free()
 	app.flat.camera.free()
+	for node in [app.flat.solid_walls, app.flat.cut_walls, app.flat.rear, app.flat.west, app.flat.east]: node.free()
 	app.free()
 	await process_frame
 	await process_frame
