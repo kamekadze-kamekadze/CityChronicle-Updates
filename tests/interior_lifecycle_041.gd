@@ -38,6 +38,10 @@ func run():
 			print("FAIL missing apartment view")
 			quit(5); return
 		overlay.catalog(0)
+		# New catalog opens immediately and builds cold previews in later frames.
+		for frame in range(5):
+			if not overlay.previews.is_empty(): break
+			await process_frame
 		if overlay.previews.is_empty():
 			print("FAIL missing catalog previews")
 			quit(6); return

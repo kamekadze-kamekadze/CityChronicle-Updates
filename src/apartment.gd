@@ -47,6 +47,9 @@ var catalog_group := 0
 var catalog_order := 0
 var catalog_page := 0
 var card_interactions := {}
+var pending_catalog_icons: Array = []
+var catalog_preview_delay := 0
+var catalog_placeholder: ImageTexture
 
 func start(game):
 	g = game
@@ -222,6 +225,7 @@ func rebuild():
 
 func clear(box):
 	if box == bottom:
+		pending_catalog_icons.clear()
 		stock_open = false
 		if is_instance_valid(catalog_tools): catalog_tools.hide()
 		trim_previews.call_deferred()
@@ -231,29 +235,33 @@ func clear(box):
 
 func btn(box, title, fn, hot = false):
 	var b = Button.new()
-	box.add_child(b)
-	b.text = title
 	b.custom_minimum_size = Vector2(64, 51 if box == top else 74)
-	b.add_theme_font_size_override("font_size", 16)
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("ffd69c" if hot else "192c38")
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 8 if box == top else 13
-	style.content_margin_right = 8 if box == top else 13
-	b.add_theme_stylebox_override("normal", style)
-	b.add_theme_color_override("font_color", Color("101d26" if hot else "f5f4eb"))
 	var interaction_id := int(hot) + 2 * int(box == top)
 	if not card_interactions.has(interaction_id):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("ffd69c" if hot else "192c38")
+		style.set_corner_radius_all(12)
+		style.content_margin_left = 8 if box == top else 13
+		style.content_margin_right = 8 if box == top else 13
 		var hover_skin := style.duplicate() as StyleBoxFlat
 		hover_skin.bg_color = Color("ffe4bb" if hot else "325364")
 		var pressed_skin := style.duplicate() as StyleBoxFlat
 		pressed_skin.bg_color = Color("f5bb77" if hot else "274555")
-		card_interactions[interaction_id] = [hover_skin, pressed_skin]
-	b.add_theme_stylebox_override("hover", card_interactions[interaction_id][0])
-	b.add_theme_stylebox_override("pressed", card_interactions[interaction_id][1])
+		card_interactions[interaction_id] = [style, hover_skin, pressed_skin]
+	# Batch layout/theme changes before attachment. Live overrides each
+	# invalidate the ribbon and reshape the Cyrillic price labels.
+	b.begin_bulk_theme_override()
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_stylebox_override("normal", card_interactions[interaction_id][0])
+	b.add_theme_stylebox_override("hover", card_interactions[interaction_id][1])
+	b.add_theme_stylebox_override("pressed", card_interactions[interaction_id][2])
+	b.add_theme_color_override("font_color", Color("101d26" if hot else "f5f4eb"))
 	b.add_theme_color_override("font_hover_color", Color("101d26" if hot else "ffffff"))
 	b.add_theme_color_override("font_pressed_color", Color("101d26" if hot else "ffffff"))
+	b.end_bulk_theme_override()
 	b.pressed.connect(fn)
+	box.add_child(b)
+	b.text = title
 	return b
 
 var fine = false
@@ -559,7 +567,7 @@ func draw_catalog():
 	if catalog_page > 0: btn(bottom, "‹ Страница", catalog_turn.bind(-1))
 	for offer in offers.slice(catalog_page * CATALOG_PAGE_SIZE, (catalog_page + 1) * CATALOG_PAGE_SIZE):
 		var b = btn(bottom, "%s\nот %d ₽" % [offer[1], offer[2]], variants.bind(offer[0], offer[3]))
-		b.icon = icon_for(offer[0])
+		set_catalog_icon(b, offer[0])
 		b.set_meta("catalog_item", offer[0])
 		b.set_meta("catalog_price", offer[2])
 	if catalog_page + 1 < pages: btn(bottom, "Страница ›", catalog_turn.bind(1))
@@ -579,6 +587,29 @@ func variants(k, group):
 		var b = btn(bottom, I.Styles.NAMES[i] + "\n%d ₽" % I.price(id), select.bind(id))
 		b.icon = icon_for(id)
 	note.text = I.name_of(k) + " • выберите вариант, затем место"
+
+func set_catalog_icon(card: Button, key: String) -> void:
+	if previews.has(I.variant(key, I.style(key))):
+		card.icon = icon_for(key)
+		return
+	if catalog_placeholder == null:
+		catalog_placeholder = ImageTexture.create_from_image(Image.create_empty(52, 52, false, Image.FORMAT_RGBA8))
+	card.icon = catalog_placeholder
+	pending_catalog_icons.append([card, key])
+	catalog_preview_delay = 2
+
+func advance_catalog_preview() -> void:
+	if pending_catalog_icons.is_empty() or not is_visible_in_tree(): return
+	# Draw the catalog before starting cold preview generation, then build
+	# one new 3D preview per frame. clear(bottom) cancels retired cards.
+	if catalog_preview_delay > 0:
+		catalog_preview_delay -= 1
+		return
+	var pending = pending_catalog_icons.pop_front()
+	var card := pending[0] as Button
+	if is_instance_valid(card) and card.get_parent() == bottom:
+		card.icon = icon_for(pending[1])
+		trim_previews()
 
 const PREVIEW_CACHE_LIMIT = 24
 var previews = {}
@@ -832,6 +863,7 @@ func _process(_dt):
 			tool = previous
 			status = g.me.msg
 			menu()
+	advance_catalog_preview()
 
 func change(next):
 	if busy(): return
