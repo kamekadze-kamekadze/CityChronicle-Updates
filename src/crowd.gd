@@ -37,7 +37,13 @@ const LINES = [
 const LIMIT = 24
 const PARTS = 26
 var node
-var mesh = MultiMesh.new()
+var mesh = MultiMesh.new() # Emergency primitive fallback only.
+var lanes: Dictionary = {}
+var lane_count := 0
+var accessories: MultiMesh
+var accessory_count := 0
+const ACCESSORIES_PER_PERSON := 2
+static var lane_geometry: Dictionary = {}
 var circuits = []
 var nearby = []
 var visible_positions = []
@@ -132,11 +138,102 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 	if item.visual.lod < 0: item.visual.refresh_now()
 	return item.visual.has_modern_model()
 
-func init(game):
-	node = MultiMeshInstance3D.new()
-	node.set_meta("mobile", true)
-	game.add_child(node)
-	var sphere = SphereMesh.new()
+## Rest GLB coordinates intentionally use the same feet origin and facing as
+## CharacterVisual. Read the import once and drop skin/UV data for static crowds.
+static func build_lane_geometry(packed: PackedScene) -> Dictionary:
+	if not packed: return {}
+	var scene := packed.instantiate()
+	if not scene is Node3D:
+		scene.free()
+		return {}
+	var source := scene as Node3D
+	var children := source.find_children("*", "MeshInstance3D", true, false)
+	if children.size() != 1:
+		source.free()
+		return {}
+	var visual := children[0] as MeshInstance3D
+	if not visual.mesh:
+		source.free()
+		return {}
+	var model_transform := Transform3D.IDENTITY
+	var n: Node3D = visual
+	while n != source:
+		model_transform = n.transform * model_transform
+		n = n.get_parent() as Node3D
+		if not n:
+			source.free()
+			return {}
+	var result := {}
+	var fixed := SurfaceTool.new()
+	fixed.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fixed_vertices := 0
+	for i in visual.mesh.get_surface_count():
+		var material := visual.mesh.surface_get_material(i) as StandardMaterial3D
+		if not material: continue
+		var arrays := visual.mesh.surface_get_arrays(i)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty() or vertices.size() != normals.size(): continue
+		if CharacterVisual.TINTS.has(material.resource_name):
+			var trimmed := []
+			trimmed.resize(Mesh.ARRAY_MAX)
+			for j in vertices.size():
+				vertices[j] = model_transform * vertices[j]
+				normals[j] = (model_transform.basis * normals[j]).normalized()
+			trimmed[Mesh.ARRAY_VERTEX] = vertices
+			trimmed[Mesh.ARRAY_NORMAL] = normals
+			trimmed[Mesh.ARRAY_INDEX] = indices
+			var output := ArrayMesh.new()
+			output.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trimmed)
+			result[CharacterVisual.TINTS[material.resource_name]] = output
+		else:
+			for j in vertices.size():
+				fixed.set_normal((model_transform.basis * normals[j]).normalized())
+				fixed.set_color(material.albedo_color.srgb_to_linear())
+				fixed.add_vertex(model_transform * vertices[j])
+			for j in indices: fixed.add_index(fixed_vertices + j)
+			fixed_vertices += vertices.size()
+	source.free()
+	for key in CharacterVisual.TINTS.values():
+		if not result.has(key): return {}
+	if fixed_vertices > 0:
+		result["fixed"] = fixed.commit()
+	return result
+
+func make_batch(model: Mesh, capacity: int, mat: Material) -> MultiMesh:
+	var render := MultiMeshInstance3D.new()
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = model
+	batch.instance_count = capacity
+	batch.visible_instance_count = 0
+	render.multimesh = batch
+	render.material_override = mat
+	render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(render)
+	return batch
+
+func build_batches():
+	if lane_geometry.is_empty():
+		lane_geometry = build_lane_geometry(CharacterVisual.scene_for(2))
+	if lane_geometry.is_empty(): return
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	for key in lane_geometry:
+		var batch := make_batch(lane_geometry[key], LIMIT, mat)
+		if key == "fixed":
+			for i in LIMIT: batch.set_instance_color(i, Color.WHITE)
+		lanes[key] = batch
+	var detail := SphereMesh.new()
+	detail.radial_segments = 7
+	detail.rings = 3
+	accessories = make_batch(detail, LIMIT * ACCESSORIES_PER_PERSON, mat)
+
+func build_emergency_mesh():
+	var sphere := SphereMesh.new()
 	sphere.radial_segments = 8
 	sphere.rings = 5
 	sphere.height = 2.0
@@ -147,10 +244,20 @@ func init(game):
 	mesh.instance_count = LIMIT * PARTS
 	mesh.visible_instance_count = 0
 	node.multimesh = mesh
-	var mat = StandardMaterial3D.new()
+	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
 	node.material_override = mat
+
+func init_visuals(game: Node3D):
+	node = MultiMeshInstance3D.new()
+	node.set_meta("mobile", true)
+	game.add_child(node)
+	build_batches()
+	if lanes.is_empty(): build_emergency_mesh()
+
+func init(game):
+	init_visuals(game)
 	var roads = game.roads
 	for line in LINES:
 		var points = []
@@ -217,6 +324,8 @@ func tick(game, dt, focus):
 	var budget := 2 if game.graphics_settings.mode == "low" else (6 if game.graphics_settings.mode == "high" else 4)
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
+	lane_count = 0
+	accessory_count = 0
 	visible_positions.clear()
 	visible_ids.clear()
 	crossing.clear()
@@ -262,8 +371,50 @@ func tick(game, dt, focus):
 			modern[id].actor.hide()
 			modern[id].actor.queue_free()
 			modern.erase(id)
-	mesh.visible_instance_count = cursor
+	finish_visuals()
 	count = visible_positions.size()
+
+func finish_visuals():
+	if lanes.is_empty():
+		mesh.visible_instance_count = cursor
+		return
+	for batch in lanes.values(): batch.visible_instance_count = lane_count
+	accessories.visible_instance_count = accessory_count
+
+func draw_accessory(pose: Transform3D, point: Vector3, dims: Vector3, color: Color):
+	accessories.set_instance_transform(accessory_count, pose * Transform3D(Basis.from_scale(dims), point))
+	accessories.set_instance_color(accessory_count, color.srgb_to_linear())
+	accessory_count += 1
+
+func draw_lane_person(pos: Vector3, yaw: float, id: int, phase: float, look: Dictionary):
+	var stride := sin(phase)
+	var proportions: Vector3 = look.scale
+	var width := (0.94 + 0.055 * float(look.build)) * (0.95 if look.sex != 0 else 1.0)
+	proportions.x *= width
+	proportions.z *= width
+	proportions *= 0.95 + (id * 7 % 13) * 0.008
+	var lean := Basis(Vector3.FORWARD, stride * 0.023)
+	var pose := Transform3D((Basis(Vector3.UP, yaw) * lean).scaled_local(proportions), pos + Vector3.UP * (0.023 * absf(stride)))
+	for key in lanes:
+		var batch: MultiMesh = lanes[key]
+		batch.set_instance_transform(lane_count, pose)
+		if key != "fixed": batch.set_instance_color(lane_count, Color(look[key]).srgb_to_linear())
+	lane_count += 1
+	if look.hat != 0:
+		var color: Color = look.hat_color
+		draw_accessory(pose, Vector3(0, 1.747, -0.023), Vector3(0.238, 0.126, 0.234), color)
+		if look.hat == 2:
+			draw_accessory(pose, Vector3(0, 1.815, -0.033), Vector3.ONE * 0.05, color.lightened(0.22))
+		elif look.hat == 1:
+			draw_accessory(pose, Vector3(0, 1.724, 0.08), Vector3(0.231, 0.028, 0.174), color.darkened(0.16))
+		else:
+			draw_accessory(pose, Vector3(0, 1.724, -0.022), Vector3(0.319, 0.028, 0.31), color.darkened(0.16))
+	elif look.hair_shape == 1:
+		for side in [-1, 1]:
+			draw_accessory(pose, Vector3(side * 0.092, 1.609, -0.035), Vector3(0.076, 0.225, 0.164), look.hair)
+	elif look.hair_shape == 2:
+		draw_accessory(pose, Vector3(0, 1.75, -0.137), Vector3(0.118, 0.112, 0.106), look.hair)
+
 
 func part(loc, dims, tint, angle = 0.0):
 	mesh.set_instance_transform(cursor, root_pose * Transform3D(Basis(Vector3.RIGHT, angle).scaled_local(dims), loc))
@@ -271,6 +422,9 @@ func part(loc, dims, tint, angle = 0.0):
 	cursor += 1
 
 func draw_person(pos, yaw, id, t, look):
+	if not lanes.is_empty():
+		draw_lane_person(pos, yaw, id, t, look)
+		return
 	var step = sin(t)
 	var scale_factor = 0.91 + (id * 7 % 13) * 0.012
 	root_pose = Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(scale_factor, scale_factor, scale_factor)), pos + Vector3.UP * (0.025 * absf(step)))
