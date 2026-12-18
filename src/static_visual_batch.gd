@@ -34,7 +34,7 @@ static func bake(parent: Node3D, candidates: Array, excluded: Array, cell_size :
 		for i in range(items.size()):
 			var node = items[i]
 			multi.set_instance_transform(i, node.transform)
-			multi.set_instance_color(i, node.material_override.albedo_color.srgb_to_linear())
+			multi.set_instance_color(i, node.material_override.albedo_color)
 		var visual := MultiMeshInstance3D.new()
 		visual.name = "StaticVisualBatch"
 		visual.multimesh = multi
