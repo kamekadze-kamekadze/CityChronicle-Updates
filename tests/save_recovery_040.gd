@@ -46,5 +46,51 @@ func _initialize():
 	check(not Host.new().start(KEY, false).is_empty(), "reject future schema")
 	check(not host.restore_backup(v1, KEY).is_empty(), "refuse restore over future schema")
 	check(FileAccess.get_file_as_bytes(Host.PATH) == future_bytes, "future bytes protected")
+	put_bytes(Host.PATH, second)
+	var restorer = Host.new()
+	check(restorer.restore_backup(first_world, KEY).is_empty(), "restore from earlier revision")
+	var old_epoch = first_world._save.epoch
+	var cash = restorer.world.players[KEY].cash
+	var seq = restorer.world.players[KEY].seq + 1
+	var stale = {"key": KEY, "seq": seq, "action": "test_cash_30", "world_epoch": old_epoch}
+	restorer.owner = KEY
+	check(restorer.request(stale).has("error") and restorer.world.players[KEY].cash == cash, "stale command never applied")
+	var restored_meta = restorer.world._save
+	check(restored_meta.epoch != old_epoch and restored_meta.revision > parsed._save.revision, "restore changes epoch and increments revision")
+	var good = FileAccess.get_file_as_bytes(Host.PATH)
+	var good_world = Host.parse_save(good)
+	var primary = ProjectSettings.globalize_path(Host.PATH)
+	var tmp = primary + ".tmp"
+	check(DirAccess.make_dir_absolute(tmp) == OK, "inject unavailable temporary path")
+	restorer.world.players[KEY].cash += 123
+	check(not restorer.save() and FileAccess.get_file_as_bytes(primary) == good, "temporary write failure leaves primary untouched")
+	check(DirAccess.remove_absolute(tmp) == OK, "clear isolated fault")
+	restorer.online[KEY] = Time.get_ticks_msec() + 5000
+	check(not restorer.restore_backup(good_world, KEY).is_empty(), "players must leave before rollback")
+	restorer.online.clear()
+	var resumed = Host.new()
+	check(resumed.start(KEY, false).is_empty(), "reopen unchanged state after simulated interruption")
+	check(resumed.world.players[KEY].cash == cash, "uncommitted cash not restored")
+	for invalid in ["", "{", '{"version":1,"seconds":0,"players":{"ghost":[]}}']:
+		put_bytes(Host.PATH, invalid.to_utf8_buffer())
+		check(not Host.new().start(KEY, false).is_empty(), "reject invalid main")
+		check(Host.new().restore_backup(good_world, KEY).is_empty(), "restore valid copy over invalid main")
+		check(Host.new().start(KEY, false).is_empty(), "open recovered main")
+	check(DirAccess.remove_absolute(primary) == OK, "simulate missing primary")
+	check(not Host.new().start(KEY, false).is_empty(), "missing primary with copies cannot start new world")
+	check(Host.new().restore_backup(good_world, KEY).is_empty(), "restore with missing primary")
+	var malformed = v1.duplicate(true)
+	malformed.players[KEY].cash = "500 ₽"
+	check(Host.parse_save(JSON.stringify(malformed).to_utf8_buffer()) == null, "corrupt money type")
+	malformed.players[KEY].cash = 500
+	malformed.players[KEY].household = {"other": [], "children": []}
+	check(Host.parse_save(JSON.stringify(malformed).to_utf8_buffer()) == null, "corrupt family type")
+	malformed.players[KEY].erase("household")
+	malformed.estate = {"1": {"owner": 99}}
+	check(Host.parse_save(JSON.stringify(malformed).to_utf8_buffer()) == null, "property references unknown player")
+	for slot in range(Host.BACKUP_COUNT + 3): put_bytes(Host.backup_path(slot), "{".to_utf8_buffer())
+	put_bytes(Host.PATH, "{".to_utf8_buffer())
+	check(not Host.new().start(KEY, false).is_empty(), "all copies corrupt, no fresh world")
+	check(FileAccess.get_file_as_string(Host.PATH) == "{", "all corrupt originals unchanged")
 	print("save_recovery_040 ", "PASS" if failures == 0 else "FAIL")
 	quit(failures)

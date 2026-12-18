@@ -111,7 +111,8 @@ static func metadata(data, previous, now, restoring = false, legacy = false):
 		"revision": maxi(int(source.get("revision", 0)), int(head.get("revision", 0))) + 1,
 		"created_at": source.get("created_at", head.get("created_at", 0 if legacy else now)),
 		"created_by": source.get("created_by", head.get("created_by", "unknown-v1" if legacy else APP)),
-		"saved_at": now, "saved_by": APP
+		"saved_at": now, "saved_by": APP,
+		"restored": restoring or source.get("restored", false) or head.get("restored", false)
 	}
 
 static func encode(data, meta):

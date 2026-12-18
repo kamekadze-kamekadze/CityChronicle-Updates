@@ -42,11 +42,14 @@ func _initialize():
 	loaded.world.players[key].erase("style")
 	check(loaded.save() and Host.new().start(key, false) == "", "legacy v1")
 	check(not host.save("user://missing-parent/test.json"), "write failure")
+	var good_before_corruption = FileAccess.get_file_as_bytes(Host.PATH)
 	var file = FileAccess.open(Host.PATH, FileAccess.WRITE)
 	file.store_string("{}")
 	file.close()
 	check(Host.new().start(key, false) != "", "empty world")
 	check(FileAccess.get_file_as_string(Host.PATH) == "{}", "original")
+	check(not host.save(), "autosave cannot replace corrupt primary")
+	check(host.write_world_file(Host.PATH, good_before_corruption), "reset isolated fixture after corruption")
 	host.world.estate["1"] = {"owner": 2, "listed": true}
 	Host.Housing.trade(p, "estate:rent:1", host.world, host.prices)
 	check(p.cash == 1000500 and p.room == 0, "missing landlord")
@@ -119,13 +122,13 @@ func run_stage_two():
 	host.world.estate = {}
 	host.request({"key": key, "start": 500.0, "look": 0.0})
 	var backup = host.world.duplicate(true)
-	check(host.restore_backup(backup, "b".repeat(48)) != "", "foreign backup")
+	check(Host.new().restore_backup(backup, "b".repeat(48)) != "", "foreign backup")
 	for corrupt in ["", "{", "null", "[]", "{}", '{"version":0,"seconds":0,"players":{}}']:
 		var f = FileAccess.open(Host.PATH, FileAccess.WRITE)
 		f.store_string(corrupt)
 		f.close()
 		check(Host.new().start(key, false) != "", "reject invalid " + corrupt)
-		var restore_error = host.restore_backup(backup, key)
+		var restore_error = Host.new().restore_backup(backup, key)
 		check(restore_error == "", "restore over " + corrupt + " " + restore_error)
 		check(Host.new().start(key, false) == "", "load restored")
 		var archived = false
@@ -138,7 +141,7 @@ func run_stage_two():
 	check(before.start(key, false) == "", "read healthy world")
 	before.world.players[key].seq = 9
 	check(before.save(), "save sequence")
-	check(host.restore_backup(backup, key) == "", "restore healthy world")
+	check(Host.new().restore_backup(backup, key) == "", "restore healthy world")
 	var rollback = Host.new()
 	check(rollback.start(key, false) == "" and rollback.world.players[key].seq == 9, "rollback sequence watermark")
 	var missing_key = "c".repeat(48)

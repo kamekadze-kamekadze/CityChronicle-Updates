@@ -39,6 +39,10 @@ func poll(game):
 		var msg = JSON.parse_string(packet.get_string_from_utf8())
 		if not msg is Dictionary: continue
 		if msg.has("error"):
+			if not game.host_server and waiting and msg.error is String:
+				waiting = false
+				game.receive_network(msg)
+				return
 			error = str(msg.error)
 			return
 		if game.host_server:
@@ -48,7 +52,7 @@ func poll(game):
 			elif msg.has("id") and msg.get("data") is Dictionary:
 				var q = msg.data
 				if q.get("key") == game.host_server.owner: continue
-				socket.send_text(JSON.stringify({"id": msg.id, "data": game.host_server.request(q)}))
+				socket.send_text(JSON.stringify({"id": msg.id, "data": game.host_server.request(q, true)}))
 		elif msg.has("me") and waiting:
 			waiting = false
 			game.receive_network(msg)

@@ -412,7 +412,7 @@ func _ready():
 	nickname.max_length = 18
 	nickname.text = profile.get_value("net", "name", "")
 	for v in ["Терракота", "Бирюза", "Сирень"]: look.add_item(v)
-	for v in JSON.parse_string(FileAccess.get_file_as_string("res://prices.json")).start: capital.add_item("На старте • %d ₽" % v, int(v))
+	for v in preload("res://price_config.gd").load_prices().start: capital.add_item("На старте • %d ₽" % v, int(v))
 	relay.placeholder_text = "Сервер связи • wss://"
 	relay.text = profile.get_value("net", "relay", "")
 	for f in [nickname, look, capital, invite, relay, address]:
@@ -553,7 +553,7 @@ func exit_world():
 		if host_server and is_instance_valid(home_view) and not queue.is_empty():
 			home_view.note.text = "Дождитесь завершения действия и нажмите «Меню» снова"
 			return
-		if host_server and not host_server.save():
+		if host_server and not host_server.primary_uncertain and not host_server.save():
 			message.text = "Не удалось сохранить мир"
 			if is_instance_valid(home_view): home_view.note.text = message.text
 			return
@@ -612,6 +612,8 @@ func open_world(lan = true):
 	var error = host_server.start(key, lan and link == null)
 	if error:
 		host_server = null
+		if error.contains("сохранен") or error.contains("Файл мира") or error.contains("прежнего мира"):
+			screen("backups")
 		failure(error)
 		return
 	var addresses = []
@@ -748,7 +750,7 @@ func _process(dt):
 	delay = 0.7
 	if host_server:
 		show_world(host_server.request(pending))
-		if host_server.dirty: message.text = "Ошибка сохранения"
+		if not host_server.save_error.is_empty(): message.text = host_server.save_error
 		return
 	if session.mode == "relay":
 		if link and link.send(pending): session.sent(Time.get_ticks_msec())
@@ -822,6 +824,11 @@ func receive_network(data):
 	if not me.is_empty() and data.me.id != me.id:
 		show_world({"error": "Ответ пришёл из другого мира. Проверьте приглашение"})
 		return
+	var epoch = data.get("world_epoch", "")
+	if pending.has("world_epoch") and epoch != pending.world_epoch:
+		show_world({"error": "Мир изменился. Подключитесь заново с новым приглашением."})
+		return
+	if preload("res://world_save.gd").guid(epoch): pending.world_epoch = epoch
 	session.accept(Time.get_ticks_msec())
 	pending.resume = true
 	show_world(data)
@@ -829,6 +836,11 @@ func receive_network(data):
 func show_world(d):
 	if is_instance_valid(mail_banner): mail_banner.hide()
 	if d.has("error"):
+		if host_server and host_server.primary_uncertain:
+			if link: link.socket.close()
+			host_server.listener.stop()
+			host_server = null
+			link = null
 		if session.active():
 			session.stop()
 			connection_bar.hide()
@@ -1341,62 +1353,95 @@ func _unhandled_input(e):
 			yaw -= e.relative.x * 0.006 * sensitivity
 			pitch = clamp(pitch + e.relative.y * 0.005 * sensitivity, 0.12, 1.35)
 
+const WorldSave = preload("res://world_save.gd")
+const WorldHost = preload("res://host.gd")
+
+func save_date(stamp):
+	if not WorldSave.integer(stamp, 1, 253402300799): return "Дата неизвестна"
+	return Time.get_datetime_string_from_unix_time(int(stamp) + Time.get_time_zone_from_system().bias * 60, true).left(16)
+
 func list_backups():
 	var box = pages.backups
 	for child in box.get_children():
 		box.remove_child(child)
 		child.queue_free()
-	note(box, "Резервные копии • ваш телефон")
+	var current = WorldSave.read(WorldHost.PATH)
+	var head = current.get("world", {})
+	if current.status == "ok":
+		var time = head.get("_save", {}).get("saved_at", head.get("created", 0))
+		note(box, "Сохранено: " + save_date(time))
+	elif current.status == "future":
+		note(box, "Мир из более новой версии. Файл защищён.")
+	elif current.status == "corrupt" or current.status == "io":
+		note(box, "Основной файл повреждён или недоступен.")
+	else: note(box, "Основного файла нет.")
+	note(box, "Автосохранение: каждые 5 секунд в мире")
 	var choices = OptionButton.new()
 	choices.custom_minimum_size.y = 54
+	choices.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	box.add_child(choices)
 	var records = []
-	var copies_found = false
-	var Host = preload("res://host.gd")
-	for slot in range(Host.BACKUP_COUNT + 1):
-		var path = Host.backup_path(slot)
-		if not FileAccess.file_exists(path): continue
-		copies_found = true
-		var data = Host.parse_save(FileAccess.get_file_as_bytes(path))
-		if not Host.valid_world(data): continue
-		if typeof(data.get("created")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(data.created): continue
-		var player = data.players.get(profile.get_value("local", "owner", ""))
-		if not player is Dictionary or not player.has_all(["cash", "room", "seq", "place", "name"]): continue
+	var skipped = 0
+	var owner = profile.get_value("local", "owner", "")
+	for slot in range(WorldHost.BACKUP_COUNT + 3):
+		var path = WorldHost.backup_path(slot)
+		var copy = WorldSave.read(path)
+		if copy.status == "missing": continue
+		if copy.status != "ok" or owner.is_empty() or not copy.world.players.has(owner):
+			skipped += 1
+			continue
+		var data = copy.world
+		if head.get("version") == 2 and data.version == 2 and head._save.id != data._save.id:
+			skipped += 1
+			continue
+		var player = data.players[owner]
 		var minutes = int(data.seconds * 0.8) + 480
-		var stamp = Time.get_datetime_string_from_unix_time(int(data.created) + Time.get_time_zone_from_system().bias * 60, true).left(16)
-		var label = ("До отката" if slot == Host.BACKUP_COUNT else stamp) + " • День %d, %02d:%02d" % [minutes / 1440 + 1, minutes / 60 % 24, minutes % 60]
-		records.append({"label": label, "world": data, "cash": player.cash, "room": player.room})
-	records.sort_custom( func(a, b): return a.world.created > b.world.created)
+		var stamp = data.get("_save", {}).get("saved_at", data.get("created", FileAccess.get_modified_time(path)))
+		var kind = "Копия"
+		if slot == WorldHost.BACKUP_COUNT: kind = "До отката"
+		if path == WorldHost.LAST_PATH: kind = "Предыдущая"
+		if path == WorldHost.LEGACY_PATH: kind = "До миграции"
+		records.append({"label": kind + " · " + save_date(stamp), "stamp": stamp, "path": path, "day": minutes / 1440 + 1,
+			"count": data.players.size(), "cash": player.cash, "room": player.room, "rev": data.get("_save", {}).get("revision", 0),
+			"verified": data.version == 2})
+	records.sort_custom(func(a, b): return a.stamp > b.stamp if a.stamp != b.stamp else a.rev > b.rev)
+	if skipped: note(box, "Недоступных или повреждённых копий: %d" % skipped)
 	if records.is_empty():
 		choices.hide()
-		note(box, "Нет пригодных копий для этого мира. Файлы не изменены." if copies_found else "Первая копия появится через 5 минут игры.")
+		note(box, "Нет пригодных копий. Файлы не изменены." if skipped else "Резервных копий пока нет.")
 	else:
 		for r in records: choices.add_item(r.label)
 		var details = Label.new()
 		box.add_child(details)
 		var update = func(i):
 			var r = records[i]
-			details.text = "%d ₽  •  %s  •  Игроков %d" % [r.cash, "Кв. %d" % r.room if r.room else "Без жилья", r.world.players.size()]
+			details.text = "День %d · Игроков %d · %d ₽\n%s · %s" % [r.day, r.count, r.cash,
+				"Кв. %d" % r.room if r.room else "Без жилья", "Контрольная сумма верна" if r.verified else "Старый формат: структура проверена"]
 		choices.item_selected.connect(update)
 		update.call(0)
-		button(box, "Восстановить", func(): confirm_restore(records[choices.selected]))
+		var restore_button = button(box, "Восстановить", func(): confirm_restore(records[choices.selected]))
+		restore_button.disabled = current.status in ["future", "io"]
 	button(box, "Назад", back)
 
 func confirm_restore(record):
 	var box = ConfirmationDialog.new()
 	ui.add_child(box)
-	box.dialog_text = record.label + "\nИзменятся время, деньги и жильё всех игроков.\nТекущий мир сохранится отдельно."
+	box.dialog_text = record.label + "\nПрогресс после даты копии может быть потерян.\nТекущий файл будет сохранён отдельно."
 	box.ok_button_text = "Восстановить"
 	box.cancel_button_text = "Отмена"
-	box.confirmed.connect( func():
-		var store = preload("res://host.gd").new()
-		var err = store.restore_backup(record.world, profile.get_value("local", "owner", ""))
+	box.confirmed.connect(func():
+		var copy = WorldSave.read(record.path)
+		if copy.status != "ok":
+			failure("Выбранная копия больше недоступна.")
+			return
+		var store = WorldHost.new()
+		var err = store.restore_backup(copy.world, profile.get_value("local", "owner", ""))
 		if err:
 			failure(err)
 			return
 		screen("main")
 		menu.get_child(-1).text = "Мир восстановлен")
-	box.visibility_changed.connect( func():
+	box.visibility_changed.connect(func():
 		if not box.visible: box.queue_free())
 	box.popup_centered(Vector2i(540, 210))
 

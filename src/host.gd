@@ -9,7 +9,7 @@ var listener = TCPServer.new()
 var clients = []
 var online = {}
 var votes = {}
-var prices = JSON.parse_string(FileAccess.get_file_as_string("res://prices.json"))
+var prices = preload("res://price_config.gd").load_prices()
 var world = {"players": {}, "seconds": 0.0, "version": 1}
 var code = Crypto.new().generate_random_bytes(4).hex_encode()
 var owner = ""
@@ -28,6 +28,7 @@ const ARCHIVE_LIMIT = 6
 var saved_at := 0
 var save_error := ""
 var loaded_primary := false
+var primary_uncertain := false
 
 static func backup_path(slot):
 	if slot < BACKUP_COUNT: return "user://backup%d.json" % slot
@@ -44,6 +45,7 @@ static func parse_save(bytes):
 func start(key, lan = true):
 	owner = key
 	loaded_primary = false
+	primary_uncertain = false
 	var entry = Save.read(PATH)
 	match entry.status:
 		"future": return "Сохранение создано в более новой версии игры. Файл не изменён."
@@ -93,6 +95,8 @@ func restore_backup(data, key):
 		return "Копия не принадлежит текущему миру"
 	var recent = Save.read(LAST_PATH).get("world", {})
 	if not recent.get("players", {}).has(key): recent = {}
+	if head.get("version") == Save.SCHEMA and recent.get("version") == Save.SCHEMA and head._save.id != recent._save.id:
+		recent = {}
 	if head.is_empty(): head = recent
 	if data.get("version") == Save.SCHEMA and head.get("version") == Save.SCHEMA and data._save.id != head._save.id:
 		return "Копия относится к другому миру"
@@ -107,11 +111,13 @@ func restore_backup(data, key):
 	if bytes.is_empty(): return "Копия повреждена"
 	if entry.status == "ok":
 		# Keep the exact healthy prior snapshot as the existing undo slot.
-		if not write_world_file(BEFORE_PATH, entry.bytes): return "Не удалось сохранить текущий мир"
+		if Save.read(BEFORE_PATH).status == "future" or not write_world_file(BEFORE_PATH, entry.bytes):
+			return "Не удалось сохранить текущий мир"
 	elif entry.status == "corrupt":
 		if not entry.has("bytes") or not archive_original(entry.bytes):
 			return "Не удалось архивировать исходный мир. Файлы не изменены."
-	if not write_world_file(PATH, bytes): return "Ошибка восстановления"
+	if not write_world_file(PATH, bytes):
+		return "Не удалось проверить итог восстановления. Вернитесь в меню и откройте мир заново." if primary_uncertain else "Ошибка восстановления"
 	restored.version = Save.SCHEMA
 	restored._save = meta
 	world = restored
@@ -123,6 +129,7 @@ func restore_backup(data, key):
 
 func save(path = PATH):
 	var primary = path == PATH
+	if primary_uncertain: return false
 	var previous = Save.read(PATH) if primary else {"status": "missing"}
 	if primary and (previous.status not in ["ok", "missing"] or (previous.status == "missing" and loaded_primary)):
 		save_error = "Основной файл больше недоступен; проверьте резервные копии"
@@ -133,7 +140,7 @@ func save(path = PATH):
 	var meta = Save.metadata(world, old, now, false, legacy) if primary else world.get("_save", {})
 	if meta.is_empty(): meta = Save.metadata(world, {}, now)
 	var bytes = Save.encode(world, meta)
-	if bytes.is_empty() or bytes.size() > Save.MAX_BYTES:
+	if Save.decode(bytes).status != "ok":
 		save_error = "Состояние мира не прошло проверку"
 		return false
 	if previous.status == "ok":
@@ -145,7 +152,7 @@ func save(path = PATH):
 			save_error = "Не удалось сохранить предыдущую копию"
 			return false
 	if not write_world_file(path, bytes):
-		save_error = "Ошибка записи. Последняя исправная копия сохранена."
+		if not primary_uncertain: save_error = "Ошибка записи. Последняя исправная копия сохранена."
 		return false
 	if primary:
 		world.version = Save.SCHEMA
@@ -166,13 +173,18 @@ func write_world_file(path, bytes):
 	f.close()
 	if not ok or not verify_bytes(tmp, bytes): return false
 	if DirAccess.rename_absolute(tmp, target) != OK: return false
-	return verify_bytes(target, bytes)
+	if verify_bytes(target, bytes): return true
+	if path == PATH:
+		primary_uncertain = true
+		save_error = "Не удалось подтвердить запись. Откройте мир заново."
+	return false
 
 static func verify_bytes(path, bytes):
 	var file = FileAccess.open(path, FileAccess.READ)
 	return file != null and file.get_length() == bytes.size() and file.get_buffer(bytes.size()) == bytes
 
 func tick(dt):
+	if primary_uncertain: return
 	var rental_minute = Housing.Market.minute(world)
 	var prev = int(world.seconds / 30)
 	world.seconds += dt * (3 if accelerated() else 1)
@@ -230,7 +242,7 @@ func tick(dt):
 		var q = JSON.parse_string(c.buf.slice(boundary + 4, boundary + 4 + length).get_string_from_utf8())
 		var result = {"error": "Ошибка запроса"}
 		if q is Dictionary and q.get("key") != owner and q.get("invite") == code:
-			result = request(q)
+			result = request(q, true)
 		else: result.error = "Проверьте код приглашения"
 		var body = JSON.stringify(result)
 		var headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % body.to_utf8_buffer().size()
@@ -240,7 +252,13 @@ func tick(dt):
 func accelerated():
 	return not online.is_empty() and online.size() == votes.size()
 
-func request(q):
+func request(q, remote = false):
+	if primary_uncertain: return {"error": save_error}
+	var meta = world.get("_save", {})
+	if q.has("seq") and not meta.is_empty():
+		var epoch = q.get("world_epoch")
+		if (epoch != null and epoch != meta.epoch) or (remote and meta.get("restored", false) and epoch == null):
+			return {"error": "Мир восстановлен. Подключитесь заново, используя новое приглашение."}
 	var now = Time.get_ticks_msec()
 	for k in online.keys():
 		if online[k] < now and k != owner:
@@ -307,9 +325,11 @@ func request(q):
 			users = world.players
 			p = users[key]
 			dirty = was_dirty
+			if primary_uncertain: return {"error": save_error}
 		elif transactional:
 			dirty = false
 	if dirty and rejected_seq == null: dirty = not save()
+	if primary_uncertain: return {"error": save_error}
 	var players = []
 	var occupied = []
 	for k in online:
@@ -322,7 +342,7 @@ func request(q):
 	for u in users.values():
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
-	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices}
+	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
 	if rejected_seq != null:
 		response.rejected_seq = rejected_seq
 		response.me = p.duplicate()
