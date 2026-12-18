@@ -55,6 +55,16 @@ func run():
 	check(g.touch_points.size() <= 1 and not g.gesture, "HUD finger cannot initiate world pinch")
 	finger(g, 2, Vector2(470, 250), false)
 	finger(g, 1, press_at, false)
+	check(g.has_method("update_character_details"), "card can safely read optional older guest fields")
+	if g.has_method("update_character_details"):
+		var malformed = g.me.duplicate(true)
+		malformed.household = ["unexpected"]
+		malformed.age = "unknown"
+		g.update_character_details(malformed)
+		check(g.character_details.text.begins_with("24 лет"), "malformed optional fields do not break HUD")
+	g.host_server.save()
+	g.refresh_save_buttons()
+	check(g.play_btn.text == "Продолжить игру" and g.solo_btn.text == "Продолжить", "continue labels reflect loaded or restored world")
 	var original = g.me.duplicate(true)
 	g.activity_feed.push("Сеть", "Нет ответа хозяина", 1)
 	g.activity_feed.push("Сеть", "Нет ответа хозяина", 100)

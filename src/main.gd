@@ -65,6 +65,8 @@ var street_btn
 var visit_target = 0
 var action_btn
 var update_btn
+var play_btn: Button
+var solo_btn: Button
 var title = Label.new()
 var notice_time = 0.0
 var notice_text = ""
@@ -407,12 +409,11 @@ func _ready():
 		menu.add_child(box)
 		pages[id] = box
 	var home = pages.main
-	var saved_at_start := FileAccess.file_exists("user://quarter.json")
 	var intro = note(home, "СИМУЛЯТОР ЖИЗНИ    /    " + updater.VERSION)
 	intro.add_theme_color_override("font_color", Interface.MINT)
 	home.add_theme_constant_override("separation", 8)
-	var play = button(home, "Продолжить игру" if saved_at_start else "Создать первый мир",
-		open_world.bind(false) if saved_at_start else screen.bind("solo"))
+	play_btn = button(home, "", play_current_world)
+	var play = play_btn
 	play.add_theme_stylebox_override("normal", Interface.card(Interface.GOLD))
 	play.add_theme_stylebox_override("hover", Interface.card(Interface.GOLD.lightened(0.15)))
 	play.add_theme_stylebox_override("pressed", Interface.card(Interface.GOLD.darkened(0.12)))
@@ -445,9 +446,8 @@ func _ready():
 	for f in [nickname, look, capital, invite, relay, address]:
 		f.custom_minimum_size.y = 46
 		pages.solo.add_child(f)
-	var saved = FileAccess.file_exists("user://quarter.json")
 	note(pages.solo, "Ваш квартал • без подключений")
-	button(pages.solo, "Продолжить" if saved else "Начать игру", open_world.bind(false))
+	solo_btn = button(pages.solo, "", open_world.bind(false))
 	button(pages.solo, "Резервные копии", screen.bind("backups"))
 	note(pages.host, "Ваш квартал • общая сеть Wi-Fi")
 	button(pages.host, "Открыть квартал для друзей", open_world)
@@ -555,7 +555,17 @@ func setting(value, key):
 		"sensitivity": sensitivity = value
 		"zoom": camera.size = value
 
+func play_current_world():
+	if FileAccess.file_exists("user://quarter.json"): open_world(false)
+	else: screen("solo")
+
+func refresh_save_buttons():
+	var existing := FileAccess.file_exists("user://quarter.json")
+	play_btn.text = "Продолжить игру" if existing else "Создать первый мир"
+	solo_btn.text = "Продолжить" if existing else "Начать игру"
+
 func screen(id):
+	if id in ["main", "solo"]: refresh_save_buttons()
 	if id == "graphics" and pages.graphics.get_child_count() == 0:
 		var graphics_menu = preload("res://graphics_menu.gd").new()
 		pages.graphics.add_child(graphics_menu)
@@ -958,20 +968,7 @@ func show_world(d):
 	mail_notification()
 	Life.prepare(me)
 	portrait.configure(me, palette)
-	var profile_title: String = str(me.get("name", "Персонаж"))
-	character_name.text = profile_title
-	var years: int = int(me.get("age", 0))
-	var home_label: String = Housing.unit(me.room) if me.get("room", 0) else "Нет выбранного жилья"
-	var household = me.get("household", {})
-	var relationship := "Не в браке"
-	if not household.is_empty():
-		relationship = "В браке" if household.get("stage", 0) >= 3 else "Есть партнёр"
-	var employment := "Нет активной работы"
-	if me.get("shift", false): employment = "Смена в кафе"
-	elif me.has("contract"): employment = "Выполняет заказ"
-	character_details.text = "%d лет · %d ₽
-%s
-%s · %s" % [years, int(me.get("cash", 0)), home_label, relationship, employment]
+	update_character_details(me)
 	var seq := int(me.get("seq", -1))
 	if seq != previous_notice_seq and not str(me.get("msg", "")).is_empty():
 		activity_feed.push("Квартал", str(me.msg))
@@ -1073,6 +1070,28 @@ func show_world(d):
 		actions.hide()
 		signature = sig
 		refresh(d)
+
+func update_character_details(player: Dictionary):
+	character_name.text = str(player.get("name", "Персонаж"))
+	var minutes := int(latest.get("minutes", 0))
+	var age_value = player.get("age", 24)
+	var since = player.get("since", minutes)
+	var age_data := {"age": int(age_value) if age_value is int or age_value is float else 24,
+		"since": int(since) if since is int or since is float else minutes}
+	var years: int = preload("res://community.gd").age(age_data, minutes)
+	var room: int = player.get("room", 0)
+	var home_label: String = Housing.unit(room) if room else "Нет выбранного жилья"
+	var household = player.get("household", {})
+	var relationship := "Не в браке"
+	if household is Dictionary and not household.is_empty():
+		var stage = household.get("stage", 0)
+		relationship = "В браке" if (stage is int or stage is float) and stage >= 3 else "Есть партнёр"
+	var employment := "Нет активной работы"
+	if player.get("shift", false): employment = "Смена в кафе"
+	elif player.has("contract"): employment = "Выполняет заказ"
+	character_details.text = "%d лет · %d ₽
+%s
+%s · %s" % [years, int(player.get("cash", 0)), home_label, relationship, employment]
 
 func open_mobile():
 	if is_instance_valid(mobile) and mobile.visible: return
