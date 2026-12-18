@@ -43,6 +43,7 @@ materials/extract_path=""
 _subresources={
 "animations": {
 "idle": {"settings/loop_mode": 1},
+"run": {"settings/loop_mode": 1},
 "talk": {"settings/loop_mode": 1},
 "walk": {"settings/loop_mode": 1}
 }

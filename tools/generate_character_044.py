@@ -5,7 +5,7 @@ The generator is the editable source; no external geometry, textures or motion.
 """
 import bpy
 import math
-from mathutils import Vector
+from mathutils import Euler, Quaternion, Vector
 from pathlib import Path
 from math import sin, cos, pi
 
@@ -78,9 +78,14 @@ class Geometry:
         def spine(z):
             return blend(z, [(1.00,"pelvis"),(1.14,"spine"),(1.28,"chest")])
         def leg(z,side):
-            return blend(z, [(.459,f"shin.{side}"),(.58,f"thigh.{side}")])
+            return blend(z, [(.12,f"foot.{side}"),(.20,f"shin.{side}"),
+                             (.433,f"shin.{side}"),(.596,f"thigh.{side}"),
+                             (.822,f"thigh.{side}"),(.956,"pelvis")])
         def arm(z,side):
-            return blend(z, [(1.085,f"forearm.{side}"),(1.18,f"upper_arm.{side}")])
+            return blend(z, [(.893,f"hand.{side}"),(.957,f"forearm.{side}"),
+                             (1.071,f"forearm.{side}"),(1.190,f"upper_arm.{side}")])
+        def shoulder(z,side):
+            return blend(z, [(1.291,f"upper_arm.{side}"),(1.404,"chest")])
         torso=[
             (.965,0,.009,.150,.094),(1.004,0,.008,.151,.094),
             (1.08,0,.003,.145,.088),(1.155,0,.006,.152,.093),
@@ -104,7 +109,7 @@ class Geometry:
             self.rings([(.025,s*.102,-.059,.058,.107),(.038,s*.102,-.059,.060,.108),(.047,s*.102,-.058,.058,.105)],n,"Trim",f"foot.{side}")
             self.rings(thin([(.043,s*.102,-.057,.057,.103),(.064,s*.102,-.056,.058,.106),(.086,s*.102,-.043,.056,.094),(.107,s*.102,-.018,.048,.067),(.135,s*.102,.008,.040,.044)],d),n,"Shoes",f"foot.{side}")
             # Jacket/tee sleeves; contiguous arm thickness is based on its centerline.
-            self.rings(thin([(1.236,s*.227,-.005,.058,.057),(1.253,s*.226,-.002,.060,.061),(1.313,s*.209,.003,.068,.069),(1.362,s*.197,.008,.071,.071),(1.397,s*.180,.010,.057,.054),(1.416,s*.169,.012,.031,.034)],d),n,"Top",f"upper_arm.{side}")
+            self.rings(thin([(1.236,s*.227,-.005,.058,.057),(1.253,s*.226,-.002,.060,.061),(1.313,s*.209,.003,.068,.069),(1.362,s*.197,.008,.071,.071),(1.397,s*.180,.010,.057,.054),(1.416,s*.169,.012,.031,.034)],d),n,"Top",lambda z:shoulder(z,side))
             self.rings([(1.234,s*.226,-.004,.057,.056),(1.25,s*.226,-.003,.060,.062)],n,"Trim",f"upper_arm.{side}")
             self.rings(thin([(.886,s*.252,-.028,.026,.030),(.918,s*.252,-.020,.029,.032),(.99,s*.250,-.006,.035,.038),(1.052,s*.243,.011,.044,.045),(1.111,s*.240,.016,.045,.048),(1.158,s*.234,.008,.045,.043),(1.222,s*.228,.002,.052,.050),(1.266,s*.218,.004,.050,.048)],d),n,"Skin",lambda z:arm(z,side))
             hand=f"hand.{side}"
@@ -228,60 +233,126 @@ def make_rig(ob):
     return rig
 
 
-DURATIONS = {"idle":60,"walk":32,"turn":24,"stop":20,"talk":50}
+DURATIONS = {"idle":72, "walk":26, "run":20, "turn":24, "stop":20, "talk":50}
+
+
+def clamped(v, lo=0., hi=1.):
+    return min(hi, max(lo, v))
+
+
+def eased(v):
+    return v*v*(3-2*v)
+
+
+def angle_between(v):
+    """Pitch (about Blender +X) of a down-pointing bone in the YZ plane."""
+    return math.atan2(v.y, -v.z)
+
+
+def sagittal_rotation(rig, name, angle):
+    # Map the model's sagittal axis into the bone's rest frame. This avoids
+    # x-roll assumptions at mirrored knees, toes, elbows and shoulders.
+    axis = rig.data.bones[name].matrix_local.to_quaternion().inverted() @ Vector((1,0,0))
+    return Quaternion(axis, angle)
+
+
+def solve_leg(rig, side, model, translation, heel_pitch, rotations):
+    """Analytical, offline IK bake. The foot sticks to its target in stance."""
+    thigh=f"thigh.{side}"; shin=f"shin.{side}"; foot=f"foot.{side}"
+    hip=Vector(BONES[thigh][0])+translation
+    bend=Vector(BONES[shin][0])
+    ankle=Vector(BONES[foot][0])
+    target=Vector((hip.x, model[0], model[1]))
+    knee0=bend-Vector(BONES[thigh][0]); shin0=ankle-bend
+    a=knee0.length; b=shin0.length
+    ray=target-hip
+    dist=min(a+b-.0005,max(abs(a-b)+.0005,ray.length))
+    ray=ray.normalized()
+    proj=(a*a-b*b+dist*dist)/(2*dist)
+    knee=hip+ray*proj+Vector((0,ray.z,-ray.y))*math.sqrt(max(0,a*a-proj*proj))
+    endpoint=hip+ray*dist
+    first=angle_between(knee-hip)-angle_between(knee0)
+    total=angle_between(endpoint-knee)-angle_between(shin0)
+    for key,angle in [(thigh,first),(shin,total-first),(foot,heel_pitch-total)]:
+        rotations[key]=sagittal_rotation(rig,key,angle)
+
+
+def gait_target(t, running, stride_scale=1.):
+    """Relative ankle path; horizontal stance speed matches nominal game speed."""
+    stance=.38 if running else .58
+    stride=(3.25*20/30 if running else 1.65*26/30)*stance*stride_scale
+    reach=stride/2
+    if t<=stance:
+        q=t/stance
+        # The ball/heel is slightly raised during planting and toe-off. The
+        # envelope keeps the outsole from intersecting the floor during roll.
+        pitch=(.09*(1-q)**5-.23*q**7)*stride_scale
+        return -reach+2*reach*q, .106+.105*abs(sin(pitch)), pitch
+    swing=(t-stance)/(1-stance)
+    lift=(.245 if running else .132)*stride_scale*sin(pi*swing)**1.35
+    pitch=(-.23*(1-swing)-.31*sin(pi*swing)+.09*swing)*stride_scale
+    return reach-2*reach*eased(swing), .106+lift+.105*abs(sin(pitch)), pitch
 
 
 def motion(rig, name):
     action=bpy.data.actions.new(name)
     rig.animation_data_create()
     rig.animation_data.action=action
-    scene=bpy.context.scene
-    for f in range(0,DURATIONS[name]+1,2):
+    for f in range(DURATIONS[name]+1):
         t=f/DURATIONS[name]
         a=2*pi*t
-        angles={}
-        loc=(0,0,0)
+        body={}
+        limbs={}
+        move=Vector((0,0,0))
         if name=="idle":
-            angles["chest"]=(.019*sin(a),0,.009*sin(a))
-            angles["head"]=(.014*sin(a),.035*sin(a),-.014*sin(a))
-            loc=(0,.004*sin(a),0)
-        if name in ("walk","stop"):
-            amp=1 if name=="walk" else (1-t)**2
-            loc=(0,amp*.028*(1-cos(2*a))/2,0)
-            angles["chest"]=(.035*amp,.08*sin(a)*amp,-.025*sin(a)*amp)
-            angles["pelvis"]=(0,-.075*sin(a)*amp,.023*sin(a)*amp)
+            body["chest"]=(.011*sin(a),.012*sin(a),.008*sin(a))
+            body["head"]=(.014*sin(a),.025*sin(a),-.009*sin(a))
+            move.z=-.006+.003*sin(a)
+        if name in ("walk","run","stop"):
+            running=name=="run"
+            warmup=1. if name!="stop" else (1-t)**2
+            # Lowest at the long-stride contact, highest when feet pass. IK
+            # absorbs height changes in the knees, not by stretching bones.
+            move.z=warmup*(-.086-.061*cos(2*a) if running else -.073-.059*cos(2*a))
+            body["spine"]=(.055*sin(a)*warmup,0,.022*sin(a)*warmup)
+            body["chest"]=((-.115 if running else -.029)*warmup,.09*sin(a)*warmup,-.025*sin(a)*warmup)
+            body["head"]=(.024*cos(2*a)*warmup,-.05*sin(a)*warmup,.014*sin(a)*warmup)
             for s,side in [(1,"L"),(-1,"R")]:
-                p=s*sin(a)
-                angles[f"thigh.{side}"]=(amp*.56*p,0,0)
-                angles[f"shin.{side}"]=(amp*.68*max(0,-p),0,0)
-                angles[f"foot.{side}"]=(amp*(-.22*p-.16*max(0,-p)),0,0)
-                angles[f"upper_arm.{side}"]=(-amp*.36*p,0,s*.07)
-                angles[f"forearm.{side}"]=(-amp*(.14+.14*max(0,p)),0,0)
-        if name=="turn":
-            angles["head"]=(0,.24*sin(pi*t),0)
-            angles["chest"]=(0,.14*sin(pi*t),0)
-            angles["thigh.L"]=(.18*sin(a),0,0)
-            angles["shin.L"]=(.24*max(0,sin(a)),0,0)
-            angles["thigh.R"]=(-.18*sin(a),0,0)
-            angles["shin.R"]=(.24*max(0,-sin(a)),0,0)
-        if name=="talk":
+                phase=(t+(0.0 if s==1 else .5))%1.
+                y,z,pitch=gait_target(phase,running,warmup)
+                y+=.015
+                solve_leg(rig,side,(y,z),move,pitch,limbs)
+                swing=cos(2*pi*phase)
+                limbs[f"upper_arm.{side}"]=sagittal_rotation(rig,f"upper_arm.{side}",(-.63 if running else -.34)*swing*warmup)
+                limbs[f"forearm.{side}"]=sagittal_rotation(rig,f"forearm.{side}",(-1.13 if running else -.18)*warmup-.18*max(0,swing)*warmup)
+                limbs[f"hand.{side}"]=sagittal_rotation(rig,f"hand.{side}",.09*swing*warmup)
+        elif name=="turn":
             emphasis=sin(pi*t)**2
-            angles["head"]=(.12*sin(2*a),.07*sin(a),.05*sin(a))
-            angles["chest"]=(.035*sin(a),.055*sin(a),0)
-            angles["upper_arm.R"]=(-.44*emphasis,0,-.19*emphasis)
-            angles["forearm.R"]=(-.87*emphasis,0,0)
-            angles["hand.R"]=(.17*sin(3*a)*emphasis,.16*sin(a),0)
+            move.z=-.037*emphasis
+            body["head"]=(0,.21*sin(pi*t),0)
+            body["chest"]=(0,.13*sin(pi*t),.018*sin(a))
+            for s,side in [(1,"L"),(-1,"R")]:
+                lead=s*sin(a)
+                solve_leg(rig,side,(.015-.10*lead*emphasis,.106+.085*max(0,lead)*emphasis),move,0,limbs)
+        elif name=="talk":
+            emphasis=sin(pi*t)**2
+            body["head"]=(.08*sin(2*a),.07*sin(a),.045*sin(a))
+            body["chest"]=(.024*sin(a),.044*sin(a),0)
+            limbs["upper_arm.R"]=sagittal_rotation(rig,"upper_arm.R",-.42*emphasis)
+            limbs["forearm.R"]=sagittal_rotation(rig,"forearm.R",-.76*emphasis)
+            limbs["hand.R"]=sagittal_rotation(rig,"hand.R",.15*sin(3*a)*emphasis)
         for bone in rig.pose.bones:
-            bone.rotation_mode='XYZ'
-            bone.rotation_euler=angles.get(bone.name,(0,0,0))
-            bone.keyframe_insert("rotation_euler",frame=f,group=bone.name)
+            bone.rotation_mode='QUATERNION'
+            bone.rotation_quaternion=limbs.get(bone.name) or Euler(body.get(bone.name,(0,0,0)), 'XYZ').to_quaternion()
+            bone.keyframe_insert("rotation_quaternion",frame=f,group=bone.name)
             if bone.name=="pelvis":
-                bone.location=loc
+                bone.location=bone.bone.matrix_local.to_quaternion().inverted() @ move
                 bone.keyframe_insert("location",frame=f,group=bone.name)
     rig.animation_data.action=None
     track=rig.animation_data.nla_tracks.new()
     track.name=name
-    strip=track.strips.new(name,0,action); strip.name=name
+    strip=track.strips.new(name,0,action)
+    strip.name=name
 
 
 for lod in range(3):
