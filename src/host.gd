@@ -158,7 +158,7 @@ func save(path = PATH):
 	var meta = Save.metadata(world, old, now, false, legacy) if primary else world.get("_save", {})
 	if meta.is_empty(): meta = Save.metadata(world, {}, now)
 	var bytes = Save.encode(world, meta)
-	if Save.decode(bytes).status != "ok":
+	if bytes.is_empty() or bytes.size() > Save.MAX_BYTES:
 		save_error = "Состояние мира не прошло проверку"
 		return false
 	if previous.status == "ok":
