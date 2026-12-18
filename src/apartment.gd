@@ -35,6 +35,18 @@ var status = ""
 var clock_label
 var last_point = Vector2.INF
 var deck = VBoxContainer.new()
+const CATALOG_LABELS := ["Отдых", "Кухня", "Ванная", "Прочее"]
+const CATALOG_GROUPS := [["bed", "sofa", "chair", "bench", "pouf", "lamp"], ["fridge", "stove", "sink", "coffee", "table"], ["wc", "shower", "washer", "linen"], ["desk", "low", "chest", "night", "shelf", "tv", "rug", "mat"]]
+const CATALOG_EXTRA_ROOMS := ["Гостиная", "Кухня", "Ванная", "Спальня"]
+const CATALOG_PAGE_SIZE := 12
+var catalog_tools: HBoxContainer
+var catalog_search: LineEdit
+var catalog_sort: OptionButton
+var catalog_query := ""
+var catalog_group := 0
+var catalog_order := 0
+var catalog_page := 0
+var card_interactions := {}
 
 func start(game):
 	g = game
@@ -42,7 +54,7 @@ func start(game):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = g.menu.theme
 	var bg = ColorRect.new()
-	bg.color = Color("102a37")
+	bg.color = Color("101d26")
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(deck)
@@ -211,6 +223,7 @@ func rebuild():
 func clear(box):
 	if box == bottom:
 		stock_open = false
+		if is_instance_valid(catalog_tools): catalog_tools.hide()
 		trim_previews.call_deferred()
 	for child in box.get_children():
 		box.remove_child(child)
@@ -223,12 +236,23 @@ func btn(box, title, fn, hot = false):
 	b.custom_minimum_size = Vector2(64, 51 if box == top else 74)
 	b.add_theme_font_size_override("font_size", 16)
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color("ffcf76" if hot else "234758")
+	style.bg_color = Color("ffd69c" if hot else "192c38")
 	style.set_corner_radius_all(12)
 	style.content_margin_left = 8 if box == top else 13
 	style.content_margin_right = 8 if box == top else 13
 	b.add_theme_stylebox_override("normal", style)
-	b.add_theme_color_override("font_color", Color("163342" if hot else "f5f4eb"))
+	b.add_theme_color_override("font_color", Color("101d26" if hot else "f5f4eb"))
+	var interaction_id := int(hot) + 2 * int(box == top)
+	if not card_interactions.has(interaction_id):
+		var hover_skin := style.duplicate() as StyleBoxFlat
+		hover_skin.bg_color = Color("ffe4bb" if hot else "325364")
+		var pressed_skin := style.duplicate() as StyleBoxFlat
+		pressed_skin.bg_color = Color("f5bb77" if hot else "274555")
+		card_interactions[interaction_id] = [hover_skin, pressed_skin]
+	b.add_theme_stylebox_override("hover", card_interactions[interaction_id][0])
+	b.add_theme_stylebox_override("pressed", card_interactions[interaction_id][1])
+	b.add_theme_color_override("font_hover_color", Color("101d26" if hot else "ffffff"))
+	b.add_theme_color_override("font_pressed_color", Color("101d26" if hot else "ffffff"))
 	b.pressed.connect(fn)
 	return b
 
@@ -461,21 +485,94 @@ func use_supply(k):
 		choose(k)
 
 func catalog(group = 0):
+	catalog_group = clampi(group, 0, CATALOG_GROUPS.size() - 1)
+	catalog_query = ""
+	catalog_page = 0
+	ensure_catalog_tools()
+	catalog_search.clear()
+	draw_catalog()
+
+func ensure_catalog_tools():
+	if is_instance_valid(catalog_tools): return
+	catalog_tools = HBoxContainer.new()
+	deck.add_child(catalog_tools)
+	deck.move_child(catalog_tools, note.get_index())
+	catalog_search = LineEdit.new()
+	catalog_search.placeholder_text = "Найти мебель"
+	catalog_search.clear_button_enabled = true
+	catalog_search.max_length = 48
+	catalog_search.custom_minimum_size.y = 48
+	catalog_search.size_flags_horizontal = SIZE_EXPAND_FILL
+	catalog_tools.add_child(catalog_search)
+	catalog_search.text_submitted.connect(search_catalog)
+	catalog_search.text_changed.connect(func(value):
+		if value.is_empty() and not catalog_query.is_empty(): search_catalog(""))
+	btn(catalog_tools, "Найти", func(): search_catalog(catalog_search.text)).custom_minimum_size.y = 48
+	catalog_sort = OptionButton.new()
+	for caption in ["Категория", "Дешевле", "Дороже", "По названию"]: catalog_sort.add_item(caption)
+	catalog_sort.custom_minimum_size.y = 48
+	catalog_tools.add_child(catalog_sort)
+	catalog_sort.item_selected.connect(func(order):
+		catalog_order = order
+		catalog_page = 0
+		draw_catalog())
+
+func search_catalog(value):
+	catalog_query = value.strip_edges().to_lower().replace("ё", "е")
+	catalog_page = 0
+	catalog_search.release_focus()
+	draw_catalog()
+
+func catalog_price(k):
+	var lowest := 0
+	for index in I.Styles.NAMES.size():
+		var variant_id = I.variant(k, index)
+		if I.next_item(g.me, variant_id).is_empty(): continue
+		var amount: int = I.price(variant_id)
+		if lowest == 0 or amount < lowest: lowest = amount
+	return lowest
+
+func draw_catalog():
 	clear(bottom)
+	catalog_tools.show()
+	bottom.get_parent().scroll_horizontal = 0
 	btn(bottom, "Назад", menu)
-	var groups = [["bed", "sofa", "chair", "bench", "pouf", "lamp"], ["fridge", "stove", "sink", "coffee", "table"], ["wc", "shower", "washer", "linen"], ["desk", "low", "chest", "night", "shelf", "tv", "rug", "mat"]]
-	for j in range(4): btn(bottom, ["Отдых", "Кухня", "Ванная", "Прочее"][j], catalog.bind(j), j == group)
-	for k in groups[group] + I.ADDITIONS[I.ROOMS.keys()[[0, 2, 3, 1][group]]]:
-		var id = I.next_item(g.me, k)
-		if id == "": continue
-		var b = btn(bottom, I.name_of(k) + "\n5 вариантов", variants.bind(k, group))
-		b.icon = icon_for(k)
-	note.text = "Прокрутите вправо • покупка только после подтверждения"
+	if catalog_query.is_empty():
+		for j in CATALOG_GROUPS.size():
+			btn(bottom, ("✓ " if j == catalog_group else "") + CATALOG_LABELS[j], catalog.bind(j), j == catalog_group)
+	var offers := []
+	var groups = [catalog_group] if catalog_query.is_empty() else range(CATALOG_GROUPS.size())
+	for group in groups:
+		for k in CATALOG_GROUPS[group] + I.ADDITIONS[CATALOG_EXTRA_ROOMS[group]]:
+			var name_text: String = I.name_of(k)
+			if not catalog_query.is_empty() and not name_text.to_lower().replace("ё", "е").contains(catalog_query):
+				continue
+			var price = catalog_price(k)
+			if price > 0: offers.append([k, name_text, price, group])
+	if catalog_order == 1: offers.sort_custom(func(left, right): return (left[2] < right[2]) if left[2] != right[2] else left[0] < right[0])
+	if catalog_order == 2: offers.sort_custom(func(left, right): return (left[2] > right[2]) if left[2] != right[2] else left[0] < right[0])
+	if catalog_order == 3: offers.sort_custom(func(left, right): return left[1] < right[1])
+	if offers.is_empty():
+		note.text = "Ничего не найдено • попробуйте другое название"
+		return
+	var pages := ceili(float(offers.size()) / CATALOG_PAGE_SIZE)
+	if catalog_page > 0: btn(bottom, "‹ Страница", catalog_turn.bind(-1))
+	for offer in offers.slice(catalog_page * CATALOG_PAGE_SIZE, (catalog_page + 1) * CATALOG_PAGE_SIZE):
+		var b = btn(bottom, "%s\nот %d ₽" % [offer[1], offer[2]], variants.bind(offer[0], offer[3]))
+		b.icon = icon_for(offer[0])
+		b.set_meta("catalog_item", offer[0])
+		b.set_meta("catalog_price", offer[2])
+	if catalog_page + 1 < pages: btn(bottom, "Страница ›", catalog_turn.bind(1))
+	note.text = "Мебель • %d предложений • %d/%d • покупка после подтверждения" % [offers.size(), catalog_page + 1, pages]
+
+func catalog_turn(step):
+	catalog_page += step
+	draw_catalog()
 
 func variants(k, group):
 	clear(bottom)
 	bottom.get_parent().scroll_horizontal = 0
-	btn(bottom, "Назад", catalog.bind(group))
+	btn(bottom, "Назад", draw_catalog if is_instance_valid(catalog_tools) else catalog.bind(group))
 	for i in range(5):
 		var id = I.next_item(g.me, I.variant(k, i))
 		if id == "": continue

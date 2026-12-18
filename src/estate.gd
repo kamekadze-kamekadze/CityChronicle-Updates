@@ -34,6 +34,9 @@ var details
 var controls
 var portfolio = false
 var feedback = ""
+var property_filter: OptionButton
+var property_list: VBoxContainer
+var status_filter := 0
 
 func launch(game, room = 0, inside = false):
 	g = game
@@ -41,17 +44,21 @@ func launch(game, room = 0, inside = false):
 	n = int(room) if room else maxi(1, int(g.me.room))
 	borderless = true
 	exclusive = true
-	size = Vector2i(1010, 550)
+	var screen := Vector2i(g.get_viewport().get_visible_rect().size)
+	size = Vector2i(clampi(screen.x - 20, 240, 1010), clampi(screen.y - 20, 240, 550))
 	g.ui.add_child(self)
 	var panel = PanelContainer.new()
 	var skin = StyleBoxFlat.new()
-	skin.bg_color = Color("122935")
+	skin.bg_color = Color("101d26")
 	skin.set_corner_radius_all(19)
 	skin.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", skin)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
-	panel.add_child(body)
+	var scrolling := ScrollContainer.new()
+	panel.add_child(scrolling)
+	scrolling.add_child(body)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.theme = g.menu.theme
 	body.add_theme_constant_override("separation", 8)
 	close_requested.connect(hide)
@@ -81,9 +88,10 @@ func refresh():
 		child.queue_free()
 	var head = HBoxContainer.new()
 	body.add_child(head)
-	label(head, "Моя квартира" if active else "Недвижимость", 22)
+	var heading = label(head, "Моя квартира" if active else "Недвижимость", 24)
+	heading.add_theme_color_override("font_color", Color("8fe0ca"))
 	head.add_spacer(false)
-	label(head, "%d ₽" % g.me.cash)
+	label(head, "%d ₽" % g.me.cash).add_theme_color_override("font_color", Color("ffd69c"))
 	if not stairs:
 		if n < 30: btn(head, "Подъезд", show_stairs)
 		if not active: btn(head, "Частные дома", choose.bind(30))
@@ -102,36 +110,57 @@ func refresh():
 	if not active:
 		var side = VBoxContainer.new()
 		main.add_child(side)
-		var list = OptionButton.new()
-		list.custom_minimum_size = Vector2(210, 54)
-		list.add_theme_font_size_override("font_size", 16)
-		side.add_child(list)
-		for b in range(13): list.add_item(Housing.address(b), b)
-		list.select(Housing.building(n))
-		list.item_selected.connect(select_house)
 		if portfolio:
-			list.hide()
-			var scroll = ScrollContainer.new()
-			scroll.custom_minimum_size = Vector2(218, 391)
-			side.add_child(scroll)
-			var owned = VBoxContainer.new()
-			scroll.add_child(owned)
-			for num in range(1, 34):
-				if mine(num) or g.me.room == num:
-					btn(owned, Housing.unit(num) if num >= 30 else Housing.address(Housing.building(num)) + "\nЭтаж %d" % Housing.floor_no(num), choose.bind(num)).custom_minimum_size = Vector2(187, 63)
-			if not owned.get_child_count():
-				scroll.hide()
-				label(side, "У вас пока нет жилья. Выберите квартиру для покупки или аренды.", 19)
-				btn(side, "Открыть каталог", toggle)
-				return
-		else:
-			if n >= 30:
-				for number in range(30, 34):
-					btn(side, Housing.unit(number), choose.bind(number)).disabled = n == number
-			for num in ([] if n >= 30 else g.units(Housing.building(n))):
-				var b = btn(side, "Этаж %d   •   %d м²" % [Housing.floor_no(num), g.latest.estate[str(num)].tiles.count("1") if g.latest.estate.get(str(num), {}).has("tiles") else g.latest.prices.estate.areas[Housing.kind(num)]], choose.bind(num))
-				b.disabled = num == n
-			btn(side, "К участку" if n >= 30 else "К подъезду", visit)
+			status_filter = 2
+		property_filter = OptionButton.new()
+		for caption in ["По адресам", "Можно арендовать", "Мои объекты"]: property_filter.add_item(caption)
+		property_filter.custom_minimum_size = Vector2(190, 46)
+		side.add_child(property_filter)
+		property_filter.select(status_filter)
+		property_filter.item_selected.connect(filter_properties)
+		if status_filter == 0:
+			var list = OptionButton.new()
+			list.custom_minimum_size = Vector2(190, 46)
+			list.add_theme_font_size_override("font_size", 16)
+			side.add_child(list)
+			for b in range(13): list.add_item(Housing.address(b), b)
+			list.select(Housing.building(n))
+			list.item_selected.connect(select_house)
+		var scroll = ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(195, 207)
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		side.add_child(scroll)
+		property_list = VBoxContainer.new()
+		property_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(property_list)
+		var pool = (range(30, 34) if n >= 30 else g.units(Housing.building(n))) if status_filter == 0 else range(1, 34)
+		for num in pool:
+			if status_filter == 1 and not property_available(num): continue
+			if status_filter == 2 and not (mine(num) or g.me.room == num): continue
+			var title = Housing.unit(num) if num >= 30 else "Этаж %d" % Housing.floor_no(num)
+			if status_filter != 0 and num < 30:
+				title += " • " + Housing.address(Housing.building(num))
+			var record = g.latest.get("estate", {}).get(str(num), {})
+			var subtitle = ""
+			if num < 30:
+				var area = record.tiles.count("1") if record.has("tiles") else g.latest.prices.estate.areas[Housing.kind(num)]
+				subtitle = "%d м²" % area
+			if status_filter == 1:
+				var rate = Market.rent(record, Housing.fee(num, g.latest.prices)) if num >= 30 else Housing.fee(num, g.latest.prices)
+				subtitle += (" • " if not subtitle.is_empty() else "") + "%d ₽" % rate
+			elif status_filter == 2:
+				subtitle += (" • " if not subtitle.is_empty() else "") + ("Живёте здесь" if g.me.room == num else "Ваш объект")
+			var card = btn(property_list, title + ("\n" + subtitle if not subtitle.is_empty() else ""), choose.bind(num))
+			card.custom_minimum_size = Vector2(180, 56)
+			card.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			card.disabled = num == n
+			card.set_meta("property_unit", num)
+		if property_list.get_child_count() == 0:
+			scroll.hide()
+			var empty = label(side, "Нет доступной аренды" if status_filter == 1 else "У вас пока нет объектов", 16)
+			empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn(side, "К участку" if n >= 30 else "К подъезду", visit)
 	var center = VBoxContainer.new()
 	main.add_child(center)
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -144,7 +173,8 @@ func refresh():
 	preview = Flat.new()
 	center.add_child(preview)
 	preview.setup(g, n, g.me.finish if g.me.room == n else rec.get("finish", Housing.building(n) % 4), active)
-	if not active: preview.custom_minimum_size.y = 250 if rec.has("lease") or rec.get("income", 0) else 299
+	if not active:
+		preview.custom_minimum_size = Vector2(clampi(size.x - 465, 280, 530), 250 if rec.has("lease") or rec.get("income", 0) else 299)
 	if active:
 		live_ui(main, center)
 		return
@@ -179,6 +209,16 @@ func refresh():
 	if mine(n) and rec.has("tiles") and ( not busy or g.me.room == n): btn(controls, "Расширить", plot)
 	if not feedback.is_empty(): label(body, feedback.left(55), 15)
 
+func property_available(num):
+	var rec = g.latest.get("estate", {}).get(str(num), {})
+	if rec.has("lease") or mine(num) or g.me.room == num or g.latest.occupied.has(float(num)): return false
+	return (num < 30 and rec.is_empty()) or rec.get("listed", false)
+
+func filter_properties(filter):
+	status_filter = clampi(filter, 0, 2)
+	portfolio = status_filter == 2
+	refresh()
+
 func mine(num):
 	return g.latest.get("estate", {}).get(str(num), {}).get("owner", -1) == g.me.id
 
@@ -195,6 +235,7 @@ func choose(num):
 
 func toggle():
 	portfolio = not portfolio
+	status_filter = 2 if portfolio else 0
 	if portfolio:
 		for i in range(1, 34):
 			if mine(i) or g.me.room == i:
@@ -641,7 +682,7 @@ func draw_property(main, center, rec):
 	if built: title = "%d м² • %d эт. • " % [area * floors, floors] + ("Ваш дом" if mine_here else "Дом")
 	label(center, Housing.address(n - 21) + "    /    " + title, 18)
 	var frame = SubViewportContainer.new()
-	frame.custom_minimum_size = Vector2(490, 282)
+	frame.custom_minimum_size = Vector2(clampi(size.x - 465, 280, 490), 282)
 	frame.stretch = true
 	center.add_child(frame)
 	var view = SubViewport.new()
