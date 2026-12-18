@@ -20,6 +20,11 @@ static func band(age: int) -> int:
 	if age >= 60: return 3
 	return 2
 
+static func body_scale(raw) -> Vector3:
+	var style: Array = Life.safe_style(raw)
+	var base := Vector3(0.91, 0.96, 0.91) if style[0] == 1 else Vector3.ONE
+	return base * ([Vector3.ONE, Vector3(0.89, 1.08, 0.94), Vector3(1.13, 1, 1.1)][style[4]] as Vector3)
+
 static func decode(look, raw, palette: Array = DEFAULT_PALETTE, age: int = 24) -> Dictionary:
 	if palette.is_empty(): palette = DEFAULT_PALETTE
 	var style: Array = Life.safe_style(raw)

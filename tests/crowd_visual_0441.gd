@@ -35,11 +35,10 @@ func _run():
 	check(crowd.node.find_children("*", "Skeleton3D", true, false).is_empty(), "static crowd kept a skeleton")
 	check(crowd.node.find_children("*", "AnimationPlayer", true, false).is_empty(), "static crowd kept an animation controller")
 	var look := Appearance.decode(1, [])
-	var second := look.duplicate()
+	var second := Appearance.decode(1, [1, 0, 0, 0, 2], Appearance.DEFAULT_PALETTE, 10)
 	second.top = Color.CORNFLOWER_BLUE
 	second.hat = 3
 	second.hair_shape = 0
-	second.scale = Vector3(0.72, 0.68, 0.74)
 	crowd.draw_person(Vector3(1, 0, -1), 0.5, 0, 0.0, look)
 	crowd.draw_person(Vector3(2, 0, -3), -0.5, 1, 0.8, second)
 	crowd.finish_visuals()
@@ -55,6 +54,7 @@ func _run():
 		check(p0.origin.is_equal_approx(Vector3(1, 0, -1)), "position changed")
 		check(is_equal_approx(p1.origin.x, 2) and is_equal_approx(p1.origin.z, -3), "walking changed route coordinates")
 		check(p1.basis.get_scale().y < p0.basis.get_scale().y, "appearance height reset")
+		check(p1.basis.get_scale().is_equal_approx(second.scale * Appearance.body_scale(second.style)), "distant and indoor body proportions disagree")
 		check(not tops.get_instance_color(0).is_equal_approx(tops.get_instance_color(1)), "colors ignore existing appearance")
 	crowd.lane_count = 0
 	crowd.accessory_count = 0

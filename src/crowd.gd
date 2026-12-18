@@ -124,6 +124,7 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 			item.actor.queue_free()
 		var actor := Node3D.new()
 		actor.set_meta("mobile", true)
+		actor.scale = Appearance.body_scale(look.style)
 		game.add_child(actor)
 		var visual := CharacterVisual.new()
 		visual.setup(look, game.graphics_settings)
@@ -386,13 +387,9 @@ func draw_accessory(pose: Transform3D, point: Vector3, dims: Vector3, color: Col
 	accessories.set_instance_color(accessory_count, color.srgb_to_linear())
 	accessory_count += 1
 
-func draw_lane_person(pos: Vector3, yaw: float, id: int, phase: float, look: Dictionary):
+func draw_lane_person(pos: Vector3, yaw: float, _id: int, phase: float, look: Dictionary):
 	var stride := sin(phase)
-	var proportions: Vector3 = look.scale
-	var width := (0.94 + 0.055 * float(look.build)) * (0.95 if look.sex != 0 else 1.0)
-	proportions.x *= width
-	proportions.z *= width
-	proportions *= 0.95 + (id * 7 % 13) * 0.008
+	var proportions: Vector3 = look.scale * Appearance.body_scale(look.style)
 	var lean := Basis(Vector3.FORWARD, stride * 0.023)
 	var pose := Transform3D((Basis(Vector3.UP, yaw) * lean).scaled_local(proportions), pos + Vector3.UP * (0.023 * absf(stride)))
 	for key in lanes:

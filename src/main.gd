@@ -160,7 +160,6 @@ func person(n, i, style = [0, 0, 0, 0], years: int = 24):
 	style = Life.safe_style(style)
 	var fit = style[6]
 	var face = style[5]
-	var shape = style[4]
 	var cloth = [palette[i], "47b99d", "ab415e", "45539c"][fit]
 	var shoes = ["342f32", "fff6ed", "673e27", "f1b550"][fit]
 	var outfit = Fashion.code(style)
@@ -205,13 +204,12 @@ func person(n, i, style = [0, 0, 0, 0], years: int = 24):
 	rounded(body, Vector3(0, 1.28, 0), Vector3(0.34, 0.11, 0.42), "fff0cc")
 	rounded(body, Vector3(0, 0.72, 0), Vector3(0.56, 0.12, 0.39), "394a54")
 	if style[0] == 1:
-		body.scale = Vector3(0.91, 0.96, 0.91)
 		rounded(body, Vector3(0, 0.67, 0), Vector3(0.69, 0.19, 0.44), cloth)
 	rounded(body, Vector3(0, 1.49, 0.245), Vector3(0.074, 0.082, 0.06), skin)
 	rounded(body, Vector3( - 0.102, 1.69, 0.174), Vector3(0.29, 0.15, 0.16), hair)
 	for y in [0.85, 1.01, 1.16]:
 		rounded(body, Vector3(0, y, 0.208), Vector3(0.04, 0.042, 0.036), "fff2c9")
-	body.scale *= [Vector3.ONE, Vector3(0.89, 1.08, 0.94), Vector3(1.13, 1, 1.1)][shape]
+	body.scale = CharacterAppearance.body_scale(style)
 	for side in [-1, 1]:
 		rounded(body, Vector3(side * 0.103, 1.59, 0.224), Vector3(0.09, 0.016, 0.025), hair)
 		if face == 1: rounded(body, Vector3(side * 0.104, 1.54, 0.249), Vector3(0.153, 0.092, 0.021), "345367")
