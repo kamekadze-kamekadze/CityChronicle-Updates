@@ -373,7 +373,7 @@ func _ready():
 		menu.add_child(box)
 		pages[id] = box
 	var home = pages.main
-	note(home, "МАГАЗИН ОДЕЖДЫ     /     0.3.7")
+	note(home, "СТАБИЛИЗАЦИЯ     /     " + updater.VERSION)
 	home.add_theme_constant_override("separation", 13)
 	var space = Control.new()
 	space.custom_minimum_size.y = 6
