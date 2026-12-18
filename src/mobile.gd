@@ -8,12 +8,31 @@ var body = VBoxContainer.new()
 var digits = ""
 var display
 var page = ""
+const PHONE_SIZE := Vector2i(304, 602)
+const UI_INK := Color("101d26")
+const UI_PANEL := Color("192c38")
+const UI_MINT := Color("8fe0ca")
+var back_action: Callable
+var back_button: Button
+
+func fit_phone(available: Vector2i):
+	var room := Vector2i(maxi(1, available.x - 16), maxi(1, available.y - 16))
+	var factor := minf(1.0, minf(float(room.x) / PHONE_SIZE.x, float(room.y) / PHONE_SIZE.y))
+	size = Vector2i(Vector2(PHONE_SIZE) * factor)
+	if visible and get_parent() and get_parent().get_viewport().gui_embed_subwindows:
+		position = (available - size) / 2
+
+func fit_to_host():
+	fit_phone(Vector2i(game.get_viewport().get_visible_rect().size))
+
 
 func launch(g):
 	game = g
 	g.ui.add_child(self)
 	borderless = true
-	size = Vector2i(304, 602)
+	content_scale_size = PHONE_SIZE
+	content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	transparent = true
 	transparent_bg = true
 	exclusive = true
@@ -21,7 +40,7 @@ func launch(g):
 	add_child(shell)
 	shell.size = Vector2(304, 602)
 	body.position = Vector2(16, 39)
-	body.size = Vector2(272, 526)
+	body.size = Vector2(272, 506)
 	shell.add_child(body)
 	shell.setup(self)
 	body.theme = g.menu.theme
@@ -29,7 +48,9 @@ func launch(g):
 	visibility_changed.connect( func():
 		if not visible: queue_free())
 	home()
-	popup_centered(Vector2i(304, 602))
+	fit_to_host()
+	popup_centered(size)
+	game.get_viewport().size_changed.connect(fit_to_host)
 
 func key(parent, txt, fn, tint = "244553"):
 	var b = game.button(parent, txt, fn)
@@ -42,23 +63,32 @@ func key(parent, txt, fn, tint = "244553"):
 	skin.content_margin_left = 2
 	skin.content_margin_right = 2
 	b.add_theme_stylebox_override("normal", skin)
+	var hover := skin.duplicate() as StyleBoxFlat
+	hover.bg_color = skin.bg_color.lightened(0.14)
+	b.add_theme_stylebox_override("hover", hover)
+	var pressed := skin.duplicate() as StyleBoxFlat
+	pressed.bg_color = skin.bg_color.darkened(0.18)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.tooltip_text = txt
 	b.add_theme_font_size_override("font_size", 16)
 	return b
 
-func line(txt, font_size = 17):
+func line(txt, font_size = 17, parent: Control = body):
 	var label = Label.new()
 	label.text = txt
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = 270
-	body.add_child(label)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(label)
 	return label
 
 func screen(title_text):
 	chat_id = ""
 	if mic and title_text != "Запись…": stop_voice()
 	page = title_text
+	back_action = home
+	back_button = null
 	shell.reset_view()
 	for child in body.get_children():
 		body.remove_child(child)
@@ -69,16 +99,26 @@ func screen(title_text):
 	var top = HBoxContainer.new()
 	body.add_child(top)
 	if page != "Телефон":
-		key(top, "‹", home).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		back_button = key(top, "‹", back_in_app, "263e49")
+		back_button.tooltip_text = "Назад"
+		back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var title_label = Label.new()
 		title_label.text = page
-		title_label.clip_text = true
+		title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title_label.tooltip_text = page
+		title_label.add_theme_color_override("font_color", UI_MINT)
 		title_label.add_theme_font_size_override("font_size", 16)
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(title_label)
 	else: top.add_spacer(true)
-	key(top, "×", hide).size_flags_horizontal = Control.SIZE_SHRINK_END
+	var close_button = key(top, "×", hide, "263e49")
+	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close_button.tooltip_text = "Закрыть телефон"
+	if page != "Телефон": shell.animate_content(body)
+
+func back_in_app():
+	if back_action.is_valid(): back_action.call()
 
 func home():
 	screen("Телефон")
@@ -105,6 +145,7 @@ func housing():
 	game.listings()
 
 func send(a):
+	if not visible: return
 	hide()
 	game.command(a)
 
@@ -320,9 +361,7 @@ func decor_icon(b, k, extra, pixels):
 var decor_confirm
 func decor_detail(room, extra, k, index):
 	screen("Покупка")
-	var back = body.get_child(0).get_child(0)
-	back.pressed.disconnect(home)
-	back.pressed.connect(decor_shop.bind(room, extra))
+	back_to(decor_shop.bind(room, extra))
 	var sku = Furn.variant(k, index)
 	var id = Furn.sku_for(game.me, k, index)
 	var owned = id == "" or game.me.get("furniture", {}).has(id)
@@ -374,9 +413,7 @@ func product(id):
 	quantity = 1
 	result_text = ""
 	screen("Строймагазин")
-	var back = body.get_child(0).get_child(0)
-	back.pressed.disconnect(home)
-	back.pressed.connect(materials)
+	back_to(materials)
 	var art = TextureRect.new()
 	art.texture = Art.product(id)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -463,9 +500,7 @@ var social_result = ""
 var list_page = 0
 
 func back_to(fn):
-	var back = body.get_child(0).get_child(0)
-	back.pressed.disconnect(home)
-	back.pressed.connect(fn)
+	back_action = fn
 
 func neighbours(offset = 0):
 	screen("Жители")
@@ -677,8 +712,41 @@ func family_cmd(op):
 	social_seq = int(game.me.seq) + 1
 	game.command("family:" + op)
 
-func family_button(title, op):
-	key(body, title, family_cmd.bind(op), "146f63")
+func family_button(title, op, parent: Control = body):
+	key(parent, title, family_cmd.bind(op), "146f63")
+
+func family_card(parent: Control, resident: Dictionary, role: String, details: String, on_select := Callable()):
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = UI_PANEL
+	style.border_color = Color("416372")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 8.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	var face = preload("res://portrait.gd").new()
+	face.custom_minimum_size = Vector2(58, 57)
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(face)
+	face.configure(resident, game.palette)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	var heading := line(role, 13, text) as Label
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	heading.add_theme_color_override("font_color", UI_MINT)
+	for value in [[str(resident.get("name", "—")), 17], [details, 14]]:
+		var desc := line(value[0], value[1], text) as Label
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if on_select.is_valid(): key(text, "Открыть", on_select, "263e49")
+
 
 func house(section = 0):
 	house_page = section
@@ -693,11 +761,16 @@ func house(section = 0):
 	var m = int(game.latest.minutes)
 	match section:
 		0:
-			line("Вы • " + p.name, 17)
-			line(h.other.name + " • " + h.activity, 15)
-			family_button("Сменить персонажа", "switch")
+			var members = mail_scroll()
+			members.name = "FamilyMembers"
+			var relationship: String = ["Живём вместе", "Кольца куплены", "Помолвка", "В браке"][clampi(int(h.stage), 0, 3)]
+			line(relationship, 14, members)
+			family_card(members, p, "ВЫ", "%d лет" % p.get("age", 18))
+			family_card(members, h.other, "ПАРТНЁР", "%d лет  ·  %s" % [h.other.get("age", 18), h.activity])
+			family_button("Сменить персонажа", "switch", members)
 			for j in range(1, 6):
-				key(body, ["", "Общий бюджет", "Вдвоём  ♥ %d" % h.love, "Дети • %d" % h.children.size(), "История семьи", "Домашние дела"][j], house.bind(j))
+				key(members, ["", "Общий бюджет", "Вдвоём  ♥ %d" % h.love, "Дети • %d" % h.children.size(), "История семьи", "Домашние дела"][j], house.bind(j))
+
 		1:
 			line("В кассе   %d ₽" % h.fund, 22)
 			line("У вас   %d ₽" % p.cash)
@@ -716,31 +789,24 @@ func house(section = 0):
 				line("Расходы из общей кассы", 14)
 				family_button(["Кольца • 500 ₽", "Предложить брак", "Свадьба • 1000 ₽"][h.stage], ["rings", "propose", "wedding"][h.stage])
 		3:
-			key(body, "Семейное древо", house.bind(8))
-			for child in h.children:
-				var age = int((m - child.born) / 1440)
-				var row = HBoxContainer.new()
-				body.add_child(row)
-				var face = preload("res://portrait.gd").new()
-				row.add_child(face)
-				face.custom_minimum_size = Vector2(48, 50)
-				face.configure(child, game.palette)
-				var caption = Label.new()
-				caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				caption.clip_text = true
-				caption.text = child.name + "\n" + ("Младенец" if age < 3 else ("Ребёнок" if age < 12 else ("Подросток" if age < 18 else "Взрослый")))
-				row.add_child(caption)
-				key(row, "Выбрать", select_child.bind(h.children.find(child)))
-			if h.children: family_button("Заняться детьми", "care")
+			var children = mail_scroll()
+			key(children, "Семейное древо", house.bind(8))
+			for index in range(h.children.size()):
+				var child: Dictionary = h.children[index]
+				var age := maxi(0, int((m - child.born) / 1440))
+				var stage := "Младенец" if age < 3 else ("Ребёнок" if age < 12 else ("Подросток" if age < 18 else "Взрослый"))
+				family_card(children, child, "РЕБЁНОК", "%s · %d г." % [stage, age], select_child.bind(index))
+			if h.children: family_button("Заняться детьми", "care", children)
 			if h.has("due_birth"):
-				if h.due_birth > m: line("До рождения • %d ч" % ceili((h.due_birth - m) / 60.0))
+				if h.due_birth > m: line("До рождения • %d ч" % ceili((h.due_birth - m) / 60.0), 17, children)
 				else:
 					var field = LineEdit.new()
 					field.placeholder_text = "Имя ребёнка"
 					field.max_length = 16
-					body.add_child(field)
-					key(body, "Выбрать имя", func(): family_cmd("birth:" + field.text))
-			elif h.children.size() < 2: family_button("Планировать ребёнка", "plan")
+					children.add_child(field)
+					key(children, "Выбрать имя", func(): family_cmd("birth:" + field.text))
+			elif h.children.size() < 2: family_button("Планировать ребёнка", "plan", children)
+
 		4:
 			for event in h.memory.slice(0, 6):
 				line("День %d • %s" % [1 + int(event[0] / 1440), event[1]], 15)
@@ -772,13 +838,17 @@ func house(section = 0):
 				if pair[0] == "lesson" and age < 3: continue
 				family_button(pair[1], "child:%d:%s" % [selected_child, pair[0]])
 		8:
-			line(p.name + "  +  " + h.other.name)
+			var tree = mail_scroll()
+			line("Родители", 14, tree)
+			line(p.name + "  +  " + h.other.name, 17, tree)
+			if h.children: line("↓  Дети", 14, tree)
 			for child in h.children:
-				line("└ " + child.name + " • " + str(int((m - child.born) / 1440)) + " г.")
-				line("Родители при рождении • " + " и ".join(child.parents), 14)
-			if not h.children: line("Детей пока нет")
-			if preload("res://household.gd").generation_ready(p, m): key(body, "Смена поколений", house.bind(10))
-			if p.has("lineage"): key(body, "Предки", ancestry.bind(0))
+				family_card(tree, child, "РЕБЁНОК", "%d г." % maxi(0, int((m - child.born) / 1440)))
+				line("Родители при рождении • " + " и ".join(child.parents), 14, tree)
+			if not h.children: line("Детей пока нет", 15, tree)
+			if preload("res://household.gd").generation_ready(p, m): key(tree, "Смена поколений", house.bind(10))
+			if p.has("lineage"): key(tree, "Предки", ancestry.bind(0))
+
 		9:
 			line("Выберите свидетеля")
 			var count = 0
@@ -796,6 +866,7 @@ func house(section = 0):
 
 func ancestry(offset):
 	screen("Предки")
+	back_to(house.bind(8))
 	var tree = game.me.lineage.duplicate()
 	tree.reverse()
 	for generation in tree.slice(offset, offset + 3):

@@ -1,11 +1,22 @@
 extends Control
+const INK := Color("101d26")
+const PANEL := Color("192c38")
+const MINT := Color("8fe0ca")
+const TEXT := Color("edf9f8")
+const MUTED := Color("a8c4c9")
+static var app_icons := {}
 var clock = ""
+var transition: Tween
+var surface_styles := {}
 
 func rounded(rect, radius, color):
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(color)
-	style.set_corner_radius_all(radius)
-	draw_style_box(style, rect)
+	var key = [radius, color]
+	if not surface_styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(color)
+		style.set_corner_radius_all(radius)
+		surface_styles[key] = style
+	draw_style_box(surface_styles[key], rect)
 var phone
 var desk = Control.new()
 var shade = ColorRect.new()
@@ -23,7 +34,7 @@ var day = 1
 func hit(parent, x, y, w, h, fn):
 	var b = Button.new()
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.position = Vector2(x, y)
 	b.size = Vector2(w, h)
 	b.pressed.connect(fn)
@@ -61,9 +72,14 @@ func setup(p):
 	if p.game.me.has("household"):
 		apps.append(["Семья", p.house, "ff9969", "ef337b", "M12 21L4 13C-2 5 7 1 12 7C17 1 26 5 20 13Z"])
 	for a in apps:
+		if app_icons.has(a[0]):
+			textures.append(app_icons[a[0]])
+			continue
 		var img = Image.new()
 		img.load_svg_from_string("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\" viewBox=\"0 0 32 32\"><defs><linearGradient id=\"a\" x2=\"70%%\" y2=\"100%%\"><stop stop-color=\"#%s\"/><stop offset=\"1\" stop-color=\"#%s\"/></linearGradient></defs><rect width=\"32\" height=\"32\" rx=\"10\" fill=\"url(#a)\"/><path transform=\"translate(4 4)\" d=\"%s\" fill=\"none\" stroke=\"white\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>" % [a[2], a[3], a[4]])
-		textures.append(ImageTexture.create_from_image(img))
+		var icon := ImageTexture.create_from_image(img)
+		app_icons[a[0]] = icon
+		textures.append(icon)
 	add_child(desk)
 	desk.position = Vector2(8, 36)
 	desk.size = Vector2(288, 526)
@@ -74,11 +90,27 @@ func setup(p):
 	search.placeholder_text = "Поиск приложений"
 	search.clear_button_enabled = true
 	search.text_changed.connect(filter_apps)
-	hit(self, 10, 6, 284, 30, show_shade)
-	glyph(hit(self, 10, 565, 92, 31, drawer.bind(true)), "M6 5V19M12 5V19M18 5V19", 36, 5, 20)
-	glyph(hit(self, 106, 565, 92, 31, p.home), "M7 4H17Q20 4 20 7V17Q20 20 17 20H7Q4 20 4 17V7Q4 4 7 4Z", 36, 5, 20)
-	glyph(hit(self, 202, 565, 92, 31, back), "M15 4L7 12L15 20", 36, 5, 20)
+	var status = hit(self, 10, 6, 284, 30, show_shade)
+	status.tooltip_text = "Быстрые действия и уведомления"
+	var recent_button = hit(self, 10, 548, 92, 46, drawer.bind(true))
+	var home_button = hit(self, 106, 548, 92, 46, p.home)
+	var back_button = hit(self, 202, 548, 92, 46, back)
+	recent_button.tooltip_text = "Недавние приложения"
+	home_button.tooltip_text = "Главный экран телефона"
+	back_button.tooltip_text = "Назад"
+	glyph(recent_button, "M6 5V19M12 5V19M18 5V19", 36, 12, 20)
+	glyph(home_button, "M7 4H17Q20 4 20 7V17Q20 20 17 20H7Q4 20 4 17V7Q4 4 7 4Z", 36, 12, 20)
+	glyph(back_button, "M15 4L7 12L15 20", 36, 12, 20)
 	setup_shade()
+
+func animate_content(content: Control):
+	if transition and transition.is_valid(): transition.kill()
+	desk.modulate.a = 1.0
+	phone.body.modulate.a = 1.0
+	if phone.game.get("reduced_motion") == true: return
+	content.modulate.a = 0.82
+	transition = create_tween()
+	transition.tween_property(content, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func reset_view():
 	gesture_pointer = -2
@@ -92,7 +124,7 @@ func back():
 	if shade.visible: shade.hide()
 	elif mode == "home": phone.hide()
 	elif mode != "": phone.home()
-	elif phone.body.get_child_count(): phone.body.get_child(0).get_child(0).pressed.emit()
+	else: phone.back_in_app()
 
 func launch(i):
 	recent.erase(i)
@@ -101,9 +133,10 @@ func launch(i):
 
 func tile(i, x, y):
 	var b = hit(grid, x, y, 72, 72, launch.bind(i))
+	b.tooltip_text = apps[i][0]
 	b.draw.connect( func():
 		b.draw_texture_rect(textures[i], Rect2(14, 3, 44, 44), false)
-		caption(b, apps[i][0], 0, 63, 72)
+		caption(b, apps[i][0], 0, 63, 72, 12, TEXT)
 		if i == 1 and unread:
 			b.draw_circle(Vector2(56, 8), 10, Color("ff542e"))
 			caption(b, str(min(unread, 99)), 46, 12, 20, 11))
@@ -122,22 +155,23 @@ func desktop():
 	unread = 0
 	for id in phone.Mail.ids(phone.game.me): unread += phone.Mail.contact(phone.game.me, id).get("unread", 0)
 	for i in range(4):
-		tile(i, i * 72, 449)
-		tile(i + 4, i * 72, 260)
-	tile(8, 216, 179)
-	tile(9, 144, 179)
-	tile(14, 72, 179)
-	var pill = hit(grid, 10, 351, 268, 38, drawer)
+		tile(i, i * 72, 424)
+	var favourites := [9, 8, 5, 7, 4, 6, 14, 15 if apps.size() > 15 else 10]
+	for i in range(favourites.size()):
+		tile(favourites[i], i % 4 * 72, 155 + (i / 4) * 79)
+	var pill = hit(grid, 10, 103, 268, 45, drawer)
+	pill.tooltip_text = "Найти приложение"
 	pill.draw.connect( func():
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color("eff6ff")
-		style.set_corner_radius_all(19)
-		pill.draw_style_box(style, Rect2(0, 0, 268, 38))
-		caption(pill, "Поиск приложений", 0, 24, 268, 14, Color("465570")))
-	glyph(pill, "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21", 12, 8, 22, "#287ac5")
-	var more = hit(grid, 52, 391, 184, 52, drawer)
-	more.draw.connect( func(): caption(more, "Все приложения", 0, 41, 184))
-	glyph(more, "M5 15L12 8L19 15", 82, 3, 20)
+		var style := StyleBoxFlat.new()
+		style.bg_color = PANEL
+		style.set_corner_radius_all(14)
+		pill.draw_style_box(style, Rect2(0, 0, 268, 45))
+		caption(pill, "Поиск приложений", 18, 28, 250, 15, TEXT))
+	glyph(pill, "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21", 13, 11, 22, "#8fe0ca")
+	var more = hit(grid, 48, 345, 192, 48, drawer)
+	more.tooltip_text = "Открыть полный список"
+	more.draw.connect( func(): caption(more, "Все приложения  ↑", 0, 29, 192, 15, MINT))
+	animate_content(desk)
 
 func drawer(history = false):
 	phone.home()
@@ -158,6 +192,7 @@ func filter_apps(q):
 		n += 1
 	if not n:
 		var empty = hit(grid, 0, 100, 288, 52, drawer)
+		empty.disabled = true
 		empty.draw.connect( func(): caption(empty, "Нет недавних приложений" if mode == "recent" else "Ничего не найдено", 0, 28, 288, 15))
 
 func setup_shade():
@@ -168,19 +203,19 @@ func setup_shade():
 	shade.hide()
 	shade.draw.connect( func():
 		var style = StyleBoxFlat.new()
-		style.bg_color = Color("fafbfc")
+		style.bg_color = PANEL
 		style.set_corner_radius_all(18)
-		shade.draw_style_box(style, Rect2(0, 0, 290, 275))
-		caption(shade, clock + "    |    День " + str(day), 12, 26, 150, 14, Color("273342"))
-		caption(shade, "Яркость", 9, 234, 66, 13, Color("384357"))
-		shade.draw_line(Vector2(126, 265), Vector2(164, 265), Color.GRAY, 3))
+		shade.draw_style_box(style, Rect2(0, 0, 290, 318))
+		caption(shade, clock + "    |    День " + str(day), 12, 26, 150, 14, TEXT)
+		caption(shade, "Яркость", 9, 234, 66, 13, MUTED)
+		shade.draw_line(Vector2(126, 309), Vector2(164, 309), MUTED, 3))
 	for j in range(8):
 		var i = [1, 11, 4, 0, 2, 3, 5, 8][j]
 		var b = hit(shade, 1 + j % 4 * 72, 43 + j / 4 * 79, 72, 72, launch.bind(i))
-		glyph(b, apps[i][4], 23, 6, 26, "#079fca")
+		glyph(b, apps[i][4], 23, 6, 26, "#8fe0ca")
 		b.draw.connect( func():
 			b.draw_line(Vector2(10, 40), Vector2(62, 40), Color("d5dade"))
-			caption(b, apps[i][0], 0, 58, 72, 12, Color("202c39")))
+			caption(b, apps[i][0], 0, 58, 72, 12, TEXT))
 	var slider = HSlider.new()
 	slider.min_value = 35
 	slider.value = 100
@@ -188,8 +223,13 @@ func setup_shade():
 	slider.size = Vector2(191, 40)
 	shade.add_child(slider)
 	slider.value_changed.connect( func(v): dim.color = Color(0, 0, 0, 1 - v / 100.0))
-	hit(shade, 0, 252, 290, 336, shade.hide)
-	glyph(hit(shade, 232, 0, 52, 40, shade.hide), "M5 5L19 19M5 19L19 5", 15, 9, 22, "#334455")
+	if phone.game.has_method("open_notifications"):
+		var history = hit(shade, 13, 250, 264, 48, func():
+			phone.hide()
+			phone.game.open_notifications())
+		history.text = "История уведомлений"
+	hit(shade, 0, 318, 290, 270, shade.hide)
+	glyph(hit(shade, 232, 0, 52, 40, shade.hide), "M5 5L19 19M5 19L19 5", 15, 9, 22, "#edf9f8")
 	add_child(dim)
 	dim.position = shade.position
 	dim.size = shade.size
@@ -212,22 +252,24 @@ func _input(e):
 		return
 	if e.pressed:
 		if gesture_pointer != -2 or not Rect2(Vector2.ZERO, size).has_point(e.position): return
+		if not shade.visible and mode != "home" and e.position.y >= 36: return
 		gesture_pointer = pointer
 		start = e.position
 		return
 	if pointer != gesture_pointer: return
 	gesture_pointer = -2
 	if e.canceled: return
-	apply_swipe(e.position)
+	if apply_swipe(e.position): get_viewport().set_input_as_handled()
 
-func apply_swipe(position):
+func apply_swipe(position) -> bool:
 	var delta = position - start
-	if abs(delta.y) < 46 or abs(delta.y) < abs(delta.x): return
-	if shade.visible:
-		if delta.y < 0: shade.hide()
+	if abs(delta.y) < 46 or abs(delta.y) < abs(delta.x): return false
+	if shade.visible and delta.y < 0: shade.hide()
+	elif shade.visible: return false
 	elif delta.y > 0 and (start.y < 36 or mode == "home"): show_shade()
 	elif mode == "home" and delta.y < 0: drawer()
-	elif mode == "drawer" and delta.y > 0: phone.home()
+	else: return false
+	return true
 
 func _process(_dt):
 	if not phone or phone.game.latest.is_empty(): return
@@ -240,21 +282,16 @@ func _process(_dt):
 		shade.queue_redraw()
 
 func _draw():
-	rounded(Rect2(0, 0, 304, 602), 28, "8995aa")
-	rounded(Rect2(2, 2, 300, 598), 26, "050812")
-	rounded(Rect2(6, 6, 292, 590), 22, "040b27")
-	var dark = mode != "home"
-	for y in range(26, 577, 3):
-		var t = float(y - 26) / 550
-		var base = Color("030923").lerp(Color("06487f"), sin(t * t * PI))
-		if dark: base = base.darkened(0.68)
-		draw_rect(Rect2(6, y, 292, 3), base)
-	for i in range(4): draw_rect(Rect2(196 + i * 4, 24 - i * 3, 2, 2 + i * 3), Color.WHITE)
-	rounded(Rect2(219, 16, 18, 10), 2, "ffffff")
-	draw_rect(Rect2(237, 19, 2, 4), Color.WHITE)
-	rounded(Rect2(221, 18, 12, 6), 1, "143954")
-	caption(self, clock, 241, 26, 47, 13)
-	if mode == "recent": caption(self, "Недавние", 0, 70, 304, 18)
+	rounded(Rect2(0, 0, 304, 602), 28, "395463")
+	rounded(Rect2(2, 2, 300, 598), 26, "0a1117")
+	rounded(Rect2(6, 6, 292, 590), 22, INK)
+	rounded(Rect2(10, 38, 284, 508), 16, PANEL if mode == "home" else INK)
+	rounded(Rect2(10, 550, 284, 42), 14, PANEL)
+	draw_line(Vector2(19, 35), Vector2(285, 35), Color("375261"), 1)
+	caption(self, "CHRONICLE", 16, 26, 95, 11, MINT)
+	caption(self, clock, 237, 26, 48, 13, TEXT)
+	if mode == "recent": caption(self, "Недавние приложения", 16, 73, 272, 18, TEXT)
 	if mode == "home":
-		caption(self, clock, 0, 125, 304, 44)
-		caption(self, "День %d   •   Городская сеть" % day, 0, 151, 304, 14)
+		caption(self, clock, 14, 105, 276, 42, TEXT)
+		caption(self, "День %d   •   Городская сеть" % day, 14, 128, 276, 13, MINT)
+		rounded(Rect2(10, 449, 284, 86), 15, "213943")
