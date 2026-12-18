@@ -107,7 +107,7 @@ func setup(g, n, finish, live):
 		actor = g.person("", int(g.me.look), g.me.style)
 		actor.reparent(stage, false)
 		actor.position = Vector3(I.entry(plan).x, 0.1, I.entry(plan).y)
-		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	else: view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 const I = preload("res://interior.gd")
