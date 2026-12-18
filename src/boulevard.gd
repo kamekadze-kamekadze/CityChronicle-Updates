@@ -217,13 +217,15 @@ func park():
 		box(game, x, 0.53, 16, 0.78, 0.15, 2.25, "aa5b35")
 		box(game, x + sign(x) * 0.32, 0.87, 16, 0.13, 0.66, 2.25, "af6743")
 		for z in [15.25, 16.75]: box(game, x, 0.26, z, 0.65, 0.49, 0.16, "323e40")
+	var park_leaves := SphereMesh.new()
+	park_leaves.radial_segments = 10
+	park_leaves.rings = 5
 	for v in City.TREES:
 		box(game, v.x, 1, v.y, 0.32, 2, 0.32, "704d3c", true)
 		for i in range(3):
 			var leaf = box(game, v.x + sin(i * 2.1) * 0.54, 2.25 + i * 0.47, v.y + cos(i * 2.1) * 0.42, 1.9, 1.9, 1.9, ["376950", "548546", "84ad4e"][i])
-			leaf.mesh = SphereMesh.new()
-			leaf.mesh.radial_segments = 10
-			leaf.mesh.rings = 5
+			leaf.mesh = park_leaves
+			leaf.set_meta("distant_decor", true)
 			leaf.scale.y = 1.02
 	for i in range(14):
 		var x = -3.3 + i * 0.5

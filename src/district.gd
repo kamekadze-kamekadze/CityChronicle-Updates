@@ -4,7 +4,7 @@ var glow = []
 var roofs = {}
 var rain = CPUParticles3D.new()
 var weather = "Ясно"
-var quality = 1
+var rain_count := 560
 var covers
 var screen_mesh
 var cupboard
@@ -173,6 +173,9 @@ func update(g, m, place):
 	if not g.me.is_empty():
 		covers.visible = g.me.get("made", true)
 		covers.material_override.albedo_color = Color(["c76f53", "428e86", "706da6", "ba8541", "50668b"][maxi(0, int(g.me.room) - 1) % 5])
+	if rain.amount != maxi(1, rain_count):
+		rain.amount = maxi(1, rain_count)
+		clock = -1
 	if clock == m: return
 	clock = m
 	var hour = fmod(m, 1440) / 60.0
@@ -189,9 +192,9 @@ func update(g, m, place):
 	env.ambient_light_color = Color("93afef").lerp(Color("fff7ec"), day)
 	env.background_color = Color("19274d").lerp(Color("a9ddea"), day).lerp(Color("f39473"), dusk * 0.7)
 	for l in lamps:
-		l.visible = day < 0.95 and quality > 0
+		l.visible = day < 0.95
 		l.light_energy = 2.3 * (1 - day)
 	for mat in glow:
 		mat.emission_enabled = true
 		mat.emission = Color("ffbf64") * (1 - day)
-	rain.emitting = state == 2 and quality > 0
+	rain.emitting = state == 2 and rain_count > 0

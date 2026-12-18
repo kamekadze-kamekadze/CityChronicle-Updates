@@ -56,7 +56,9 @@ var title = Label.new()
 var notice_time = 0.0
 var notice_text = ""
 var toast = Label.new()
-var page_names = {"network": "Сетевая игра", "host": "Создать игру", "join": "Подключение", "solo": "Одиночная игра", "options": "Настройки", "web": "Через интернет", "backups": "Копии мира", "updates": "Обновления"}
+var graphics_settings = preload("res://graphics_settings.gd").new()
+var distant_decor: Array[GeometryInstance3D] = []
+var page_names = {"graphics": "Графика", "network": "Сетевая игра", "host": "Создать игру", "join": "Подключение", "solo": "Одиночная игра", "options": "Настройки", "web": "Через интернет", "backups": "Копии мира", "updates": "Обновления"}
 var status = Label.new()
 var message = Label.new()
 var address = LineEdit.new()
@@ -257,14 +259,15 @@ func street():
 	caption(self, Vector3(-3.5, 1.4, -1.8), "3")
 	block(self, Vector3(7, 0.42, -3), Vector3(3, 0.75, 2), "fff1d9")
 	block(self, Vector3(7, 0.82, -2.6), Vector3(3, 0.15, 1.25), "5499ad")
+	var street_leaves := SphereMesh.new()
+	street_leaves.radial_segments = 9
+	street_leaves.rings = 5
 	for x in [-12, -9, -3, 3, 9, 12]:
 		block(self, Vector3(x, 1, 5), Vector3(0.3, 2, 0.3), "795539")
 		for off in [Vector3( - 0.46, 2.3, 0.15), Vector3(0.5, 2.42, 0), Vector3(0, 3.06, 0)]:
 			var canopy = block(self, Vector3(x, 0, 5) + off, Vector3(1.82, 1.93, 1.72), "498252" if off.y < 3 else "6a994d")
-			var sphere = SphereMesh.new()
-			sphere.radial_segments = 9
-			sphere.rings = 5
-			canopy.mesh = sphere
+			canopy.mesh = street_leaves
+			canopy.set_meta("distant_decor", true)
 			canopy.scale.y = 0.98
 	block(self, Vector3(0, 0.45, -2), Vector3(3, 0.9, 3), "fff5df", true)
 	block(self, Vector3(0, 0.91, -2), Vector3(2.7, 0.08, 2.7), "49aebd", true)
@@ -302,6 +305,8 @@ func _ready():
 	StaticVisuals.bake(self, street_decor, apartment, 16.0)
 	district.bake_scenery(self)
 	boulevard.bake_scenery()
+	for node in get_children():
+		if node is GeometryInstance3D and node.has_meta("distant_decor"): distant_decor.append(node)
 	handling.build(self)
 	district.update(self, 480, "")
 	marker = block(self, Vector3.ZERO, Vector3(0.62, 0.03, 0.62), "ffcf42", true)
@@ -379,14 +384,16 @@ func _ready():
 	profile.load("user://local.cfg")
 	sensitivity = profile.get_value("settings", "sensitivity", 1.0)
 	tutorial = profile.get_value("settings", "tutorial", true)
-	$Sun.shadow_enabled = profile.get_value("settings", "shadows", true)
+	graphics_settings.read(profile)
+	graphics_settings.changed.connect(apply_graphics)
+	apply_graphics()
 	camera.size = profile.get_value("settings", "zoom", 15.0)
 
 	title.text = "Городская хроника"
 	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", Color("ffe3af"))
 	menu.add_child(title)
-	for id in ["main", "network", "solo", "host", "join", "web", "options", "backups", "updates"]:
+	for id in ["main", "network", "solo", "host", "join", "web", "options", "graphics", "backups", "updates"]:
 		var box = VBoxContainer.new()
 		box.add_theme_constant_override("separation", 9)
 		menu.add_child(box)
@@ -438,21 +445,18 @@ func _ready():
 	button(pages.web, "Создать интернет-игру", internet.bind(true))
 	button(pages.web, "Войти по коду", internet.bind(false))
 	var options = pages.options
-	var quality = OptionButton.new()
-	for label in ["Графика • Низкая", "Графика • Средняя", "Графика • Высокая", "Графика • Ультра"]: quality.add_item(label)
-	quality.custom_minimum_size.y = 48
-	options.add_child(quality)
-	quality.select(profile.get_value("settings", "quality", 1))
-	quality.item_selected.connect(setting.bind("quality"))
-	set_quality(quality.selected)
+	button(options, "Графика", screen.bind("graphics"))
+	var graphics_menu = preload("res://graphics_menu.gd").new()
+	pages.graphics.add_child(graphics_menu)
+	graphics_menu.build(graphics_settings)
+	button(pages.graphics, "Назад", back)
 	note(options, "Настройки игры")
-	for entry in [["shadows", "Тени", $Sun.shadow_enabled], ["tutorial", "Обучение при входе", tutorial]]:
-		var cb = CheckButton.new()
-		cb.text = entry[1]
-		cb.custom_minimum_size.y = 50
-		cb.button_pressed = entry[2]
-		cb.toggled.connect(setting.bind(entry[0]))
-		options.add_child(cb)
+	var tutorial_toggle := CheckButton.new()
+	tutorial_toggle.text = "Обучение при входе"
+	tutorial_toggle.custom_minimum_size.y = 50
+	tutorial_toggle.button_pressed = tutorial
+	tutorial_toggle.toggled.connect(setting.bind("tutorial"))
+	options.add_child(tutorial_toggle)
 	for entry in [["sensitivity", "Чувствительность камеры", 0.4, 2.0, 0.1, sensitivity], ["zoom", "Начальный масштаб камеры", 10, 24, 1, camera.size]]:
 		note(options, entry[1])
 		var slider = HSlider.new()
@@ -499,15 +503,13 @@ func setting(value, key):
 	profile.set_value("settings", key, value)
 	profile.save("user://local.cfg")
 	match key:
-		"shadows": $Sun.shadow_enabled = value
 		"tutorial": tutorial = value
 		"sensitivity": sensitivity = value
 		"zoom": camera.size = value
-		"quality": set_quality(value)
 
 func screen(id):
 	page = id
-	menu.position.y = 58 if id == "main" else (10 if id in ["web", "options"] else 42)
+	menu.position.y = 58 if id == "main" else (10 if id in ["web", "options", "graphics"] else 42)
 	title.text = "Городская\nхроника" if id == "main" else page_names.get(id, "Меню")
 	title.add_theme_font_size_override("font_size", 52 if id == "main" else 32)
 	title.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
@@ -539,7 +541,7 @@ func back():
 		if me.is_empty(): get_tree().reload_current_scene.call_deferred()
 		else: exit_world()
 	elif page != "main":
-		screen("network" if page in ["host", "join", "web"] else ("solo" if page == "backups" else "main"))
+		screen("network" if page in ["host", "join", "web"] else ("solo" if page == "backups" else ("options" if page == "graphics" else "main")))
 	else: get_tree().quit()
 
 func exit_world():
@@ -1453,11 +1455,19 @@ func confirm_restore(record):
 		if not box.visible: box.queue_free())
 	box.popup_centered(Vector2i(540, 210))
 
-func set_quality(index):
-	district.quality = index
-	district.clock = -1
-	get_viewport().scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][index]
-	get_viewport().msaa_3d = [0, 0, 1, 2][index]
+func apply_graphics():
+	var quality: Dictionary = graphics_settings.values
+	var sun: DirectionalLight3D = $Sun
+	sun.shadow_enabled = quality.shadows > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality.shadows == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = quality.shadow_distance
+	get_viewport().scaling_3d_scale = quality.scale / 100.0
+	get_viewport().msaa_3d = quality.msaa
+	Engine.max_fps = quality.fps
+	for node in distant_decor:
+		node.visibility_range_end = quality.decor
+	district.rain_count = quality.weather
+	district.update(self, int(latest.get("minutes", 480)), me.get("place", ""))
 
 func setup_life(theme):
 	for box in [tools_bar, panel, upcoming]:

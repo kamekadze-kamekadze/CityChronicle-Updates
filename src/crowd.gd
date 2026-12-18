@@ -177,7 +177,8 @@ func tick(game, dt, focus):
 			var dist = center.distance_squared_to(position(c, age))
 			if dist < 625: nearby.append([dist, c])
 		nearby.sort_custom(closer)
-	var max_count = 14 if game.district.quality == 0 else LIMIT
+	var distant_budget: int = game.graphics_settings.values.crowd
+	var distant_count := 0
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
 	visible_positions.clear()
@@ -206,7 +207,10 @@ func tick(game, dt, focus):
 				var dir = hero.position - pos
 				yaw = atan2(dir.x, dir.z)
 		if pos.z >= 6.3 and pos.z <= 11.3 or absf(pos.z + 23.5) < 2.25: crossing.append(pos)
-		if visible_positions.size() >= max_count: continue
+		if visible_positions.size() >= LIMIT: continue
+		if c[4] != talking and pos.distance_squared_to(focus) > 100.0:
+			if distant_count >= distant_budget: continue
+			distant_count += 1
 		visible_positions.append(pos)
 		visible_ids.append(c[4])
 		draw_person(pos, yaw, c[4], 0.0 if c[4] == talking or known.has(c[4]) else age * c[3] * 5.4)

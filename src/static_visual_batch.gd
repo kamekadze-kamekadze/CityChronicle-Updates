@@ -20,7 +20,7 @@ static func bake(parent: Node3D, candidates: Array, excluded: Array, cell_size :
 		var cell := Vector2i.ZERO
 		if cell_size > 0:
 			cell = Vector2i(floori(node.position.x / cell_size), floori(node.position.z / cell_size))
-		var key = [geometry, cell, node.cast_shadow, node.layers, material.roughness, material.metallic]
+		var key = [geometry, cell, node.cast_shadow, node.layers, material.roughness, material.metallic, node.has_meta("distant_decor")]
 		if not groups.has(key): groups[key] = []
 		groups[key].append(node)
 	for key in groups:
@@ -40,6 +40,7 @@ static func bake(parent: Node3D, candidates: Array, excluded: Array, cell_size :
 		visual.multimesh = multi
 		visual.cast_shadow = key[2]
 		visual.layers = key[3]
+		if key[6]: visual.set_meta("distant_decor", true)
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = key[4]
