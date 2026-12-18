@@ -1024,7 +1024,7 @@ func show_world(d):
 	update_queue()
 	status.text = "%d ₽   ·   %02d:%02d" % [me.cash, m / 60 % 24, m % 60]
 	if d.players.size() == 1: speed.text = "Обычное ×1" if d.get("fast", false) else "Ускорить ×3"
-	action_btn.text = (Housing.address(me.porch) if me.place == "porch" else (("Дом" if me.room >= 30 else "Квартира") if me.place == "home" and me.room else City.PLACES.get(me.place, ["Улица"])[0])) + "  •  Действия"
+	action_btn.tooltip_text = Housing.address(me.porch) if me.place == "porch" else (("Дом" if me.room >= 30 else "Квартира") if me.place == "home" and me.room else City.PLACES.get(me.place, ["Улица"])[0])
 	message.text = me.msg
 	for actor in people.values(): actor.hide()
 	marker.hide()
@@ -1596,7 +1596,7 @@ func setup_life(theme):
 	street_btn.theme = theme
 	street_btn.hide()
 	action_btn = button(quick, "Действия", toggle_actions)
-	action_btn.custom_minimum_size.x = 155
+	action_btn.custom_minimum_size.x = 105
 	action_btn.clip_text = true
 	var map_button = button(quick, "Карта", show_map)
 	var gold = StyleBoxFlat.new()

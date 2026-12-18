@@ -48,6 +48,7 @@ func run():
 	if g.me.is_empty():
 		quit(3)
 		return
+	check(g.action_btn.text == "Действия" and not g.action_btn.tooltip_text.is_empty(), "action label stays readable by separating location")
 	var press_at = g.tools_bar.position + Vector2(20, 20)
 	finger(g, 1, press_at, true)
 	finger(g, 2, Vector2(470, 250), true)
