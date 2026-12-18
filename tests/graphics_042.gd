@@ -55,5 +55,26 @@ func run():
 	check(other.values.fps == 60 and other.values.msaa == 0, "out of range values validated")
 	settings.choose("medium")
 	check(Engine.max_fps == 60, "reset default")
+	g.tutorial = false
+	g.capital.select(2)
+	g.open_world(false)
+	check(g.running, "open isolated world")
+	var crowd = g.boulevard.crowd
+	var world_before = g.host_server.world.duplicate(true)
+	var focus := Vector3(0, 0, 4)
+	settings.choose("high")
+	crowd.refresh = 0.0
+	crowd.pose_delay = 0.0
+	crowd.tick(g, 0.0, focus)
+	var crossings: Array = crowd.crossing.duplicate()
+	var count_high: int = crowd.visible_ids.size()
+	check(count_high > 0, "fixture has populated crowd")
+	settings.choose("low")
+	crowd.refresh = 0.0
+	crowd.pose_delay = 0.0
+	crowd.tick(g, 0.0, focus)
+	check(crowd.crossing == crossings, "traffic sees same crossing positions")
+	check(crowd.visible_ids.size() <= count_high and count_high > 0, "limit applies only to distant model budget")
+	check(g.host_server.world == world_before, "preset does not write host simulation")
 	print("PASS graphics 0.4.2" if errors == 0 else "FAIL graphics: %s" % errors)
 	quit(0 if errors == 0 else 1)

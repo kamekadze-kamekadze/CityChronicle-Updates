@@ -6,6 +6,12 @@ func _initialize():
 		return
 	run.call_deferred()
 
+func viewport_count(node: Node) -> int:
+	var count := int(node is SubViewport)
+	for child in node.get_children():
+		count += viewport_count(child)
+	return count
+
 func run():
 	change_scene_to_file("res://main.tscn")
 	await process_frame
@@ -18,6 +24,7 @@ func run():
 	var host = game.host_server
 	var key = host.owner
 	game.show_world(host.request({"key": key, "seq": 1, "action": "test_cash_30"}))
+	var stable_viewports := -1
 	for i in range(12):
 		var seq = host.world.players[key].seq + 1
 		var enter = host.request({"key": key, "seq": seq, "action": "estate:rent:1"})
@@ -44,5 +51,11 @@ func run():
 		if is_instance_valid(overlay):
 			print("FAIL old apartment retained after exit")
 			quit(8); return
+		var now := viewport_count(game)
+		if i == 0: stable_viewports = now
+		if now != stable_viewports:
+			print("FAIL retained viewport at round ", i)
+			quit(9); return
+		print("LIFECYCLE ", i, " static_bytes=", OS.get_static_memory_usage(), " resources=", Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), " viewports=", now)
 	print("PASS 12 apartment/catalog open and free cycles")
 	quit()
