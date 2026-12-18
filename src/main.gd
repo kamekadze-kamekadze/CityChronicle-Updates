@@ -573,7 +573,7 @@ func internet(create):
 	link = RelayLink.new()
 	var room = invite.text.strip_edges().to_lower()
 	link.start(url, room)
-	if link.error:
+	if link.error and (create or not link.disconnected):
 		failure(link.error)
 		link = null
 		return
@@ -771,18 +771,21 @@ func update_connection_status():
 	connection_bar.visible = visible_status
 	if not visible_status: return
 	cancel_connection.visible = session.active() and (me.is_empty() or session.attempts > 0)
+	var status_text: String
 	if session.attempts > 0:
 		var seconds = maxi(1, ceili((session.retry_at - Time.get_ticks_msec()) / 1000.0))
-		connection_label.text = "%s · повтор через %d с" % [session.reason, seconds] if not session.ready(Time.get_ticks_msec()) else "Восстанавливаем связь…"
+		status_text = "%s · повтор через %d с" % [session.reason, seconds] if not session.ready(Time.get_ticks_msec()) else "Восстанавливаем связь…"
 	elif session.active() and me.is_empty():
-		connection_label.text = "Подключение…"
+		status_text = "Подключение…"
 	elif relay_host and not link:
-		connection_label.text = "Ретранслятор отключён · локальная игра"
+		status_text = "Ретранслятор отключён · локальная игра"
 	else:
 		var count = latest.get("players", []).size()
-		connection_label.text = "Игроков: %d/5" % count
-		if session.latency_ms >= 0: connection_label.text += " · %d мс" % session.latency_ms
-	connection_bar.reset_size()
+		status_text = "Игроков: %d/5" % count
+		if session.latency_ms >= 0: status_text += " · %d мс" % session.latency_ms
+	if connection_label.text != status_text:
+		connection_label.text = status_text
+		connection_bar.reset_size()
 	var bounds = get_viewport().get_visible_rect().size
 	connection_bar.position = Vector2(maxf(10, (bounds.x - connection_bar.size.x) * 0.5), 76)
 
@@ -813,7 +816,11 @@ func receive_network(data):
 	if not NetworkSession.valid_snapshot(data):
 		network_retry("Неверный ответ хозяина")
 		return
+	if not me.is_empty() and data.me.id != me.id:
+		show_world({"error": "Ответ пришёл из другого мира. Проверьте приглашение"})
+		return
 	session.accept(Time.get_ticks_msec())
+	pending.resume = true
 	show_world(data)
 
 func show_world(d):

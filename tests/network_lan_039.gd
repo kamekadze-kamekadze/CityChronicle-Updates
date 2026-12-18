@@ -124,6 +124,10 @@ func run():
 	check(restored.get("me", {}).get("id") == aid and restored.get("me", {}).get("seq") == 2, "saved identity and transaction state restored with new invite")
 	check(host.world.players[B].id == bid and host.world.players.size() == 3, "no duplicate character after restart")
 	check(host.world.estate.get("2", {}).get("owner") == winner, "persisted property ownership")
+	var resume_only = profile("d".repeat(48), "Неизвестный")
+	resume_only.resume = true
+	var missing_guest = await request(b, JSON.stringify(resume_only))
+	check(missing_guest.has("error") and host.world.players.size() == 3, "resume does not recreate a missing player")
 	process_frame.disconnect(pump)
 	host.listener.stop()
 	a.queue_free()

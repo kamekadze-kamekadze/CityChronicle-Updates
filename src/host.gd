@@ -180,9 +180,9 @@ func request(q):
 	online[key] = now + 6000
 	var users = world.players
 	if not users.has(key):
-		if q.has("seq"):
+		if q.has("seq") or q.get("resume", false) == true:
 			online.erase(key)
-			return {"error": "Игрок отсутствует в сохранённом мире. Подключитесь заново"}
+			return {"error": "Персонаж отсутствует в сохранённом мире. Проверьте копию у хозяина"}
 		var name_text = str(q.get("name", "")).strip_edges().left(18)
 		if name_text == "": name_text = "Игрок %d" % (users.size() + 1)
 		if not q.get("start") in prices.start or not q.get("look") in [0.0, 1.0, 2.0]:
