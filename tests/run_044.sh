@@ -17,7 +17,7 @@ while read -r script project; do
 	log="$r/$script.log"
 	if timeout 55 "$engine" --headless --audio-driver Dummy --fixed-fps 60 --path "$r/src" --script "res://$script.gd" >"$log" 2>&1 &&
 		grep -Eq '^PASS| PASS$' "$log" && ! grep -Eq '^FAIL|^SCRIPT ERROR|^ERROR:' "$log"; then
-		grep '^PASS' "$log"
+		grep -E '^PASS| PASS$' "$log"
 	else
 		echo "FAIL $script ($log)"
 		failed=1
