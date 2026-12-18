@@ -20,85 +20,157 @@ const PATH = "user://quarter.json"
 const BACKUP_COUNT = 6
 const BEFORE_PATH = "user://before.json"
 
+const Save = preload("res://world_save.gd")
+const LAST_PATH = "user://quarter-last-good.json"
+const LEGACY_PATH = "user://quarter-v1.json"
+const ARCHIVE_PREFIX = "quarter-recovery-"
+const ARCHIVE_LIMIT = 6
+var saved_at := 0
+var save_error := ""
+var loaded_primary := false
+
 static func backup_path(slot):
-	return "user://backup%d.json" % slot if slot < BACKUP_COUNT else BEFORE_PATH
+	if slot < BACKUP_COUNT: return "user://backup%d.json" % slot
+	if slot == BACKUP_COUNT: return BEFORE_PATH
+	if slot == BACKUP_COUNT + 1: return LAST_PATH
+	return LEGACY_PATH
 
 static func valid_world(data):
-	if not data is Dictionary or data.get("version") != 1: return false
-	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
-	if typeof(data.get("seconds")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(data.seconds) or data.seconds < 0: return false
-	if data.has("fashion") or data.has("fashion_day") or data.has("boutique"):
-		if not data.get("fashion") is Array or not data.get("boutique") is Array: return false
-		if data.fashion.size() < Residents.COUNT or data.boutique.size() < Residents.COUNT: return false
-		for i in range(Residents.COUNT):
-			var wallet = data.boutique[i]
-			if not wallet is Array or wallet.size() < 2: return false
-			for value in [wallet[0], wallet[1], data.fashion[i]]:
-				if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value): return false
-	for player in data.players.values():
-		if not player is Dictionary or not player.has_all(["id", "name", "place", "shift"]): return false
-		for field in ["id", "cash", "room", "seq"]:
-			if typeof(player.get(field)) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(player[field]): return false
-	for rec in data.get("estate", {}).values():
-		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
-	return true
+	return Save.valid(data)
 
 static func parse_save(bytes):
-	var json = JSON.new()
-	if json.parse(bytes.get_string_from_utf8()) != OK: return null
-	return json.data
+	return Save.decode(bytes).get("world")
 
 func start(key, lan = true):
 	owner = key
-	if FileAccess.file_exists(PATH):
-		var saved = parse_save(FileAccess.get_file_as_bytes(PATH))
-		if not valid_world(saved): return "Ошибка чтения сохранения"
-		world = saved
-	else:
-		for slot in range(BACKUP_COUNT + 1):
-			if FileAccess.file_exists(backup_path(slot)):
-				return "Файл мира отсутствует. Проверьте резервные копии в меню"
+	loaded_primary = false
+	var entry = Save.read(PATH)
+	match entry.status:
+		"future": return "Сохранение создано в более новой версии игры. Файл не изменён."
+		"ok":
+			world = entry.world
+			loaded_primary = true
+			if world.version == 1:
+				if not save(): return "Не удалось обновить формат. Исходный мир не изменён."
+			else: saved_at = int(world._save.saved_at)
+		"missing":
+			for slot in range(BACKUP_COUNT + 3):
+				if FileAccess.file_exists(backup_path(slot)):
+					return "Файл мира отсутствует. Проверьте резервные копии в меню"
+			if FileAccess.file_exists(PATH + ".tmp") or archive_count() > 0:
+				return "Есть следы прежнего мира. Новый мир не создан."
+		_:
+			return "Ошибка чтения сохранения. Проверьте резервные копии в меню."
 	if not world.has("estate"): world.estate = {}
 	if lan and listener.listen(8787, "0.0.0.0") != OK: return "Не удалось открыть порт 8787"
 	return ""
 
+static func archive_count():
+	var count = 0
+	for name in DirAccess.get_files_at(ProjectSettings.globalize_path("user://")):
+		if name.begins_with(ARCHIVE_PREFIX) and name.ends_with(".json"): count += 1
+	return count
+
+func archive_original(bytes):
+	var count = 0
+	for name in DirAccess.get_files_at(ProjectSettings.globalize_path("user://")):
+		if not name.begins_with(ARCHIVE_PREFIX) or not name.ends_with(".json"): continue
+		count += 1
+		var file = FileAccess.open("user://" + name, FileAccess.READ)
+		if file and file.get_length() == bytes.size() and file.get_buffer(bytes.size()) == bytes: return true
+	return count < ARCHIVE_LIMIT and write_world_file("user://" + ARCHIVE_PREFIX + Save.token() + ".json", bytes)
+
 func restore_backup(data, key):
 	if key.is_empty() or not valid_world(data) or not data.players.has(key):
 		return "Копия мира недоступна"
+	if not online.is_empty() or listener.is_listening() or not clients.is_empty():
+		return "Выйдите в главное меню перед восстановлением"
+	var entry = Save.read(PATH)
+	if entry.status == "future": return "Сохранение новой версии нельзя заменить"
+	if entry.status == "io": return "Не удалось прочитать текущий файл мира"
+	var head = entry.get("world", {})
+	if entry.status == "ok" and not head.players.has(key):
+		return "Копия не принадлежит текущему миру"
+	var recent = Save.read(LAST_PATH).get("world", {})
+	if not recent.get("players", {}).has(key): recent = {}
+	if head.is_empty(): head = recent
+	if data.get("version") == Save.SCHEMA and head.get("version") == Save.SCHEMA and data._save.id != head._save.id:
+		return "Копия относится к другому миру"
 	var restored = data.duplicate(true)
-	if FileAccess.file_exists(PATH):
-		var source = FileAccess.open(PATH, FileAccess.READ)
-		if not source: return "Не удалось прочитать текущий файл мира"
-		var bytes = source.get_buffer(source.get_length())
-		if bytes.size() != source.get_length(): return "Не удалось прочитать текущий файл мира"
-		source.close()
-		var current = parse_save(bytes)
-		if valid_world(current) and current.players.has(key):
-			for player_key in restored.players:
-				if current.players.has(player_key):
-					var player = restored.players[player_key]
-					player.seq = max(player.seq, current.players[player_key].seq)
-			current.created = Time.get_unix_time_from_system()
-			if not write_world_file(BEFORE_PATH, JSON.stringify(current).to_utf8_buffer()):
-				return "Не удалось сохранить текущий мир"
-		else:
-			var archive = "user://quarter-recovery-%s.json" % Crypto.new().generate_random_bytes(12).hex_encode()
-			if not write_world_file(archive, bytes): return "Не удалось сохранить исходный файл мира"
-	if not write_world_file(PATH, JSON.stringify(restored).to_utf8_buffer()):
-		return "Ошибка восстановления"
+	for player_key in restored.players:
+		for source in [head, recent]:
+			var player = source.get("players", {}).get(player_key)
+			if player: restored.players[player_key].seq = max(restored.players[player_key].seq, player.seq)
+	var now = int(Time.get_unix_time_from_system())
+	var meta = Save.metadata(restored, head, now, true, restored.version == 1)
+	var bytes = Save.encode(restored, meta)
+	if bytes.is_empty(): return "Копия повреждена"
+	if entry.status == "ok":
+		# Keep the exact healthy prior snapshot as the existing undo slot.
+		if not write_world_file(BEFORE_PATH, entry.bytes): return "Не удалось сохранить текущий мир"
+	elif entry.status == "corrupt":
+		if not entry.has("bytes") or not archive_original(entry.bytes):
+			return "Не удалось архивировать исходный мир. Файлы не изменены."
+	if not write_world_file(PATH, bytes): return "Ошибка восстановления"
+	restored.version = Save.SCHEMA
+	restored._save = meta
+	world = restored
+	saved_at = now
+	loaded_primary = true
+	history.clear()
+	code = Crypto.new().generate_random_bytes(4).hex_encode()
 	return ""
 
 func save(path = PATH):
-	return write_world_file(path, JSON.stringify(world).to_utf8_buffer())
+	var primary = path == PATH
+	var previous = Save.read(PATH) if primary else {"status": "missing"}
+	if primary and (previous.status not in ["ok", "missing"] or (previous.status == "missing" and loaded_primary)):
+		save_error = "Основной файл больше недоступен; проверьте резервные копии"
+		return false
+	var old = previous.get("world", {})
+	var now = int(Time.get_unix_time_from_system())
+	var legacy = not old.is_empty() and old.version == 1
+	var meta = Save.metadata(world, old, now, false, legacy) if primary else world.get("_save", {})
+	if meta.is_empty(): meta = Save.metadata(world, {}, now)
+	var bytes = Save.encode(world, meta)
+	if bytes.is_empty() or bytes.size() > Save.MAX_BYTES:
+		save_error = "Состояние мира не прошло проверку"
+		return false
+	if previous.status == "ok":
+		if legacy and not FileAccess.file_exists(LEGACY_PATH) and not write_world_file(LEGACY_PATH, previous.bytes):
+			save_error = "Не удалось сохранить оригинал перед миграцией"
+			return false
+		var good = Save.read(LAST_PATH)
+		if good.status == "future" or (good.get("bytes", PackedByteArray()) != previous.bytes and not write_world_file(LAST_PATH, previous.bytes)):
+			save_error = "Не удалось сохранить предыдущую копию"
+			return false
+	if not write_world_file(path, bytes):
+		save_error = "Ошибка записи. Последняя исправная копия сохранена."
+		return false
+	if primary:
+		world.version = Save.SCHEMA
+		world._save = meta
+		saved_at = now
+		loaded_primary = true
+		save_error = ""
+	return true
 
 func write_world_file(path, bytes):
-	var f = FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	var tmp = ProjectSettings.globalize_path(path + ".tmp")
+	var target = ProjectSettings.globalize_path(path)
+	var f = FileAccess.open(tmp, FileAccess.WRITE)
 	if not f: return false
 	f.store_buffer(bytes)
 	f.flush()
 	var ok = f.get_error() == OK
 	f.close()
-	return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".tmp"), ProjectSettings.globalize_path(path)) == OK
+	if not ok or not verify_bytes(tmp, bytes): return false
+	if DirAccess.rename_absolute(tmp, target) != OK: return false
+	return verify_bytes(target, bytes)
+
+static func verify_bytes(path, bytes):
+	var file = FileAccess.open(path, FileAccess.READ)
+	return file != null and file.get_length() == bytes.size() and file.get_buffer(bytes.size()) == bytes
 
 func tick(dt):
 	var rental_minute = Housing.Market.minute(world)
@@ -123,9 +195,10 @@ func tick(dt):
 		dirty = not save()
 		interval = 0
 	if snapshot >= 300:
-		world.created = Time.get_unix_time_from_system()
-		world.slot = (int(world.get("slot", 0)) + 1) % BACKUP_COUNT
-		save(backup_path(world.slot))
+		var slot = (int(world.get("slot", 0)) + 1) % BACKUP_COUNT
+		var old_copy = Save.read(backup_path(slot))
+		if not dirty and old_copy.status != "future" and save(backup_path(slot)):
+			world.slot = slot
 		snapshot -= 300
 	var now = Time.get_ticks_msec()
 	if listener.is_listening() and listener.is_connection_available() and clients.size() < 16:

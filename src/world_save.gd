@@ -1,0 +1,125 @@
+extends RefCounted
+## Local snapshot format. The checksum detects accidental corruption, not tampering.
+const APP = "0.4.0"
+const Residents = preload("res://residents.gd")
+const SCHEMA = 2
+const MAX_BYTES = 32 * 1024 * 1024
+const MAX_INT = 9007199254740991
+const CHECKSUM_PREFIX = '{"sha256":"'
+
+static func number(value):
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(value)
+
+static func integer(value, low = 0, high = MAX_INT):
+	return number(value) and value >= low and value <= high and value == int(value)
+
+static func typed_fields(record, names, kind):
+	for name in names:
+		if record.has(name) and typeof(record[name]) != kind: return false
+	return true
+
+static func money_fields(record, names):
+	for name in names:
+		if record.has(name) and not number(record[name]): return false
+	return true
+
+static func valid(data):
+	if not data is Dictionary or (data.get("version") != 1 and data.get("version") != SCHEMA): return false
+	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
+	if not number(data.get("seconds")) or data.seconds < 0: return false
+	if not typed_fields(data, ["post", "chat"], TYPE_ARRAY): return false
+	if data.has("fashion") or data.has("fashion_day") or data.has("boutique"):
+		if not data.get("fashion") is Array or not data.get("boutique") is Array: return false
+		if data.fashion.size() < Residents.COUNT or data.boutique.size() < Residents.COUNT: return false
+		for i in range(Residents.COUNT):
+			var wallet = data.boutique[i]
+			if not wallet is Array or wallet.size() < 2 or not number(wallet[0]) or not number(wallet[1]) or not number(data.fashion[i]): return false
+	var ids = {}
+	for player in data.players.values():
+		if not player is Dictionary or not player.get("name") is String or not player.get("place") is String or not player.get("shift") is bool: return false
+		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
+		if ids.has(int(player.id)): return false
+		ids[int(player.id)] = true
+		if not money_fields(player, ["savings", "age", "health", "look", "finish", "stock", "tx", "tz", "hunger", "energy", "clean", "social", "fun", "comfort", "wc"]): return false
+		if not typed_fields(player, ["furniture", "plans", "layouts", "supplies", "friends", "household"], TYPE_DICTIONARY): return false
+		if not typed_fields(player, ["style", "lineage"], TYPE_ARRAY): return false
+		for field in ["plans", "layouts", "friends"]:
+			for entry in player.get(field, {}).values():
+				if not entry is Dictionary: return false
+		if player.has("household"):
+			var family = player.household
+			if not family.get("other") is Dictionary or not typed_fields(family, ["children", "memory"], TYPE_ARRAY): return false
+			if not money_fields(family, ["fund", "stage", "day", "due", "due_birth"]) or not money_fields(family.other, ["cash", "savings", "age", "health", "hunger"]): return false
+			if not typed_fields(family.other, ["name"], TYPE_STRING): return false
+			for child in family.get("children", []):
+				if not child is Dictionary or not child.get("name") is String or not money_fields(child, ["born", "look", "health", "grade"]): return false
+	for rec in data.get("estate", {}).values():
+		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
+		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
+		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false
+		if not money_fields(rec, ["spent", "finish"]) or not money_fields(rec.get("lease", {}), ["rate", "next", "paid"]): return false
+	if data.version == SCHEMA:
+		var meta = data.get("_save")
+		if not meta is Dictionary or not guid(meta.get("id")) or not guid(meta.get("epoch")): return false
+		for field in ["created_at", "saved_at", "revision"]:
+			if not integer(meta.get(field), 1 if field == "revision" else 0): return false
+		if not meta.get("created_by") is String or not meta.get("saved_by") is String: return false
+	return true
+
+static func guid(value):
+	return value is String and value.length() == 32 and value.is_valid_hex_number(false)
+
+static func token():
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+static func decode(bytes):
+	if bytes.is_empty() or bytes.size() > MAX_BYTES: return {"status": "corrupt"}
+	var text = bytes.get_string_from_utf8()
+	var json = JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary: return {"status": "corrupt"}
+	var data = json.data
+	var schema = data.get("version")
+	if integer(schema, SCHEMA + 1): return {"status": "future"}
+	if schema == SCHEMA:
+		var start = CHECKSUM_PREFIX.length()
+		if not text.begins_with(CHECKSUM_PREFIX) or text.substr(start + 64, 2) != '",':
+			return {"status": "corrupt"}
+		if ("{" + text.substr(start + 66)).sha256_text() != text.substr(start, 64): return {"status": "corrupt"}
+		data.erase("sha256")
+	if not valid(data): return {"status": "corrupt"}
+	return {"status": "ok", "world": data}
+
+static func read(path):
+	if not FileAccess.file_exists(path):
+		return {"status": "io" if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(path)) else "missing"}
+	var file = FileAccess.open(path, FileAccess.READ)
+	if not file: return {"status": "io"}
+	var length = file.get_length()
+	if length > MAX_BYTES: return {"status": "corrupt"}
+	var bytes = file.get_buffer(length)
+	if bytes.size() != length: return {"status": "io"}
+	var result = decode(bytes)
+	result.bytes = bytes
+	return result
+
+static func metadata(data, previous, now, restoring = false, legacy = false):
+	var source = data.get("_save", {}) if data.get("version") == SCHEMA else {}
+	var head = previous.get("_save", {}) if previous.get("version") == SCHEMA else {}
+	return {
+		"id": head.get("id", source.get("id", token())),
+		"epoch": token() if restoring else head.get("epoch", source.get("epoch", token())),
+		"revision": maxi(int(source.get("revision", 0)), int(head.get("revision", 0))) + 1,
+		"created_at": source.get("created_at", head.get("created_at", 0 if legacy else now)),
+		"created_by": source.get("created_by", head.get("created_by", "unknown-v1" if legacy else APP)),
+		"saved_at": now, "saved_by": APP
+	}
+
+static func encode(data, meta):
+	# Shallow copy avoids re-copying all players on a periodic save. The host is synchronous.
+	var value = data.duplicate()
+	value.version = SCHEMA
+	value._save = meta
+	# A legacy unknown field with this spelling must never be silently discarded.
+	if value.has("sha256") or not valid(value): return PackedByteArray()
+	var payload = JSON.stringify(value, "", true, true)
+	return (CHECKSUM_PREFIX + payload.sha256_text() + '",' + payload.substr(1)).to_utf8_buffer()
