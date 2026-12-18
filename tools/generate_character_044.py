@@ -1,0 +1,302 @@
+"""Original CityChronicle pilot. From repo root:
+blender -b -t 2 --python tools/generate_character_044.py
+Coordinates use meters, Blender -Y forward; glTF produces +Z forward.
+The generator is the editable source; no external geometry, textures or motion.
+"""
+import bpy
+import math
+from mathutils import Vector
+from pathlib import Path
+from math import sin, cos, pi
+
+OUT = Path(__file__).resolve().parents[1] / "src/assets/characters"
+OUT.mkdir(parents=True, exist_ok=True)
+COLORS = {
+    "Skin": (.57,.30,.193), "Hair": (.053,.025,.019),
+    "Eye": (.067,.16,.118), "EyeWhite": (.72,.68,.62),
+    "Top": (.068,.22,.214), "Pants": (.044,.073,.11),
+    "Shoes": (.05,.052,.059), "Trim": (.62,.46,.26),
+    "Lip": (.31,.087,.075),
+}
+BONES = {
+    "pelvis": ((0,0,.92),(0,0,1.015),None),
+    "spine": ((0,0,1.015),(0,0,1.22),"pelvis"),
+    "chest": ((0,0,1.22),(0,0,1.43),"spine"),
+    "neck": ((0,0,1.43),(0,0,1.52),"chest"),
+    "head": ((0,0,1.52),(0,0,1.76),"neck"),
+}
+
+for s, side in [(1,"L"),(-1,"R")]:
+    hip=(s*.092,0,.936); knee=(s*.101,-.026,.52); ankle=(s*.102,.015,.106)
+    shoulder=(s*.195,0,1.376); elbow=(s*.239,.009,1.127)
+    hand=(s*.254,-.025,.904)
+    BONES.update({
+        f"thigh.{side}": (hip,knee,"pelvis"),
+        f"shin.{side}": (knee,ankle,f"thigh.{side}"),
+        f"foot.{side}": (ankle,(s*.102,-.135,.068),f"shin.{side}"),
+        f"upper_arm.{side}": (shoulder,elbow,"chest"),
+        f"forearm.{side}": (elbow,hand,f"upper_arm.{side}"),
+        f"hand.{side}": (hand,(s*.26,-.039,.795),f"forearm.{side}"),
+    })
+
+
+class Geometry:
+    def __init__(self, detail):
+        self.detail = detail
+        self.vert, self.faces, self.mat, self.weights = [], [], [], []
+
+    def rings(self, rows, n, mat, weights, tweak=None):
+        """Rows (z, x, y, half width, half depth), from bottom to top."""
+        start=len(self.vert)
+        for row, (z,x,y,rx,ry) in enumerate(rows):
+            for j in range(n):
+                a = 2*pi*j/n
+                off = tweak(row, a) if tweak else (0,0,0)
+                self.vert.append((x+rx*cos(a)+off[0],y+ry*sin(a)+off[1],z+off[2]-.025))
+                self.weights.append(weights(z) if callable(weights) else {weights:1})
+        def face(ids):
+            self.faces.append(tuple(ids)); self.mat.append(mat)
+        face(reversed(range(start,start+n)))
+        for i in range(len(rows)-1):
+            lo=start+i*n; hi=lo+n
+            for j in range(n):
+                k=(j+1)%n
+                face((lo+j,lo+k,hi+k,hi+j))
+        end=start+(len(rows)-1)*n
+        face(range(end,end+n))
+
+    def ell(self, center, axes, mat, bone, n, rows):
+        x,y,z=center; rx,ry,rz=axes
+        rr=[]
+        for i in range(rows+1):
+            a=-pi/2+pi*(.016+.968*i/rows)
+            rr.append((z+rz*sin(a),x,y,rx*cos(a),ry*cos(a)))
+        self.rings(rr,n,mat,bone)
+
+    def body(self):
+        d=self.detail; n=(18,14,5)[d]
+        def spine(z):
+            return blend(z, [(1.00,"pelvis"),(1.14,"spine"),(1.28,"chest")])
+        def leg(z,side):
+            return blend(z, [(.459,f"shin.{side}"),(.58,f"thigh.{side}")])
+        def arm(z,side):
+            return blend(z, [(1.085,f"forearm.{side}"),(1.18,f"upper_arm.{side}")])
+        torso=[
+            (.965,0,.009,.150,.094),(1.004,0,.008,.151,.094),
+            (1.08,0,.003,.145,.088),(1.155,0,.006,.152,.093),
+            (1.215,0,.005,.173,.102),(1.28,0,.007,.185,.108),
+            (1.339,0,.012,.192,.097),(1.380,0,.013,.191,.081),
+            (1.403,0,.010,.149,.073),(1.426,0,.002,.083,.063)]
+        self.rings(thin(torso,d),n,"Top",spine)
+        self.rings([(1.421,0,.001,.081,.061),(1.439,0,0,.071,.055)],n,"Trim","chest")
+        self.rings([(1.432,0,0,.061,.050),(1.477,0,-.002,.056,.049),(1.531,0,-.007,.055,.049)],n,"Skin","neck")
+        self.rings([(.867,0,.005,.138,.088),(.909,0,.006,.167,.102),(.967,0,.008,.153,.094),(.977,0,.007,.149,.092)],n,"Pants","pelvis")
+        for s,side in [(1,"L"),(-1,"R")]:
+            leg_rows=[
+                (.103,s*.103,.014,.045,.047),(.117,s*.103,.014,.051,.051),
+                (.178,s*.103,.018,.052,.054),(.25,s*.108,.023,.058,.060),
+                (.338,s*.107,.02,.066,.070),(.445,s*.103,-.009,.064,.067),
+                (.518,s*.100,-.026,.067,.069),(.585,s*.101,-.024,.074,.077),
+                (.71,s*.091,-.005,.081,.084),(.822,s*.088,.005,.086,.094),
+                (.906,s*.085,.008,.079,.084),(.942,s*.084,.006,.061,.064),
+            ]
+            self.rings(thin(leg_rows,d),n,"Pants",lambda z:leg(z,side))
+            self.rings([(.025,s*.102,-.059,.058,.107),(.038,s*.102,-.059,.060,.108),(.047,s*.102,-.058,.058,.105)],n,"Trim",f"foot.{side}")
+            self.rings(thin([(.043,s*.102,-.057,.057,.103),(.064,s*.102,-.056,.058,.106),(.086,s*.102,-.043,.056,.094),(.107,s*.102,-.018,.048,.067),(.135,s*.102,.008,.040,.044)],d),n,"Shoes",f"foot.{side}")
+            # Jacket/tee sleeves; contiguous arm thickness is based on its centerline.
+            self.rings(thin([(1.236,s*.227,-.005,.058,.057),(1.253,s*.226,-.002,.060,.061),(1.313,s*.209,.003,.068,.069),(1.362,s*.197,.008,.071,.071),(1.397,s*.180,.010,.057,.054),(1.416,s*.169,.012,.031,.034)],d),n,"Top",f"upper_arm.{side}")
+            self.rings([(1.234,s*.226,-.004,.057,.056),(1.25,s*.226,-.003,.060,.062)],n,"Trim",f"upper_arm.{side}")
+            self.rings(thin([(.886,s*.252,-.028,.026,.030),(.918,s*.252,-.020,.029,.032),(.99,s*.250,-.006,.035,.038),(1.052,s*.243,.011,.044,.045),(1.111,s*.240,.016,.045,.048),(1.158,s*.234,.008,.045,.043),(1.222,s*.228,.002,.052,.050),(1.266,s*.218,.004,.050,.048)],d),n,"Skin",lambda z:arm(z,side))
+            hand=f"hand.{side}"
+            self.ell((s*.254,-.033,.869),(.029,.035,.055),"Skin",hand,n,(8,6,4)[d])
+            if d<2:
+                for i in range(4):
+                    shift=(i-1.5)*.013
+                    self.ell((s*.254+shift,-.038+.005*abs(i-1.5),.819+abs(i-1.2)*.005),(.009,.012,.028-.003*abs(i-1.2)),"Skin",hand,(12,8)[d],(8,5)[d])
+                self.ell((s*.227,-.049,.853),(.013,.018,.027),"Skin",hand,12,7)
+
+    def head(self):
+        d=self.detail; n=(34,24,9)[d]
+        rows=[
+          (1.496,0,-.021,.026,.029),(1.507,0,-.022,.047,.047),
+          (1.52,0,-.015,.063,.061),(1.539,0,-.010,.076,.080),
+          (1.556,0,-.005,.086,.091),(1.572,0,-.001,.092,.096),
+          (1.589,0,.002,.094,.097),(1.605,0,.004,.093,.094),
+          (1.624,0,.010,.093,.095),(1.644,0,.014,.094,.094),
+          (1.664,0,.016,.095,.091),(1.686,0,.018,.094,.087),
+          (1.707,0,.020,.091,.081),(1.729,0,.022,.081,.074),
+          (1.750,0,.023,.066,.059),(1.766,0,.023,.038,.032),(1.774,0,.023,.006,.007)]
+        rows=thin(rows,d)
+        def contours(row,a):
+            z,x,y,rx,ry=rows[row]; xx=rx*cos(a)
+            if sin(a)>0: return (0,0,0)
+            # Model sockets, cheek ridges and nose directly into the head surface.
+            socket=.009*math.exp(-((abs(xx)-.037)/.019)**2-((z-1.626)/.014)**2)
+            cheek=.010*math.exp(-((abs(xx)-.055)/.022)**2-((z-1.594)/.027)**2)
+            bridge=.011*math.exp(-(xx/.012)**2-((z-1.614)/.032)**2)
+            nose=.020*math.exp(-(xx/.016)**2-((z-1.593)/.013)**2)
+            return (0,(socket-cheek-bridge-nose)*(-sin(a))**4,0)
+        self.rings(rows,n,"Skin","head",contours)
+        for s in (-1,1):
+            self.ell((s*.092,.010,1.595),(.015,.021,.032),"Skin","head",(20,12,6)[d],(10,7,4)[d])
+            self.ell((s*.038,-.069,1.626),(.021,.014,.0095),"EyeWhite","head",(20,12,6)[d],(10,6,4)[d])
+            self.ell((s*.038,-.082,1.627),(.009,.004,.0085),"Eye","head",(24,12,6)[d],(10,6,4)[d])
+            if d==0:
+                self.ell((s*.038,-.0856,1.627),(.0038,.0017,.004),"Hair","head",16,8)
+                for i in range(3):
+                    self.ell((s*(.019+i*.017),-.079+i*.0011,1.649+.005*sin(pi*i/2)),(.010,.003,.0031),"Hair","head",12,6)
+            else:
+                self.ell((s*.039,-.076,1.649),(.023,.005,.0034),"Hair","head",12,5)
+        self.ell((0,-.097,1.593),(.016,.017,.014),"Skin","head",(28,14,6)[d],(12,7,4)[d])
+        self.ell((0,-.090,1.551),(.029,.008,.0054),"Lip","head",(26,16,8)[d],(9,6,4)[d])
+        # Haircap geometry defines a raised front hairline, low nape and sideburns.
+        cap=[
+          (1.585,0,.025,.098,.092),(1.602,0,.025,.100,.094),
+          (1.623,0,.024,.100,.096),(1.649,0,.023,.101,.101),
+          (1.675,0,.025,.103,.103),(1.704,0,.027,.103,.101),
+          (1.726,0,.027,.101,.097),(1.748,0,.029,.089,.087),
+          (1.768,0,.026,.074,.076),(1.785,0,.022,.049,.055),
+          (1.797,0,.022,.017,.022),(1.799,0,.024,.003,.003)]
+        cap=thin(cap,d)
+        def hairline(i,a):
+            front=max(0,-sin(a))
+            fall=max(0,(1.751-cap[i][0])/.166)
+            wave=sin(11*a+3*i)*.0009 if d<2 else 0
+            return (wave*cos(a),wave*sin(a),fall*(.091*front**.60+.011*front*cos(a)))
+        self.rings(cap,n,"Hair","head",hairline)
+        if d<2:
+            for i in range(4 if d==0 else 2):
+                self.ell((-.048+.019*i,-.023+.002*i,1.775-.003*i),
+                         (.031,.047,.014),"Hair","head",(20,12)[d],(9,5)[d])
+
+    def build(self):
+        self.body()
+        self.head()
+        mesh=bpy.data.meshes.new("CitizenGeometry")
+        mesh.from_pydata(self.vert,[],self.faces)
+        mesh.validate(); mesh.update()
+        ob=bpy.data.objects.new("CitizenMesh",mesh)
+        bpy.context.collection.objects.link(ob)
+        ids={}
+        for key,col in COLORS.items():
+            mat=bpy.data.materials.new("CC_"+key)
+            mat.diffuse_color=(*col,1.0)
+            mat.use_nodes=True
+            bsdf=mat.node_tree.nodes.get("Principled BSDF")
+            bsdf.inputs["Base Color"].default_value=(*col,1)
+            bsdf.inputs["Roughness"].default_value=.86 if key in {"Top","Pants"} else .68
+            ids[key]=len(mesh.materials)
+            mesh.materials.append(mat)
+        for p,mat in zip(mesh.polygons,self.mat):
+            p.material_index=ids[mat]; p.use_smooth=True
+        groups={name:ob.vertex_groups.new(name=name) for name in BONES}
+        for i,weights in enumerate(self.weights):
+            for name,w in weights.items():
+                if w>0:
+                    groups[name].add([i],w,"REPLACE")
+        mesh.calc_loop_triangles()
+        return ob,len(mesh.loop_triangles)
+
+
+def thin(rows,d):
+    stride=(1,2,4)[d]
+    return rows[::stride]+([rows[-1]] if (len(rows)-1)%stride else [])
+
+
+def blend(z, keys):
+    if z<=keys[0][0]: return {keys[0][1]:1}
+    for (a,left),(b,right) in zip(keys,keys[1:]):
+        if z<=b:
+            t=(z-a)/(b-a)
+            return {left:1-t,right:t}
+    return {keys[-1][1]:1}
+
+
+def make_rig(ob):
+    arm=bpy.data.armatures.new("CitizenSkeleton")
+    rig=bpy.data.objects.new("CitizenRig",arm)
+    bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active=rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name,(h,t,parent) in BONES.items():
+        b=arm.edit_bones.new(name)
+        b.head=Vector(h)-Vector((0,0,.025)); b.tail=Vector(t)-Vector((0,0,.025))
+        if parent is not None: b.parent=arm.edit_bones[parent]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ob.parent=rig
+    mod=ob.modifiers.new("Skin","ARMATURE"); mod.object=rig
+    return rig
+
+
+DURATIONS = {"idle":60,"walk":32,"turn":24,"stop":20,"talk":50}
+
+
+def motion(rig, name):
+    action=bpy.data.actions.new(name)
+    rig.animation_data_create()
+    rig.animation_data.action=action
+    scene=bpy.context.scene
+    for f in range(0,DURATIONS[name]+1,2):
+        t=f/DURATIONS[name]
+        a=2*pi*t
+        angles={}
+        loc=(0,0,0)
+        if name=="idle":
+            angles["chest"]=(.019*sin(a),0,.009*sin(a))
+            angles["head"]=(.014*sin(a),.035*sin(a),-.014*sin(a))
+            loc=(0,.004*sin(a),0)
+        if name in ("walk","stop"):
+            amp=1 if name=="walk" else (1-t)**2
+            loc=(0,amp*.028*(1-cos(2*a))/2,0)
+            angles["chest"]=(.035*amp,.08*sin(a)*amp,-.025*sin(a)*amp)
+            angles["pelvis"]=(0,-.075*sin(a)*amp,.023*sin(a)*amp)
+            for s,side in [(1,"L"),(-1,"R")]:
+                p=s*sin(a)
+                angles[f"thigh.{side}"]=(amp*.56*p,0,0)
+                angles[f"shin.{side}"]=(amp*.68*max(0,-p),0,0)
+                angles[f"foot.{side}"]=(amp*(-.22*p-.16*max(0,-p)),0,0)
+                angles[f"upper_arm.{side}"]=(-amp*.36*p,0,s*.07)
+                angles[f"forearm.{side}"]=(-amp*(.14+.14*max(0,p)),0,0)
+        if name=="turn":
+            angles["head"]=(0,.24*sin(pi*t),0)
+            angles["chest"]=(0,.14*sin(pi*t),0)
+            angles["thigh.L"]=(.18*sin(a),0,0)
+            angles["shin.L"]=(.24*max(0,sin(a)),0,0)
+            angles["thigh.R"]=(-.18*sin(a),0,0)
+            angles["shin.R"]=(.24*max(0,-sin(a)),0,0)
+        if name=="talk":
+            emphasis=sin(pi*t)**2
+            angles["head"]=(.12*sin(2*a),.07*sin(a),.05*sin(a))
+            angles["chest"]=(.035*sin(a),.055*sin(a),0)
+            angles["upper_arm.R"]=(-.44*emphasis,0,-.19*emphasis)
+            angles["forearm.R"]=(-.87*emphasis,0,0)
+            angles["hand.R"]=(.17*sin(3*a)*emphasis,.16*sin(a),0)
+        for bone in rig.pose.bones:
+            bone.rotation_mode='XYZ'
+            bone.rotation_euler=angles.get(bone.name,(0,0,0))
+            bone.keyframe_insert("rotation_euler",frame=f,group=bone.name)
+            if bone.name=="pelvis":
+                bone.location=loc
+                bone.keyframe_insert("location",frame=f,group=bone.name)
+    rig.animation_data.action=None
+    track=rig.animation_data.nla_tracks.new()
+    track.name=name
+    strip=track.strips.new(name,0,action); strip.name=name
+
+
+for lod in range(3):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps=30
+    bpy.context.scene.frame_start=0
+    ob,triangles=Geometry(lod).build()
+    rig=make_rig(ob)
+    for name in DURATIONS:
+        motion(rig,name)
+    bpy.context.scene.frame_set(0)
+    out=OUT/f"citizen_lod{lod}.glb"
+    bpy.ops.export_scene.gltf(
+        filepath=str(out), export_format="GLB",
+        export_animations=True, export_animation_mode="NLA_TRACKS",
+        export_apply=False, export_image_format="AUTO", export_extras=False,
+    )
+    print(f"PILOT {out.name}: {triangles} triangles, {len(BONES)} bones, {out.stat().st_size} bytes")
