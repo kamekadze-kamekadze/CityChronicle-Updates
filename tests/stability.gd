@@ -129,8 +129,9 @@ func run_stage_two():
 		check(restore_error == "", "restore over " + corrupt + " " + restore_error)
 		check(Host.new().start(key, false) == "", "load restored")
 		var archived = false
-		for name in DirAccess.get_files_at("user://"):
-			if name.begins_with("quarter-recovery-") and FileAccess.get_file_as_string("user://" + name) == corrupt:
+		var recovery_folder = ProjectSettings.globalize_path("user://")
+		for name in DirAccess.get_files_at(recovery_folder):
+			if name.begins_with("quarter-recovery-") and FileAccess.get_file_as_bytes(recovery_folder.path_join(name)) == corrupt.to_utf8_buffer():
 				archived = true
 		check(archived, "original bytes archived " + corrupt)
 	var before = Host.new()
