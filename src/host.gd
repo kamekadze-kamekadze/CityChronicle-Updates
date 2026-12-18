@@ -303,7 +303,14 @@ func request(q, remote = false):
 			return {"error": "Персонаж отсутствует в сохранённом мире. Проверьте копию у хозяина"}
 		var name_text = str(q.get("name", "")).strip_edges().left(18)
 		if name_text == "": name_text = "Игрок %d" % (users.size() + 1)
-		if not q.get("start") in prices.start or not q.get("look") in [0.0, 1.0, 2.0]:
+		var capital = q.get("start")
+		var valid_capital = false
+		if Save.integer(capital):
+			for amount in prices.start:
+				if capital == amount:
+					valid_capital = true
+					break
+		if not valid_capital or not Save.integer(q.get("look"), 0, 2):
 			online.erase(key)
 			return {"error": "Проверьте параметры"}
 		users[key] = {"id": users.size() + 1, "name": name_text, "look": q.look, "cash": q.start, "place": "square", "energy": 80, "hunger": 45, "room": 0, "shift": false, "seq": 0, "msg": "Вы на площади"}

@@ -21,6 +21,11 @@ func _initialize():
 	var v1 = {"players": {KEY: {"id": 1, "name": "Алиса", "place": "square", "shift": false, "cash": 500, "room": 0, "seq": 2}}, "seconds": 11.625, "version": 1, "unknown": {"keep": "да"}}
 	var original = JSON.stringify(v1, "  ").to_utf8_buffer()
 	put_bytes(Host.PATH, original)
+	var migration_tmp = ProjectSettings.globalize_path(Host.LEGACY_PATH + ".tmp")
+	check(DirAccess.make_dir_absolute(migration_tmp) == OK, "inject interrupted original checkpoint")
+	check(not Host.new().start(KEY, false).is_empty(), "failed migration does not start")
+	check(FileAccess.get_file_as_bytes(Host.PATH) == original, "failed migration leaves exact legacy bytes untouched")
+	check(DirAccess.remove_absolute(migration_tmp) == OK, "clear isolated migration fault")
 	var host = Host.new()
 	var started = host.start(KEY, false)
 	check(started.is_empty(), "load v1 " + started + " " + host.save_error)

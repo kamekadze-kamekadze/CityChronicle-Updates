@@ -47,5 +47,13 @@ func _initialize():
 	if local.has("estate"): local.estate.center[0] = 1
 	if Prices.load_prices(PATH) != released: failures += 1
 	if Prices.load_prices() != released: failures += 1
+	var host = preload("res://host.gd").new()
+	host.prices = Prices.load_prices(PATH)
+	var key = "a".repeat(48)
+	if not host.start(key, false).is_empty(): failures += 1
+	var joined = host.request({"key": key, "start": 500.0, "look": 0.0})
+	if joined.get("me", {}).get("cash") != 500: failures += 1
+	var deposit = host.request({"key": key, "seq": 1, "action": "mobile:deposit"})
+	if deposit.get("me", {}).get("cash") != 400 or deposit.get("me", {}).get("savings") != 100: failures += 1
 	print("PASS prices 0.4.0" if failures == 0 else "FAIL prices 0.4.0 %d" % failures)
 	quit(int(failures > 0))

@@ -127,6 +127,6 @@ static func encode(data, meta):
 	value.version = SCHEMA
 	value._save = meta
 	# A legacy unknown field with this spelling must never be silently discarded.
-	if value.has("sha256") or not valid(value): return PackedByteArray()
+	if value.has("sha256") or (data.version == 1 and data.has("_save")) or not valid(value): return PackedByteArray()
 	var payload = JSON.stringify(value, "", true, true)
 	return (CHECKSUM_PREFIX + payload.sha256_text() + '",' + payload.substr(1)).to_utf8_buffer()
