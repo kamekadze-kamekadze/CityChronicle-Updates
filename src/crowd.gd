@@ -2,6 +2,10 @@ extends RefCounted
 const Fashion = preload("res://fashion.gd")
 const CharacterVisual = preload("res://character_visual.gd")
 const Appearance = preload("res://character_appearance.gd")
+const WalkShader = preload("res://crowd_walk.gdshader")
+const LIMB_WEIGHTS_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+const STRIDE_LENGTH := 1.12
+
 
 
 const LINES = [
@@ -115,7 +119,7 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 		looks[id] = current
 	return current
 
-func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary) -> bool:
+func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float) -> bool:
 	if not CharacterVisual.scene_for(1): return false
 	var item: Dictionary = modern.get(id, {})
 	if item.is_empty() or item.outfit != look.outfit:
@@ -134,13 +138,63 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 	item.actor.position = pos
 	item.actor.rotation.y = yaw
 	item.actor.show()
-	item.visual.explicit_motion = "talk" if id == talking else ("walk" if walking else "idle")
+	var motion := "talk" if id == talking else ("walk" if walking else "idle")
+	if motion == "walk" and item.visual.explicit_motion != "walk":
+		item.visual.explicit_phase = fposmod(phase, TAU) / TAU
+	item.visual.explicit_motion = motion
 	item.visual.explicit_speed = speed
 	if item.visual.lod < 0: item.visual.refresh_now()
 	return item.visual.has_modern_model()
 
-## Rest GLB coordinates intentionally use the same feet origin and facing as
-## CharacterVisual. Read the import once and drop skin/UV data for static crowds.
+## The light batch keeps the same rest mesh as the rig. Collapse import skin
+## weights to four limb channels; no skeleton or animation nodes in the batch.
+static func limb_channel(name: String) -> int:
+	var left := name.ends_with(".L")
+	if not left and not name.ends_with(".R"): return -1
+	if name.begins_with("thigh.") or name.begins_with("shin.") or name.begins_with("foot."):
+		return 0 if left else 1
+	if name.begins_with("upper_arm.") or name.begins_with("forearm.") or name.begins_with("hand."):
+		return 2 if left else 3
+	return -1
+
+static func limb_channels_for(skin: Skin, skeleton: Skeleton3D) -> PackedInt32Array:
+	var channels := PackedInt32Array()
+	channels.resize(skin.get_bind_count())
+	for i in channels.size():
+		var name := String(skin.get_bind_name(i))
+		var bone := skin.get_bind_bone(i)
+		if name.is_empty() and bone >= 0 and bone < skeleton.get_bone_count():
+			name = skeleton.get_bone_name(bone)
+		channels[i] = limb_channel(name)
+	return channels
+
+static func pack_limb_weights(arrays: Array, vertex_count: int, channels: PackedInt32Array) -> PackedFloat32Array:
+	var result := PackedFloat32Array()
+	result.resize(vertex_count * 4)
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	if bones.size() != weights.size() or vertex_count == 0: return result
+	var slots := int(float(bones.size()) / vertex_count)
+	for i in vertex_count:
+		for slot in slots:
+			var k := i * slots + slot
+			var bone := bones[k]
+			if bone < 0 or bone >= channels.size(): continue
+			var target := channels[bone]
+			if target >= 0: result[4 * i + target] += weights[k]
+	return result
+
+static func stripped_surface(vertices: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, weights: PackedFloat32Array, colors := PackedColorArray()) -> ArrayMesh:
+	var trimmed := []
+	trimmed.resize(Mesh.ARRAY_MAX)
+	trimmed[Mesh.ARRAY_VERTEX] = vertices
+	trimmed[Mesh.ARRAY_NORMAL] = normals
+	trimmed[Mesh.ARRAY_INDEX] = indices
+	trimmed[Mesh.ARRAY_CUSTOM0] = weights
+	if not colors.is_empty(): trimmed[Mesh.ARRAY_COLOR] = colors
+	var output := ArrayMesh.new()
+	output.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trimmed, [], {}, LIMB_WEIGHTS_FORMAT)
+	return output
 static func build_lane_geometry(packed: PackedScene) -> Dictionary:
 	if not packed: return {}
 	var scene := packed.instantiate()
@@ -153,7 +207,8 @@ static func build_lane_geometry(packed: PackedScene) -> Dictionary:
 		source.free()
 		return {}
 	var visual := children[0] as MeshInstance3D
-	if not visual.mesh:
+	var skeleton := visual.get_node_or_null(visual.skeleton) as Skeleton3D
+	if not visual.mesh or not visual.skin or not skeleton:
 		source.free()
 		return {}
 	var model_transform := Transform3D.IDENTITY
@@ -165,9 +220,12 @@ static func build_lane_geometry(packed: PackedScene) -> Dictionary:
 			source.free()
 			return {}
 	var result := {}
-	var fixed := SurfaceTool.new()
-	fixed.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var fixed_vertices := 0
+	var channels := limb_channels_for(visual.skin, skeleton)
+	var fixed_vertices := PackedVector3Array()
+	var fixed_normals := PackedVector3Array()
+	var fixed_indices := PackedInt32Array()
+	var fixed_weights := PackedFloat32Array()
+	var fixed_colors := PackedColorArray()
 	for i in visual.mesh.get_surface_count():
 		var material := visual.mesh.surface_get_material(i) as StandardMaterial3D
 		if not material: continue
@@ -176,37 +234,31 @@ static func build_lane_geometry(packed: PackedScene) -> Dictionary:
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		if indices.is_empty() or vertices.size() != normals.size(): continue
+		var weights := pack_limb_weights(arrays, vertices.size(), channels)
+		for j in vertices.size():
+			vertices[j] = model_transform * vertices[j]
+			normals[j] = (model_transform.basis * normals[j]).normalized()
 		if CharacterVisual.TINTS.has(material.resource_name):
-			var trimmed := []
-			trimmed.resize(Mesh.ARRAY_MAX)
-			for j in vertices.size():
-				vertices[j] = model_transform * vertices[j]
-				normals[j] = (model_transform.basis * normals[j]).normalized()
-			trimmed[Mesh.ARRAY_VERTEX] = vertices
-			trimmed[Mesh.ARRAY_NORMAL] = normals
-			trimmed[Mesh.ARRAY_INDEX] = indices
-			var output := ArrayMesh.new()
-			output.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trimmed)
-			result[CharacterVisual.TINTS[material.resource_name]] = output
+			result[CharacterVisual.TINTS[material.resource_name]] = stripped_surface(vertices, normals, indices, weights)
 		else:
-			for j in vertices.size():
-				fixed.set_normal((model_transform.basis * normals[j]).normalized())
-				fixed.set_color(material.albedo_color.srgb_to_linear())
-				fixed.add_vertex(model_transform * vertices[j])
-			for j in indices: fixed.add_index(fixed_vertices + j)
-			fixed_vertices += vertices.size()
+			for j in indices: fixed_indices.append(fixed_vertices.size() + j)
+			for j in vertices.size(): fixed_colors.append(material.albedo_color.srgb_to_linear())
+			fixed_vertices.append_array(vertices)
+			fixed_normals.append_array(normals)
+			fixed_weights.append_array(weights)
 	source.free()
 	for key in CharacterVisual.TINTS.values():
 		if not result.has(key): return {}
-	if fixed_vertices > 0:
-		result["fixed"] = fixed.commit()
+	if not fixed_vertices.is_empty():
+		result["fixed"] = stripped_surface(fixed_vertices, fixed_normals, fixed_indices, fixed_weights, fixed_colors)
 	return result
 
-func make_batch(model: Mesh, capacity: int, mat: Material) -> MultiMesh:
+func make_batch(model: Mesh, capacity: int, mat: Material, gait := false) -> MultiMesh:
 	var render := MultiMeshInstance3D.new()
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_colors = true
+	batch.use_custom_data = gait
 	batch.mesh = model
 	batch.instance_count = capacity
 	batch.visible_instance_count = 0
@@ -220,18 +272,20 @@ func build_batches():
 	if lane_geometry.is_empty():
 		lane_geometry = build_lane_geometry(CharacterVisual.scene_for(2))
 	if lane_geometry.is_empty(): return
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.9
+	var mat := ShaderMaterial.new()
+	mat.shader = WalkShader
 	for key in lane_geometry:
-		var batch := make_batch(lane_geometry[key], LIMIT, mat)
+		var batch := make_batch(lane_geometry[key], LIMIT, mat, true)
 		if key == "fixed":
 			for i in LIMIT: batch.set_instance_color(i, Color.WHITE)
 		lanes[key] = batch
 	var detail := SphereMesh.new()
 	detail.radial_segments = 7
 	detail.rings = 3
-	accessories = make_batch(detail, LIMIT * ACCESSORIES_PER_PERSON, mat)
+	var accessory_mat := StandardMaterial3D.new()
+	accessory_mat.vertex_color_use_as_albedo = true
+	accessory_mat.roughness = 0.9
+	accessories = make_batch(detail, LIMIT * ACCESSORIES_PER_PERSON, accessory_mat)
 
 func build_emergency_mesh():
 	var sphere := SphereMesh.new()
@@ -322,7 +376,7 @@ func tick(game, dt, focus):
 	var distant_budget: int = game.graphics_settings.values.crowd
 	var distant_count := 0
 	var detailed := {}
-	var budget := 2 if game.graphics_settings.mode == "low" else (6 if game.graphics_settings.mode == "high" else 4)
+	var budget := 4 if game.graphics_settings.mode == "low" else (8 if game.graphics_settings.mode == "high" else 6)
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
 	lane_count = 0
@@ -335,6 +389,7 @@ func tick(game, dt, focus):
 		if game.cottages.resting.has(c[4] + 8) and c[4] != talking: continue
 		var pos = position(c, age)
 		var front = position(c, age + 0.14) - pos
+		var speed: float = front.length() / 0.14
 		var yaw = atan2(front.x, front.z)
 		if front.is_zero_approx(): front = Vector3.FORWARD
 		var offset = Vector3(front.z, 0, - front.x).normalized() * 0.21
@@ -359,14 +414,15 @@ func tick(game, dt, focus):
 			distant_count += 1
 		visible_positions.append(pos)
 		visible_ids.append(c[4])
-		var walking: bool = c[4] != talking and not known.has(c[4])
+		var walking: bool = c[4] != talking and not known.has(c[4]) and speed > 0.1
+		var phase: float = TAU * (age * c[3] / STRIDE_LENGTH + fposmod(c[4] * 0.618034, 1.0))
 		var outfit := int(fashion[c[4] + 8]) if c[4] + 8 < fashion.size() else 0
 		var look := citizen_look(game, c[4], outfit)
 		var range_sq := 55.0 if modern.has(c[4]) else 38.0
 		if c[4] == talking or (detailed.size() < budget and pos.distance_squared_to(focus) < range_sq):
 			detailed[c[4]] = true
-			if detailed_person(game, c[4], pos, yaw, walking, c[3], look): continue
-		draw_person(pos, yaw, c[4], age * c[3] * 5.4 if walking else 0.0, look)
+			if detailed_person(game, c[4], pos, yaw, walking, speed, look, phase): continue
+		draw_person(pos, yaw, c[4], phase, look, minf(speed, 1.65) / 1.65 if walking else 0.0)
 	for id in modern.keys():
 		if id not in detailed:
 			modern[id].actor.hide()
@@ -387,14 +443,17 @@ func draw_accessory(pose: Transform3D, point: Vector3, dims: Vector3, color: Col
 	accessories.set_instance_color(accessory_count, color.srgb_to_linear())
 	accessory_count += 1
 
-func draw_lane_person(pos: Vector3, yaw: float, _id: int, phase: float, look: Dictionary):
-	var stride := sin(phase)
+static func gait_instance(phase: float, pace: float) -> Color:
+	return Color(sin(phase) * 0.5 + 0.5, cos(phase) * 0.5 + 0.5, clampf(pace, 0.0, 1.0), 0.0)
+
+func draw_lane_person(pos: Vector3, yaw: float, _id: int, phase: float, look: Dictionary, pace: float):
+	var gait := gait_instance(phase, pace)
 	var proportions: Vector3 = look.scale * Appearance.body_scale(look.style)
-	var lean := Basis(Vector3.FORWARD, stride * 0.023)
-	var pose := Transform3D((Basis(Vector3.UP, yaw) * lean).scaled_local(proportions), pos + Vector3.UP * (0.023 * absf(stride)))
+	var pose := Transform3D(Basis(Vector3.UP, yaw).scaled_local(proportions), pos)
 	for key in lanes:
 		var batch: MultiMesh = lanes[key]
 		batch.set_instance_transform(lane_count, pose)
+		batch.set_instance_custom_data(lane_count, gait)
 		if key != "fixed": batch.set_instance_color(lane_count, Color(look[key]).srgb_to_linear())
 	lane_count += 1
 	if look.hat != 0:
@@ -418,11 +477,11 @@ func part(loc, dims, tint, angle = 0.0):
 	mesh.set_instance_color(cursor, Color(tint).srgb_to_linear())
 	cursor += 1
 
-func draw_person(pos, yaw, id, t, look):
+func draw_person(pos, yaw, id, t, look, pace = 1.0):
 	if not lanes.is_empty():
-		draw_lane_person(pos, yaw, id, t, look)
+		draw_lane_person(pos, yaw, id, t, look, pace)
 		return
-	var step = sin(t)
+	var step = sin(t) * pace
 	var scale_factor = 0.91 + (id * 7 % 13) * 0.012
 	root_pose = Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(scale_factor, scale_factor, scale_factor)), pos + Vector3.UP * (0.025 * absf(step)))
 	var shirt = look.top
@@ -434,7 +493,7 @@ func draw_person(pos, yaw, id, t, look):
 		var swing = step * side * 0.51
 		var hip = Vector3(side * 0.13, 0.68, 0)
 		var knee = hip + Vector3(0, - 0.32, 0).rotated(Vector3.RIGHT, swing)
-		var bend = swing + maxf(0, side * cos(t)) * 0.5
+		var bend = swing + maxf(0, side * cos(t)) * 0.5 * pace
 		var foot = knee + Vector3(0, - 0.29, 0).rotated(Vector3.RIGHT, bend)
 		part((hip + knee) * 0.5, Vector3(0.24, 0.235, 0.27), pants, swing)
 		part((knee + foot) * 0.5, Vector3(0.2, 0.207, 0.23), pants, bend)
