@@ -551,7 +551,8 @@ func internet(create):
 		failure("Введите код из 12 символов")
 		return
 	link = preload("res://link.gd").new()
-	link.start(url, invite.text.strip_edges().to_lower())
+	relay_room = invite.text.strip_edges().to_lower()
+	link.start(url, relay_room)
 	if link.error:
 		failure(link.error)
 		link = null
@@ -691,16 +692,26 @@ func _process(dt):
 			if actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4: boulevard.fronts[id].hide()
 	if actor and not me.is_empty(): transit(actor)
 	if host_server: host_server.tick(dt)
+	if relay_retry_at > 0:
+		if Time.get_ticks_msec() < relay_retry_at: return
+		relay_retry_at = 0
+		link = preload("res://link.gd").new()
+		link.start(profile.get_value("net", "relay", ""), relay_room)
 	if link:
 		link.poll(self)
 		if link.error:
 			var reason = link.error
+			var disconnected = link.disconnected
 			link.socket.close()
 			link = null
 			if host_server:
 				info.text = reason + " • Игра продолжается локально"
 			else:
-				show_world({"error": reason})
+				if not disconnected:
+					show_world({"error": reason})
+					return
+				relay_retry_at = Time.get_ticks_msec() + 2000
+				network_retry("Восстанавливаем связь…")
 				return
 		elif not host_server and ( not link.ready or link.waiting): return
 	delay -= dt
@@ -719,7 +730,17 @@ func _process(dt):
 		link.send(pending)
 		return
 	if http.request("http://" + profile.get_value("net", "address"), [], HTTPClient.METHOD_POST, JSON.stringify(pending)) != OK:
-		failure("Проверьте адрес сервера")
+		network_retry("Нет связи. Повтор подключения…")
+
+var relay_retry_at = 0
+var relay_room = ""
+
+func network_retry(status_text):
+	delay = 2.0
+	if me.is_empty(): menu.get_child(-1).text = status_text
+	else:
+		message.text = status_text
+		notice_time = 3.0
 
 func failure(s):
 	if me.is_empty():
@@ -727,13 +748,14 @@ func failure(s):
 		running = false
 	else: message.text = s
 
-func reply(_result, code, _headers, body):
-	if code != 200:
-		failure("Нет связи с сервером")
+func reply(result, code, _headers, body):
+	if not running: return
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		network_retry("Нет ответа сервера. Повтор подключения…")
 		return
 	var d = JSON.parse_string(body.get_string_from_utf8())
 	if not d is Dictionary:
-		failure("Ошибка ответа сервера")
+		network_retry("Ошибка ответа сервера. Повтор подключения…")
 		return
 	show_world(d)
 
@@ -1280,17 +1302,9 @@ func confirm_restore(record):
 	box.cancel_button_text = "Отмена"
 	box.confirmed.connect( func():
 		var store = preload("res://host.gd").new()
-		var err = store.start(profile.get_value("local", "owner", ""), false)
-		if err or not store.world.players.has(store.owner):
-			failure("Не удалось прочитать текущий мир")
-			return
-		store.world.created = Time.get_unix_time_from_system()
-		if not store.save("user://before.json"):
-			failure("Не удалось сохранить текущий мир")
-			return
-		store.world = record.world
-		if not store.save():
-			failure("Ошибка восстановления")
+		var err = store.restore_backup(record.world, profile.get_value("local", "owner", ""))
+		if err:
+			failure(err)
 			return
 		screen("main")
 		menu.get_child(-1).text = "Мир восстановлен")

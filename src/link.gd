@@ -6,6 +6,7 @@ var ready = false
 var limit = 0
 var error = ""
 var waiting = false
+var disconnected = false
 
 func start(url, code):
 	room = code
@@ -17,6 +18,7 @@ func poll(game):
 	socket.poll()
 	var state = socket.get_ready_state()
 	if state == WebSocketPeer.STATE_CLOSED or ( not ready or waiting) and Time.get_ticks_msec() > limit:
+		disconnected = true
 		error = "Связь прервана. Подключитесь заново"
 		return
 	if state != WebSocketPeer.STATE_OPEN: return

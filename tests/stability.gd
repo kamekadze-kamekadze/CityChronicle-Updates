@@ -100,5 +100,143 @@ func _initialize():
 		for child in ([view.top, view.bottom, view.note, view.surface, view.deck] if apartment else [view.body]):
 			child.free()
 		view.free()
+	run_stage_two.call_deferred()
+
+func lan_exchange(client, payload, allow_timeout = false):
+	var err = client.request("http://127.0.0.1:8787", [], HTTPClient.METHOD_POST, JSON.stringify(payload))
+	check(err == OK, "LAN HTTP request")
+	var reply = await client.request_completed
+	if allow_timeout and reply[0] == HTTPRequest.RESULT_TIMEOUT: return {}
+	check(reply[0] == HTTPRequest.RESULT_SUCCESS and reply[1] == 200, "LAN HTTP response %d/%d" % [reply[0], reply[1]])
+	if reply[1] != 200: return {}
+	var result = JSON.parse_string(reply[3].get_string_from_utf8())
+	return result if result is Dictionary else {}
+
+func run_stage_two():
+	var key = "a".repeat(48)
+	var host = Host.new()
+	host.owner = key
+	host.world.estate = {}
+	host.request({"key": key, "start": 500.0, "look": 0.0})
+	var backup = host.world.duplicate(true)
+	check(host.restore_backup(backup, "b".repeat(48)) != "", "foreign backup")
+	for corrupt in ["", "{", "null", "[]", "{}", '{"version":0,"seconds":0,"players":{}}']:
+		var f = FileAccess.open(Host.PATH, FileAccess.WRITE)
+		f.store_string(corrupt)
+		f.close()
+		check(Host.new().start(key, false) != "", "reject invalid " + corrupt)
+		var restore_error = host.restore_backup(backup, key)
+		check(restore_error == "", "restore over " + corrupt + " " + restore_error)
+		check(Host.new().start(key, false) == "", "load restored")
+		var archived = false
+		for name in DirAccess.get_files_at("user://"):
+			if name.begins_with("quarter-recovery-") and FileAccess.get_file_as_string("user://" + name) == corrupt:
+				archived = true
+		check(archived, "original bytes archived " + corrupt)
+	var before = Host.new()
+	check(before.start(key, false) == "", "read healthy world")
+	before.world.players[key].seq = 9
+	check(before.save(), "save sequence")
+	check(host.restore_backup(backup, key) == "", "restore healthy world")
+	var rollback = Host.new()
+	check(rollback.start(key, false) == "" and rollback.world.players[key].seq == 9, "rollback sequence watermark")
+	var missing_key = "c".repeat(48)
+	check(rollback.request({"key": missing_key, "seq": 1, "start": 500.0, "look": 0.0}).has("error") and not rollback.world.players.has(missing_key), "no player creation on retry")
+	check(Host.valid_world(JSON.parse_string(FileAccess.get_file_as_string("user://before.json"))), "undo slot")
+	var lan_error = host.start(key, true)
+	check(lan_error.is_empty(), "LAN host " + lan_error)
+	if lan_error.is_empty():
+		var pump = func(): host.tick(0)
+		process_frame.connect(pump)
+		var http = HTTPRequest.new()
+		root.add_child(http)
+		http.timeout = 6
+		await process_frame
+		var q = {"key": "b".repeat(48), "invite": host.code, "start": 1000, "look": 0, "name": "Ирина"}
+		var joined = await lan_exchange(http, q, true)
+		if joined.is_empty():
+			print("LAN initial connection timed out. Retrying.")
+			joined = await lan_exchange(http, q)
+		check(joined.get("me", {}).get("name") == "Ирина", "LAN client with UTF-8")
+		q.seq = 1
+		q.action = "estate:rent:1"
+		host.world.estate["1"] = {"owner": 1, "listed": true}
+		var price = Host.Housing.fee(1, host.prices)
+		var paid = await lan_exchange(http, q)
+		http.queue_free()
+		http = HTTPRequest.new()
+		root.add_child(http)
+		http.timeout = 4
+		var repeated = await lan_exchange(http, q)
+		check(paid.get("me", {}).get("cash") == 1000 - price, "tenant charged once")
+		check(repeated.get("me", {}).get("cash") == 1000 - price, "retry after reconnect")
+		check(host.world.players[key].cash == 500 + price, "offline landlord credited once")
+		var reload = Host.new()
+		check(reload.start(key, false) == "", "reload paid transaction")
+		check(reload.request(q).get("me", {}).get("cash") == 1000 - price, "persisted seq")
+		http.queue_free()
+		process_frame.disconnect(pump)
+		host.listener.stop()
+	check_ui()
+	check_leasing()
 	print("PASS" if failures == 0 else "FAILURES %d" % failures)
 	quit(int(failures > 0))
+
+class HudGame:
+	var me = {"id": 1}
+	var menu: Control
+
+func check_ui():
+	var menu = Control.new()
+	menu.hide()
+	var actions = Control.new()
+	actions.hide()
+	var dialog = preload("res://street_dialog.gd").new()
+	dialog.game = HudGame.new()
+	dialog.game.menu = menu
+	dialog.hud_visibility[actions] = true
+	dialog.restore_hud()
+	check(actions.visible, "restore HUD")
+	actions.hide()
+	menu.show()
+	dialog.hud_visibility[actions] = true
+	dialog.restore_hud()
+	check(not actions.visible, "HUD stays hidden in menu")
+	dialog.body.free()
+	dialog.free()
+	actions.free()
+	menu.free()
+
+	var phone = preload("res://phone_shell.gd").new()
+	for child in [phone.shade, phone.desk, phone.dim, phone.search, phone.grid]:
+		phone.add_child(child)
+	phone.size = Vector2(304, 602)
+	root.add_child(phone)
+	var touch = InputEventScreenTouch.new()
+	touch.index = 1
+	touch.position = Vector2(100, 200)
+	touch.pressed = true
+	phone._input(touch)
+	var other = InputEventScreenTouch.new()
+	other.index = 2
+	other.position = Vector2(100, 80)
+	phone._input(other)
+	check(phone.shade.visible, "second finger ignored")
+	touch.position = other.position
+	touch.pressed = false
+	phone._input(touch)
+	check(not phone.shade.visible, "touch swipe dismisses shade")
+	phone.queue_free()
+
+func check_leasing():
+	var market = Host.Housing.Market
+	var owner = {"id": 1, "cash": 0}
+	var home = {"owner": 1, "listed": false}
+	var world = {"players": {"owner": owner}, "estate": {"1": home}, "seconds": 0}
+	market.lease({"id": 2}, home, "npc", 75, market.minute(world))
+	check(not home.has("lease"), "nonowner cannot lease")
+	market.lease(owner, home, "npc", 75, market.minute(world))
+	world.seconds = 100000
+	market.settle(world)
+	market.settle(world)
+	check(owner.cash == market.TERM * 75 and home.income == owner.cash, "lease paid once with catch-up")

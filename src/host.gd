@@ -38,20 +38,54 @@ static func valid_world(data):
 		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
 	return true
 
+static func parse_save(bytes):
+	var json = JSON.new()
+	if json.parse(bytes.get_string_from_utf8()) != OK: return null
+	return json.data
+
 func start(key, lan = true):
 	owner = key
 	if FileAccess.file_exists(PATH):
-		var saved = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		var saved = parse_save(FileAccess.get_file_as_bytes(PATH))
 		if not valid_world(saved): return "Ошибка чтения сохранения"
 		world = saved
 	if not world.has("estate"): world.estate = {}
 	if lan and listener.listen(8787, "0.0.0.0") != OK: return "Не удалось открыть порт 8787"
 	return ""
 
+func restore_backup(data, key):
+	if key.is_empty() or not valid_world(data) or not data.players.has(key):
+		return "Копия мира недоступна"
+	var restored = data.duplicate(true)
+	if FileAccess.file_exists(PATH):
+		var source = FileAccess.open(PATH, FileAccess.READ)
+		if not source: return "Не удалось прочитать текущий файл мира"
+		var bytes = source.get_buffer(source.get_length())
+		if bytes.size() != source.get_length(): return "Не удалось прочитать текущий файл мира"
+		source.close()
+		var current = parse_save(bytes)
+		if valid_world(current) and current.players.has(key):
+			for player_key in restored.players:
+				if current.players.has(player_key):
+					var player = restored.players[player_key]
+					player.seq = max(player.seq, current.players[player_key].seq)
+			current.created = Time.get_unix_time_from_system()
+			if not write_world_file("user://before.json", JSON.stringify(current).to_utf8_buffer()):
+				return "Не удалось сохранить текущий мир"
+		else:
+			var archive = "user://quarter-recovery-%s.json" % Crypto.new().generate_random_bytes(12).hex_encode()
+			if not write_world_file(archive, bytes): return "Не удалось сохранить исходный файл мира"
+	if not write_world_file(PATH, JSON.stringify(restored).to_utf8_buffer()):
+		return "Ошибка восстановления"
+	return ""
+
 func save(path = PATH):
+	return write_world_file(path, JSON.stringify(world).to_utf8_buffer())
+
+func write_world_file(path, bytes):
 	var f = FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if not f: return false
-	f.store_string(JSON.stringify(world))
+	f.store_buffer(bytes)
 	f.flush()
 	var ok = f.get_error() == OK
 	f.close()
@@ -103,14 +137,15 @@ func tick(dt):
 			clients.erase(c)
 			continue
 		c.buf.append_array(packet[1])
-		var raw = c.buf.get_string_from_utf8()
+		# Locate the ASCII HTTP header without decoding an incomplete UTF-8 body.
+		var raw = c.buf.get_string_from_ascii()
 		var boundary = raw.find("\r\n\r\n")
 		if boundary < 0: continue
 		var length = -1
 		for line in raw.left(boundary).split("\r\n"):
 			if line.to_lower().begins_with("content-length:"): length = int(line.get_slice(":", 1).strip_edges())
 		if length < 0 or c.buf.size() < boundary + 4 + length: continue
-		var q = JSON.parse_string(raw.substr(boundary + 4))
+		var q = JSON.parse_string(c.buf.slice(boundary + 4, boundary + 4 + length).get_string_from_utf8())
 		var result = {"error": "Ошибка запроса"}
 		if q is Dictionary and q.get("key") != owner and q.get("invite") == code:
 			result = request(q)
@@ -136,6 +171,9 @@ func request(q):
 	online[key] = now + 6000
 	var users = world.players
 	if not users.has(key):
+		if q.has("seq"):
+			online.erase(key)
+			return {"error": "Игрок отсутствует в сохранённом мире. Подключитесь заново"}
 		var name_text = str(q.get("name", "")).strip_edges().left(18)
 		if name_text == "": name_text = "Игрок %d" % (users.size() + 1)
 		if not q.get("start") in prices.start or not q.get("look") in [0.0, 1.0, 2.0]:
