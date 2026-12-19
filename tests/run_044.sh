@@ -68,5 +68,10 @@ construction_revision_046 CityChronicle-QA-Construction-046
 construction_draft_046 CityChronicle-QA-Draft-046
 construction_home_046 CityChronicle-QA-House-046
 property_permissions_046 CityChronicle-QA-Permissions-046
+construction_cycle_046 CityChronicle-QA-Construction-Cycle-046
+mortgage_math_046 CityChronicle-QA-Mortgage-046
+mortgage_ui_046 CityChronicle-QA-Mortgage-UI-046
+property_sale_046 CityChronicle-QA-Property-Sale-046
+property_market_ui_046 CityChronicle-QA-Property-Market-UI-046
 TESTS
 exit "$failed"
