@@ -66,6 +66,32 @@ static func vacate(p):
 		p.tz = 9
 
 const Lots = preload("res://lots.gd")
+static func transfer_sale(p: Dictionary, seller, rec: Dictionary, n: int, world: Dictionary, quote: String, revision: String) -> String:
+	var amount := int(rec.get("sale_asking", 0))
+	if seller == null or seller.id == p.id or amount <= 0 or quote != str(amount) or revision != str(int(rec.get("sale_revision", 0))): return "Объявление неактуально"
+	if p.cash < amount: return "Недостаточно денег"
+	if seller.cash > 9007199254740991 - amount: return "Не удалось зачислить оплату"
+	var addresses := [str(n), str(n + 100)]
+	for address in addresses:
+		if not seller.get("layouts", {}).get(address, {}).is_empty(): return "Мебель продавца не убрана на склад"
+		if not p.get("layouts", {}).get(address, {}).is_empty(): return "Сначала уберите собственную мебель в этом объекте"
+	if not p.has("plans"): p.plans = {}
+	for address in addresses:
+		p.plans.erase(address)
+		var plans: Dictionary = seller.get("plans", {})
+		if plans.has(address):
+			p.plans[address] = plans[address].duplicate(true)
+			plans.erase(address)
+		seller.get("layouts", {}).erase(address)
+	rec.owner = p.id
+	rec.erase("sale_asking")
+	rec.erase("sale_revision")
+	rec.listed = false
+	if n >= 30: Market.advance_construction(rec, world)
+	p.cash -= amount
+	seller.cash += amount
+	return "Объект куплен • −%d ₽" % amount
+
 static func trade(p, a, world, prices, local_only = false):
 	var parts = a.split(":")
 	if parts.size() not in [3, 4, 5] or not parts[2].is_valid_int(): return "Неверный адрес"
@@ -86,8 +112,28 @@ static func trade(p, a, world, prices, local_only = false):
 	if checked_project:
 		if n < 30 or parts.size() != 5 or not parts[3].is_valid_int() or parts[3].length() > 16:
 			return "Проверьте проект"
-	elif parts.size() > 4:
+	elif parts.size() > 4 and op != "buy_offer":
 		return "Неверная операция"
+	if op in ["offer_sale", "withdraw_sale", "buy_offer"]:
+		if op == "withdraw_sale":
+			if not mine or not rec.has("sale_asking"): return "Нет объявления о продаже"
+			rec.erase("sale_asking")
+			rec.erase("sale_revision")
+			return "Объявление о продаже снято"
+		if resident != null or rec.has("lease") or rec.get("listed", false): return "Сначала освободите объект и снимите аренду"
+		if rec.has("mortgage"): return "Заложенный объект нельзя продать"
+		if op == "offer_sale":
+			if not mine or rec.has("sale_asking") or parts.size() != 3: return "Проверьте право собственности"
+			for address in [id, str(n + 100)]:
+				if not p.get("layouts", {}).get(address, {}).is_empty(): return "Сначала уберите мебель на склад"
+			var price: int = Market.sale(rec, 0 if n >= 30 else resale(n, prices), prices, Market.minute(world))
+			if price <= 0: return "Нет доступной цены"
+			rec.sale_asking = price
+			rec.sale_revision = int(world.get("_save", {}).get("revision", 0)) + 1
+			return "Выставлено на продажу • %d ₽" % price
+		if parts.size() != 5: return "Подтвердите цену и объявление"
+		return transfer_sale(p, seller, rec, n, world, parts[3], parts[4])
+	if rec.has("sale_asking") and op != "leave": return "Сначала снимите объявление о продаже"
 	if rec.has("lease") and op != "stop": return "Сначала завершите аренду жителю"
 	if op in ["npc", "stop"]:
 		if resident != null: return "Жильё занято"
@@ -131,6 +177,7 @@ static func trade(p, a, world, prices, local_only = false):
 		if not mine: return "Только для собственника"
 		if resident != null: return "Сначала освободите квартиру"
 		if op == "sell":
+			if rec.has("mortgage"): return "Заложенный объект нельзя продать"
 			var amount = Market.sale(rec, 0 if n >= 30 else resale(n, prices), prices, Market.minute(world))
 			if parts.size() == 4 and parts[3] != str(amount): return "Цена изменилась. Обновите предложение"
 			for key in [id, str(n + 100)]:

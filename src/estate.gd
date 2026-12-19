@@ -37,6 +37,10 @@ var feedback = ""
 var property_filter: OptionButton
 var property_list: VBoxContainer
 var status_filter := 0
+var sale_kind := 0
+var sale_address := -1
+var sale_budget := 0
+var sale_min_area := 0
 
 func launch(game, room = 0, inside = false):
 	g = game
@@ -113,7 +117,7 @@ func refresh():
 		if portfolio:
 			status_filter = 2
 		property_filter = OptionButton.new()
-		for caption in ["По адресам", "Можно арендовать", "Мои объекты"]: property_filter.add_item(caption)
+		for caption in ["По адресам", "Можно арендовать", "Мои объекты", "Можно купить"]: property_filter.add_item(caption)
 		property_filter.custom_minimum_size = Vector2(190, 46)
 		side.add_child(property_filter)
 		property_filter.select(status_filter)
@@ -126,6 +130,7 @@ func refresh():
 			for b in range(13): list.add_item(Housing.address(b), b)
 			list.select(Housing.building(n))
 			list.item_selected.connect(select_house)
+		if status_filter == 3: sale_filters(side)
 		var scroll = ScrollContainer.new()
 		scroll.custom_minimum_size = Vector2(195, 207)
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -142,6 +147,7 @@ func refresh():
 			if status_filter != 0 and num < 30:
 				title += " • " + Housing.address(Housing.building(num))
 			var record = g.latest.get("estate", {}).get(str(num), {})
+			if status_filter == 3 and not sale_matches(num, record): continue
 			var subtitle = ""
 			if num < 30:
 				var area = record.tiles.count("1") if record.has("tiles") else g.latest.prices.estate.areas[Housing.kind(num)]
@@ -149,6 +155,12 @@ func refresh():
 			if status_filter == 1:
 				var rate = Market.rent(record, Housing.fee(num, g.latest.prices)) if num >= 30 else Housing.fee(num, g.latest.prices)
 				subtitle += (" • " if not subtitle.is_empty() else "") + "%d ₽" % rate
+			elif status_filter == 3:
+				if num < 30 and not record.has("tiles"): subtitle = "от 1 м²"
+				if num >= 30:
+					var area := sale_area(num, record)
+					if area > 0: subtitle = "%d м²" % area
+				subtitle += (" • " if not subtitle.is_empty() else "") + "%d ₽" % offer_price(num, record)
 			elif status_filter == 2:
 				subtitle += (" • " if not subtitle.is_empty() else "") + ("Живёте здесь" if g.me.room == num else "Ваш объект")
 			var card = btn(property_list, title + ("\n" + subtitle if not subtitle.is_empty() else ""), choose.bind(num))
@@ -158,9 +170,10 @@ func refresh():
 			card.set_meta("property_unit", num)
 		if property_list.get_child_count() == 0:
 			scroll.hide()
-			var empty = label(side, "Нет доступной аренды" if status_filter == 1 else "У вас пока нет объектов", 16)
+			var empty = label(side, ["Нет объектов", "Нет доступной аренды", "У вас пока нет объектов", "Нет подходящих предложений"][status_filter], 16)
 			empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn(side, "К участку" if n >= 30 else "К подъезду", visit)
+		btn(side, "Ипотека: расчёт", open_mortgage)
 	var center = VBoxContainer.new()
 	main.add_child(center)
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -190,6 +203,9 @@ func refresh():
 	main.add_child(controls)
 	controls.custom_minimum_size.x = 194
 	label(controls, "Квартира №%d" % n)
+	if rec.has("sale_asking"):
+		sale_buttons(controls, rec)
+		return
 	var busy = g.latest.occupied.has(float(n))
 	if rec.has("lease"):
 		if mine(n): btn(controls, "Завершить аренду", ask.bind("stop"))
@@ -203,11 +219,71 @@ func refresh():
 			btn(controls, "Заселиться", ask.bind("move"))
 			btn(controls, "Снять объявление" if rec.listed else "Сдать игроку", ask.bind("unlist" if rec.listed else "list"))
 			if not rec.listed: btn(controls, "Сдать жителю", ask.bind("npc"))
-			btn(controls, "Продать • %d ₽" % sale_price(rec), ask.bind("sell"))
+			btn(controls, "Городу • %d ₽" % sale_price(rec), ask.bind("sell"))
+			if not rec.listed: btn(controls, "Выставить на продажу", ask.bind("offer_sale"))
 		elif rec.is_empty() or rec.listed: btn(controls, "Снять", ask.bind("rent"))
 	if rec.is_empty() and ( not busy or g.me.room == n): btn(controls, "Выбрать площадь", plot)
 	if mine(n) and rec.has("tiles") and ( not busy or g.me.room == n): btn(controls, "Расширить", plot)
 	if not feedback.is_empty(): label(body, feedback.left(55), 15)
+
+func offer_price(num: int, record: Dictionary) -> int:
+	if record.has("sale_asking"): return int(record.sale_asking)
+	if record.is_empty(): return Market.LAND if num >= 30 else Lots.UNIT
+	return 0
+
+func sale_area(num: int, record: Dictionary) -> int:
+	if record.has("tiles"): return record.tiles.count("1") * (2 if record.get("upper", false) else 1)
+	return 0 if num >= 30 else 1
+
+func sale_matches(num: int, record: Dictionary) -> bool:
+	var price := offer_price(num, record)
+	var kind := 1 if num < 30 else (2 if record.has("tiles") else 3)
+	return price > 0 and not mine(num) and not g.latest.occupied.has(float(num)) and (
+		(sale_kind == 0 or sale_kind == kind) and (sale_address < 0 or sale_address == Housing.building(num))
+		and (sale_budget <= 0 or price <= sale_budget) and sale_area(num, record) >= sale_min_area
+	)
+
+func sale_filters(parent: Control):
+	var kinds := OptionButton.new()
+	for text in ["Все типы", "Квартиры", "Частные дома", "Земля"]: kinds.add_item(text)
+	parent.add_child(kinds)
+	kinds.select(sale_kind)
+	var addresses := OptionButton.new()
+	addresses.add_item("Все адреса")
+	for b in range(13): addresses.add_item(Housing.address(b))
+	parent.add_child(addresses)
+	addresses.select(sale_address + 1)
+	var budget := SpinBox.new()
+	budget.max_value = 1000000
+	budget.step = 100
+	budget.value = sale_budget
+	budget.suffix = "₽ макс."
+	budget.tooltip_text = "0 — без ограничения цены"
+	parent.add_child(budget)
+	var area := SpinBox.new()
+	area.max_value = 300
+	area.value = sale_min_area
+	area.suffix = "м² мин."
+	area.tooltip_text = "Площадь участка не равна доступной площади текущего дома"
+	parent.add_child(area)
+	btn(parent, "Применить", func():
+		sale_kind = kinds.selected
+		sale_address = addresses.selected - 1
+		sale_budget = int(budget.value)
+		sale_min_area = int(area.value)
+		refresh())
+
+func sale_buttons(parent: Control, record: Dictionary):
+	var price: int = int(record.sale_asking)
+	if not feedback.is_empty():
+		var note = label(parent, feedback, 14)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size.x = 152
+	if mine(n):
+		label(parent, "На продаже • %d ₽" % price, 15)
+		btn(parent, "Снять с продажи", ask.bind("withdraw_sale"))
+	else:
+		btn(parent, "Купить • %d ₽" % price, ask.bind("buy_offer"))
 
 func property_available(num):
 	var rec = g.latest.get("estate", {}).get(str(num), {})
@@ -215,7 +291,7 @@ func property_available(num):
 	return (num < 30 and rec.is_empty()) or rec.get("listed", false)
 
 func filter_properties(filter):
-	status_filter = clampi(filter, 0, 2)
+	status_filter = clampi(filter, 0, 3)
 	portfolio = status_filter == 2
 	refresh()
 
@@ -523,6 +599,9 @@ func ask(op):
 	wording.stop = "Остановить поиск или выселить жильца?\nБудущие начисления прекратятся."
 	wording.list = "Сдать другому игроку за %d ₽ при заселении?" % fee
 	wording.rent = "Снять за %d ₽? Разовая оплата." % fee
+	wording.offer_sale = "Выставить за %d ₽? Цена фиксируется при размещении. Сначала уберите мебель на склад." % sale_price(rec)
+	wording.withdraw_sale = "Снять объявление о продаже?"
+	wording.buy_offer = "Приобрести объект без личных вещей продавца за %d ₽? Деньги спишутся сразу после подтверждения." % int(rec.get("sale_asking", 0))
 	wording.land = "Купить землю на Садовой за %d ₽? Дом строится отдельно." % Market.LAND
 	wording.upper = "Построить второй этаж с лестницей за %d ₽?\nПосле этого площадь основания изменить нельзя." % (rec.get("tiles", "").count("1") * Lots.UNIT)
 	for item in Market.PRICES:
@@ -533,19 +612,21 @@ func ask(op):
 	confirm.dialog_text = wording[op] + ("\nПрежнее жильё освободится." if g.me.room and op in ["move", "rent"] else "")
 	confirm.ok_button_text = "Подтвердить"
 	confirm.cancel_button_text = "Отмена"
-	confirm.confirmed.connect(submit.bind(op, sale_price(rec)))
+	confirm.confirmed.connect(submit.bind(op, int(rec.get("sale_asking", 0)) if op == "buy_offer" else sale_price(rec), int(rec.get("sale_revision", 0)), n))
+	confirm.confirmed.connect(confirm.queue_free)
 	confirm.canceled.connect(confirm.queue_free)
 	confirm.popup_centered(Vector2i(568, 195))
 
-func submit(op, quote = -1):
-	if awaiting >= 0: return
+func submit(op, quote = -1, offer_revision := 0, address := 0):
+	if (address > 0 and address != n) or awaiting >= 0: return
 	sample = ""
-	if n >= 30 or op in ["npc", "stop"]:
+	if n >= 30 or op in ["npc", "stop", "offer_sale", "withdraw_sale", "buy_offer"]:
 		if op in ["move", "leave", "rent", "visit"]: hide()
 		else: awaiting = int(g.me.seq) + 1
 	else: hide()
 	var cmd = "estate:%s:%d" % [op, n]
-	if op == "sell" and quote >= 0: cmd += ":" + str(quote)
+	if op in ["sell", "buy_offer"] and quote >= 0: cmd += ":" + str(quote)
+	if op == "buy_offer": cmd += ":" + str(offer_revision)
 	g.command(cmd)
 
 const Lots = preload("res://lots.gd")
@@ -713,6 +794,28 @@ func lease_info(center, rec):
 	lease_label = label(center, lease_text(rec), 15)
 	lease_label.modulate = Color("8fe3c0")
 
+func open_mortgage():
+	var record: Dictionary = g.latest.estate.get(str(n), {})
+	var price: int
+	var description: String = Housing.address(Housing.building(n))
+	if n >= 30:
+		var area: int = record.get("tiles", "").count("1") if record.has("tiles") else 25
+		price = Market.LAND + area * Lots.UNIT
+		if record.get("upper", false): price += area * Lots.UNIT
+		for extra in record.get("extras", {}):
+			price += int(Market.PRICES.get(extra, 0))
+		description += " • смета земли и строительства (%d м²/этаж)" % area
+	else:
+		var area: int = record.get("tiles", "").count("1") if record.has("tiles") else 10
+		price = maxi(area, 1) * Lots.UNIT
+		description += " • расчёт площади квартиры (%d м²)" % area
+	if record.has("sale_asking"):
+		price = int(record.sale_asking)
+		description = Housing.unit(n) + " • цена объявления"
+	var calculator = preload("res://mortgage_view_046.gd").new()
+	add_child(calculator)
+	calculator.show_estimate(description, price, int(g.me.cash))
+
 func enter_house():
 	if awaiting >= 0 or g.queue_slots() >= 6:
 		feedback = "Дождитесь завершения действий"
@@ -796,6 +899,9 @@ func draw_property(main, center, rec):
 	controls = VBoxContainer.new()
 	main.add_child(controls)
 	controls.custom_minimum_size.x = 214
+	if rec.has("sale_asking"):
+		sale_buttons(controls, rec)
+		return
 	if not rec:
 		btn(controls, "Купить землю", ask.bind("land"))
 		return
@@ -832,4 +938,6 @@ func draw_property(main, center, rec):
 		if not busy:
 			btn(controls, "Сдать жителю", ask.bind("npc"))
 			btn(controls, "Сдать игроку", ask.bind("list"))
-	if not busy and not rec.listed: btn(controls, "Продать • %d ₽" % sale_price(rec), ask.bind("sell"))
+	if not busy and not rec.listed:
+		btn(controls, "Городу • %d ₽" % sale_price(rec), ask.bind("sell"))
+		btn(controls, "Выставить на продажу", ask.bind("offer_sale"))
