@@ -46,7 +46,7 @@ var lanes: Dictionary = {}
 var lane_count := 0
 var accessories: MultiMesh
 var accessory_count := 0
-const ACCESSORIES_PER_PERSON := 2
+const ACCESSORIES_PER_PERSON := 3
 static var lane_geometry: Dictionary = {}
 var circuits = []
 var nearby = []
@@ -110,19 +110,25 @@ var last = Vector3.INF
 var night = false
 var modern: Dictionary = {}
 var looks: Dictionary = {}
+var uniforms: Dictionary = {}
+var uniform_minute := -1
 
 func citizen_look(game, id: int, outfit: int) -> Dictionary:
 	var current: Dictionary = looks.get(id, {})
-	if current.is_empty() or current.outfit != outfit:
+	# Anonymous street routes are not work schedules. Only residents with
+	# authoritative visibility of their actual workplace enter this cache.
+	var uniform: String = uniforms.get(id, "")
+	if current.is_empty() or current.outfit != outfit or current.get("uniform", "") != uniform:
 		var citizen_id := id + 8
 		current = Appearance.decode(R.look(citizen_id), Fashion.dressed(R.style(citizen_id), outfit), game.palette, R.age(citizen_id))
+		Appearance.work_clothes(current, uniform)
 		looks[id] = current
 	return current
 
 func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float) -> bool:
 	if not CharacterVisual.scene_for(1): return false
 	var item: Dictionary = modern.get(id, {})
-	if item.is_empty() or item.outfit != look.outfit:
+	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", ""):
 		if not item.is_empty():
 			item.actor.hide()
 			item.actor.queue_free()
@@ -133,7 +139,7 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var visual := CharacterVisual.new()
 		visual.setup(look, game.graphics_settings)
 		actor.add_child(visual)
-		item = {"actor": actor, "visual": visual, "outfit": look.outfit}
+		item = {"actor": actor, "visual": visual, "outfit": look.outfit, "uniform": look.get("uniform", "")}
 		modern[id] = item
 	item.actor.position = pos
 	item.actor.rotation.y = yaw
@@ -349,10 +355,21 @@ func tick(game, dt, focus):
 		for item in modern.values(): item.actor.queue_free()
 		modern.clear()
 		looks.clear()
+		uniforms.clear()
+		uniform_minute = -1
 		return
 	if not ready: init(game)
 	node.show()
 	update_known(game)
+	var world_minute := int(game.latest.get("minutes", 480))
+	if world_minute != uniform_minute:
+		uniform_minute = world_minute
+		uniforms.clear()
+		for id in known:
+			if known[id] == null: continue
+			var citizen_id: int = id + 8
+			var role := R.work_uniform(citizen_id, R.status(game.me, citizen_id, world_minute))
+			if not role.is_empty(): uniforms[id] = role
 	age += dt
 	if talking >= 0: delays[talking] = delays.get(talking, 0.0) + dt
 	pose_delay -= dt
@@ -456,6 +473,14 @@ func draw_lane_person(pos: Vector3, yaw: float, _id: int, phase: float, look: Di
 		batch.set_instance_custom_data(lane_count, gait)
 		if key != "fixed": batch.set_instance_color(lane_count, Color(look[key]).srgb_to_linear())
 	lane_count += 1
+	var uniform := str(look.get("uniform", ""))
+	if not uniform.is_empty():
+		var point := Vector3(0, 1.16, 0.14)
+		var size := Vector3(0.21, 0.28, 0.047)
+		if uniform == "courier":
+			point.z = -0.165
+			size = Vector3(0.30, 0.33, 0.14)
+		draw_accessory(pose, point, size, Color("324f52"))
 	if look.hat != 0:
 		var color: Color = look.hat_color
 		draw_accessory(pose, Vector3(0, 1.747, -0.023), Vector3(0.238, 0.126, 0.234), color)

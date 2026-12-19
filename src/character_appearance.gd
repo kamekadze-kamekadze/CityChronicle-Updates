@@ -2,6 +2,7 @@ extends RefCounted
 ## Read-only view of the existing style/outfit IDs. No save or wire fields.
 const Life = preload("res://life.gd")
 const Fashion = preload("res://fashion.gd")
+const Workwear = preload("res://professional_clothing.gd")
 const DEFAULT_PALETTE = ["ef774e", "36aaab", "805fb4"]
 
 static func years(player: Dictionary, minute: int) -> int:
@@ -54,9 +55,10 @@ static func level(mode: String, distance: float, shadows: int = 1) -> int:
 
 ## Uniform is cosmetic and never written over style or purchased wardrobe.
 static func work_clothes(appearance: Dictionary, role: String):
-	var tops := {"barista":"ebe4d7", "courier":"dd8c39", "clerk":"26776c", "office":"284365", "cleaner":"426888"}
-	if not tops.has(role): return
-	appearance.top = Color(tops[role])
+	var outfit: Array = Workwear.OUTFITS.get(role, [])
+	if outfit.is_empty(): return
+	appearance.top = Color(outfit[2])
 	appearance.top_shape = 0
-	appearance.pants = Color("263344")
+	appearance.pants = Color(outfit[3])
+	appearance.shoes = Color(outfit[4])
 	appearance.uniform = role

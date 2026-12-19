@@ -76,6 +76,13 @@ static func status(p, i, m):
 		return ["square", "Разговор на улице", "square", 1.0, Vector2(e.x, e.z)]
 	return schedule(i, m)
 
+## Roles are selected from actual profession + schedule, not from a random costume.
+static func work_uniform(i: int, state: Array) -> String:
+	if i < 0 or i >= COUNT or state.size() < 4 or state[1] != "На работе" or float(state[3]) < 1.0: return ""
+	var row = citizen(i)
+	if state[0] != row[1]: return ""
+	return {"Бариста":"barista", "Курьер":"courier", "Продавец":"clerk", "Экономист":"office", "Бухгалтер":"office", "Уборщик":"cleaner"}.get(row[5], "")
+
 static func close_by(p, state):
 	if state.size() > 4:
 		var here = Vector2(p.tx, p.tz) / 4 if p.has("tx") else City.PLACES.get(p.place, ["", Vector2.INF])[1]

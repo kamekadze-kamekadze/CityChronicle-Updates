@@ -1,6 +1,7 @@
 extends Node3D
 ## Holds only presentation. Never modifies the actor transform or gameplay data.
 const Appearance = preload("res://character_appearance.gd")
+const Workwear = preload("res://professional_clothing.gd")
 const InteractionPose = preload("res://character_pose.gd")
 const PATHS := [
 	"res://assets/characters/citizen_lod0.glb",
@@ -152,13 +153,10 @@ func personalize_head():
 
 func personalize_clothes():
 	var uniform := str(look.get("uniform", ""))
-	if not uniform.is_empty() and lod < 2:
-		var frame := bone_frame("chest")
-		if not frame.is_empty():
-			if uniform == "barista":
-				accessory(frame[0], frame[1], Vector3(0, 1.20, 0.089), Vector3(0.234, 0.33, 0.041), Color("315052"))
-			else:
-				accessory(frame[0], frame[1], Vector3(0.067, 1.362, 0.086), Vector3(0.077, 0.04, 0.025), Color("efcc68"))
+	if Workwear.OUTFITS.has(uniform):
+		var rigs := model.find_children("*", "Skeleton3D", true, false)
+		if not rigs.is_empty(): Workwear.attach(model, rigs[0] as Skeleton3D, uniform, lod)
+		return
 	if lod == 2: return
 	if look.top_shape != 0:
 		var chest := bone_frame("chest")

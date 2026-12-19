@@ -85,12 +85,12 @@ static func apply(p: Dictionary, action: String, m: int, config: Dictionary = {}
 	if parts.size() < 2: return "Действие не найдено"
 	var op := parts[1]
 	if parts.size() != (3 if op in ["hire","task","study"] else 2): return "Некорректное действие"
-	if op not in ["hire","quit","start","task","break","study","graduate"]: return "Действие не найдено"
+	if op not in ["hire","quit","start","task","break","study","graduate","cancel"]: return "Действие не найдено"
 	var arg := parts[2] if parts.size() == 3 else ""
 	var c := profile(p)
 	var id := str(c.job)
 	var day := m / 1440
-	if not c.active.is_empty() and int(c.active.day) != day:
+	if not c.active.is_empty() and (int(c.active.day) != day or not scheduled(m)):
 		entry(c, m, id, "Смена пропущена")
 		c.active = {}
 		p.career_045 = c
@@ -113,6 +113,10 @@ static func apply(p: Dictionary, action: String, m: int, config: Dictionary = {}
 			if p.get("energy", 0) < ENERGY_COST: return "Сначала отдохните"
 			if p.place != JOBS[id].steps[0][0]: return "Подойдите к месту работы"
 			c.active = {"step":0,"day":day,"started":m,"last":m - 1,"late":m % 1440 >= 600,"break_used":false}
+		"cancel":
+			if c.active.is_empty(): return "Нет активной смены"
+			c.active = {}
+			entry(c, m, id, "Смена отменена без оплаты")
 		"break":
 			if c.active.is_empty() or bool(c.active.break_used): return "Перерыв сейчас недоступен"
 			c.active.break_used = true
@@ -163,8 +167,9 @@ static func apply(p: Dictionary, action: String, m: int, config: Dictionary = {}
 			entry(c, m, course, "Сертификат")
 	p.career_045 = c
 	match op:
-		"hire": return "Вы приняты на работу"
-		"start": return "Смена началась"
+		"hire": return "Вы приняты на работу • форма доступна на смене"
+		"start": return "Смена началась • надета рабочая форма"
+		"cancel": return "Смена отменена • обычная одежда возвращена"
 		"task": return "Этап завершён • следуйте новой цели"
 		"break": return "Перерыв • 5 игровых минут"
 		"study": return "Курс начат"

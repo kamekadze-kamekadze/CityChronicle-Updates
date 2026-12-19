@@ -395,6 +395,7 @@ func request(q, remote = false):
 		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045"]: view.erase(field)
 		if view.has("household"): view.erase("household")
 		var uniform := Career.work_uniform(users[k], working_minute)
+		view.erase("work_uniform")
 		if not uniform.is_empty(): view.work_uniform = uniform
 		players.append(view)
 	for address in world.get("estate", {}):
@@ -419,7 +420,7 @@ func request(q, remote = false):
 		response.cafe_modifier = labor_market.cafe_modifier(working_minute, users)
 	if rejected_seq != null:
 		response.rejected_seq = rejected_seq
-		response.me = p.duplicate()
+		response.me = response.me.duplicate()
 		response.me.msg = "Не удалось сохранить мир. Операция отменена"
 	return response
 

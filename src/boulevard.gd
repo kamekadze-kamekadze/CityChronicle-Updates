@@ -36,11 +36,13 @@ func sync_walkers(dt, focus):
 			var state = R.status(game.me, i, m)
 			var npc = walkers[i]
 			var outfit = game.citizen_style(i)
-			if npc.get_meta("outfit", []) != outfit:
+			var uniform := R.work_uniform(i, state)
+			if npc.get_meta("outfit", []) != outfit or npc.get_meta("work_uniform", "") != uniform:
 				npc.hide()
 				npc.queue_free()
-				npc = game.person(R.CAST[i][0], R.look(i), outfit, R.age(i))
+				npc = game.person(R.CAST[i][0], R.look(i), outfit, R.age(i), uniform)
 				npc.set_meta("outfit", outfit)
+				npc.set_meta("work_uniform", uniform)
 				walkers[i] = npc
 			npc.set_meta("state", state)
 			if state[0] == "home": continue

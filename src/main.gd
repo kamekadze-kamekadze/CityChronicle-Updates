@@ -1062,6 +1062,11 @@ func show_world(d):
 				replacement.rotation = prev.rotation
 				for key in prev.get_meta_list():
 					if key != "appearance": replacement.set_meta(key, prev.get_meta(key))
+				var previous_rig = prev.get_node_or_null("CharacterVisual")
+				var new_rig = replacement.get_node_or_null("CharacterVisual")
+				if previous_rig and new_rig and previous_rig.clip in ["walk", "run"] and previous_rig.animation:
+					var length: float = previous_rig.animation.current_animation_length
+					if length > 0.0: new_rig.explicit_phase = previous_rig.animation.current_animation_position / length
 				prev.queue_free()
 			people[p.id] = replacement
 			replacement.set_meta("appearance", appearance)
@@ -1818,9 +1823,9 @@ func fitting_room(parent, dimensions):
 	fill.light_energy = 0.64
 	return viewport
 
-func dress(viewport, look, style, years := 24):
+func dress(viewport, look, style, years := 24, uniform := ""):
 	if viewport.has_node("Model"): viewport.get_node("Model").free()
-	var model = person("", int(look), style, years)
+	var model = person("", int(look), style, years, uniform)
 	model.name = "Model"
 	model.set_meta("character_preview", true)
 	model.reparent(viewport, false)
