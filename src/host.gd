@@ -427,6 +427,7 @@ func request(q, remote = false):
 var roads = preload("res://paths.gd").new()
 const Supplies = preload("res://supplies.gd")
 const Interior = preload("res://interior.gd")
+const STRUCTURAL_TOOLS := ["wall", "door", "window", "remove", "shift", "run", "door_run", "renew"]
 var history = {}
 
 func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: String, action: String):
@@ -475,6 +476,10 @@ func snapshot_decor(p):
 func renovate(p, a):
 	if p.place != "home" or not p.room: return "Войдите в квартиру"
 	var id = str(int(p.id))
+	var property_owner = world.get("estate", {}).get(str(int(p.room)), {}).get("owner", -1)
+	var may_alter_structure: bool = property_owner == -1 or property_owner == p.id
+	var structural: bool = a.begins_with("build:") and a.get_slice(":", 1) in STRUCTURAL_TOOLS
+	if structural and not may_alter_structure: return "Для изменения конструкции нужен собственник"
 	if not history.has(id) or history[id].room != p.room:
 		history[id] = {"room": p.room, "undo": [], "redo": []}
 	var h = history[id]
@@ -483,6 +488,7 @@ func renovate(p, a):
 		var stack = h.undo if undo else h.redo
 		if stack.is_empty(): return "История пуста"
 		var entry = stack.back()
+		if entry[5] and not may_alter_structure: return "Для изменения конструкции нужен собственник"
 		var diff = entry[1]
 		if p.cash + diff < 0: return "Недостаточно денег"
 		var doors = entry[4]
@@ -494,7 +500,7 @@ func renovate(p, a):
 			p.supplies[material] = balance
 		if doors: p.supplies.door = Supplies.count(p, "door") + doors
 		var opposite = h.redo if undo else h.undo
-		opposite.append([snapshot_decor(p), - diff, material, - entry[3], - doors])
+		opposite.append([snapshot_decor(p), - diff, material, - entry[3], - doors, entry[5]])
 		stack.pop_back()
 		p.plans = entry[0][0]
 		p.layouts = entry[0][1]
@@ -525,7 +531,7 @@ func renovate(p, a):
 			if units < 0: result += " • возвращено 1"
 			result += " • остаток %d" % p.supplies[material]
 		if doors: p.supplies.door = Supplies.count(p, "door") - doors
-		h.undo.append([before, cash - p.cash, material, units, doors])
+		h.undo.append([before, cash - p.cash, material, units, doors, structural])
 		if h.undo.size() > 12: h.undo.pop_front()
 		h.redo.clear()
 	return result
