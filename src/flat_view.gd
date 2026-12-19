@@ -106,7 +106,7 @@ func setup(g, n, finish, live):
 	if live:
 		nav = I.grid(n, layout, plan)
 		var years: int = g.CharacterAppearance.years(g.me, int(g.latest.get("minutes", 0)))
-		actor = g.person("", g.me.get("look"), g.me.get("style"), years)
+		actor = g.person("", g.me.get("look"), g.me.get("style"), years, str(g.me.get("work_uniform", "")))
 		actor.reparent(stage, false)
 		actor.position = Vector3(I.entry(plan).x, 0.1, I.entry(plan).y)
 		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE

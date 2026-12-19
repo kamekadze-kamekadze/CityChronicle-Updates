@@ -51,9 +51,12 @@ locomotion_rig_0442 CityChronicle-QA-Rig-0442
 locomotion_0442 CityChronicle-QA-Locomotion-0442
 career_host_045 CityChronicle-QA-Career-045
 career_routes_045 CityChronicle-QA-Career-Routes-045
+career_progress_045 CityChronicle-QA-Career-Progress-045
 bank_products_045 CityChronicle-QA-Bank-045
+transfers_045 CityChronicle-QA-Transfers-045
 business_pilot_045 CityChronicle-QA-Business-045
 finance_host_045 CityChronicle-QA-Finance-045
+network_economy_045 CityChronicle-QA-Network-Economy-045
 phone_economy_045 CityChronicle-QA-Economy-Phone-045
 TESTS
 exit "$failed"

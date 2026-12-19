@@ -61,8 +61,17 @@ static func level(p: Dictionary, id: String) -> int:
 	if not c.certificates.get(id, false): return mini(1, xp / 20)
 	return mini(4, xp / 20)
 
-static func pay(p: Dictionary, id: String) -> int:
-	return int(JOBS.get(id, {}).get("base", 0)) + 75 * level(p, id)
+static func pay(p: Dictionary, id: String, config: Dictionary = {}) -> int:
+	var base := int(JOBS.get(id, {}).get("base", 0))
+	if id == "barista": base = int(config.get("pay", base))
+	return base + 75 * level(p, id)
+
+static func work_uniform(p: Dictionary, m: int) -> String:
+	var offer = p.get("career_045", {})
+	if not offer is Dictionary or not JOBS.has(offer.get("job")): return ""
+	var shift = offer.get("active")
+	if not shift is Dictionary or shift.get("day") != int(m / 1440) or not scheduled(m): return ""
+	return offer.job
 
 static func scheduled(m: int) -> bool:
 	return (m / 1440) % 7 < 5 and m % 1440 >= 480 and m % 1440 < 1080
@@ -122,9 +131,8 @@ static func apply(p: Dictionary, action: String, m: int, config: Dictionary = {}
 			if step == steps.size() - 1:
 				if m - int(c.active.started) < SHIFT_MINUTES: return "Смена длится минимум 15 игровых минут"
 				if p.get("energy", 0) < ENERGY_COST: return "Недостаточно сил, чтобы закончить смену"
-				var reward := pay(p, id)
-				# Preserve customised legacy amounts for the matching paid job.
-				if id == "barista": reward += int(config.get("pay", 1200)) - 1200
+				var reward := pay(p, id, config)
+				var old_level := level(p, id)
 				p.cash += reward
 				p.energy -= ENERGY_COST
 				c.xp[id] = mini(100, int(c.xp.get(id, 0)) + (5 if c.active.late else 8))
@@ -132,6 +140,10 @@ static func apply(p: Dictionary, action: String, m: int, config: Dictionary = {}
 				c.active = {}
 				entry(c, m, id, "Зарплата", reward)
 				p.career_045 = c
+				var new_level := level(p, id)
+				if new_level > old_level:
+					entry(c, m, id, "Повышение: " + JOBS[id].ranks[new_level])
+					return "Смена завершена • +%d ₽ · повышение: %s" % [reward, JOBS[id].ranks[new_level]]
 				return "Смена завершена • +%d ₽" % reward
 			c.active.step = step + 1
 			c.active.last = m

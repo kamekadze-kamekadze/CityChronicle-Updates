@@ -55,7 +55,17 @@ func _initialize():
 	action(GUEST,"business:work:1",guest_seq)
 	action(GUEST,"business:work:1",guest_seq)
 	check(h.world.players[GUEST].cash == 750 and h.world.players[OWNER].cash == before.players[OWNER].cash + 700, "exactly one shared payout")
+	var owner_cash = h.world.players[OWNER].cash
+	var new_seq = h.world.players[GUEST].seq + 1
+	h.fail = true
+	check(action(GUEST, "finance:transfer:1:150", new_seq).has("rejected_seq") and h.world.players[GUEST].cash == 750 and h.world.players[OWNER].cash == owner_cash, "two wallets rollback on transfer")
+	h.fail = false
+	action(GUEST, "finance:transfer:1:150", new_seq)
+	action(GUEST, "finance:transfer:1:150", new_seq)
+	action(GUEST, "finance:transfer:99:150")
+	check(h.world.players[GUEST].cash == 600 and h.world.players[OWNER].cash == owner_cash + 150, "repeat and unknown recipient cannot change balances")
+	check(h.world.players[GUEST].finance_045.history[-1].transaction_id == h.world.players[OWNER].finance_045.history[-1].transaction_id, "matching transfer audit identifier")
 	var reopened = Host.new()
-	check(reopened.start(OWNER, false).is_empty() and reopened.world.players[GUEST].cash == 750, "worker payout persists through host restart")
+	check(reopened.start(OWNER, false).is_empty() and reopened.world.players[GUEST].cash == 600, "worker payout persists through host restart")
 	if failures == 0: print("PASS finance Host 0.4.5")
 	quit(failures)

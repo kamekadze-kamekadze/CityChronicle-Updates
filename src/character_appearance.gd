@@ -51,3 +51,12 @@ static func level(mode: String, distance: float, shadows: int = 1) -> int:
 	if quality == "low": return 1 if distance < 8.0 else 2
 	if quality == "high": return 0 if distance < 14.0 else (1 if distance < 24.0 else 2)
 	return 0 if distance < 9.0 else (1 if distance < 17.0 else 2)
+
+## Uniform is cosmetic and never written over style or purchased wardrobe.
+static func work_clothes(appearance: Dictionary, role: String):
+	var tops := {"barista":"ebe4d7", "courier":"dd8c39", "clerk":"26776c", "office":"284365", "cleaner":"426888"}
+	if not tops.has(role): return
+	appearance.top = Color(tops[role])
+	appearance.top_shape = 0
+	appearance.pants = Color("263344")
+	appearance.uniform = role

@@ -153,9 +153,9 @@ func citizen_style(i):
 
 func character_key(player: Dictionary, minute: int) -> String:
 	return str([str(player.get("name", "")), Life.safe_index(player.get("look"), palette.size()),
-		Life.safe_style(player.get("style")), CharacterAppearance.band(CharacterAppearance.years(player, minute))])
+		Life.safe_style(player.get("style")), CharacterAppearance.band(CharacterAppearance.years(player, minute)), player.get("work_uniform", "")])
 
-func person(n, i, style = [0, 0, 0, 0], years: int = 24):
+func person(n, i, style = [0, 0, 0, 0], years: int = 24, uniform: String = ""):
 	i = Life.safe_index(i, palette.size())
 	style = Life.safe_style(style)
 	var fit = style[6]
@@ -234,7 +234,9 @@ func person(n, i, style = [0, 0, 0, 0], years: int = 24):
 	var visual := CharacterVisual.new()
 	var legacy: Array[Node3D] = []
 	for child in body.get_children(): legacy.append(child)
-	visual.setup(CharacterAppearance.decode(i, style, palette, years), graphics_settings, legacy)
+	var description := CharacterAppearance.decode(i, style, palette, years)
+	CharacterAppearance.work_clothes(description, uniform)
+	visual.setup(description, graphics_settings, legacy)
 	body.add_child(visual)
 	caption(body, Vector3(0, 2.25, 0), n)
 	return body
@@ -1053,7 +1055,7 @@ func show_world(d):
 		var appearance := character_key(p, m)
 		var prev = people.get(p.id)
 		if not prev or prev.get_meta("appearance") != appearance:
-			var replacement := person(p.name, p.get("look"), p.get("style"), years) as Node3D
+			var replacement := person(p.name, p.get("look"), p.get("style"), years, str(p.get("work_uniform", ""))) as Node3D
 			if prev:
 				# A visual refresh is not a move. Preserve live route and position.
 				replacement.position = prev.position

@@ -5,6 +5,7 @@ const MAX_AMOUNT = 5000
 const MIN_DEPOSIT = 100
 const MIN_LOAN = 1000
 const MAX_LOAN = 3000
+const TRANSFER_DAILY = 3000
 const MIN_CASH_RESERVE = 1000
 const HISTORY_LIMIT = 100
 const TERM_DAYS = 7
@@ -30,13 +31,16 @@ static func usable(book) -> bool:
 			return false
 	return true
 
-static func record(p: Dictionary, day: int, kind: String, amount: int, source: String, target: String, memo: String) -> void:
+static func record(p: Dictionary, day: int, kind: String, amount: int, source: String, target: String, memo: String, transaction_id: String = "") -> void:
 	var book = p.get("finance_045", {})
 	if amount <= 0 or not usable(book):
 		return
 	var id = int(book.get("serial", 0)) + 1
 	var rows: Array = book.get("history", [])
-	rows.append({"id": id, "date": day, "type": kind, "amount": amount, "source": source, "target": target, "memo": memo, "result": "ok"})
+	var entry = {"id": id, "date": day, "type": kind, "amount": amount, "source": source, "target": target, "memo": memo, "result": "ok"}
+	if not transaction_id.is_empty():
+		entry.transaction_id = transaction_id
+	rows.append(entry)
 	if rows.size() > HISTORY_LIMIT:
 		rows = rows.slice(rows.size() - HISTORY_LIMIT)
 		# Preserve any existing in-memory views of the list.
@@ -116,3 +120,46 @@ static func apply(p: Dictionary, parts: PackedStringArray, day: int) -> String:
 			record(p, day, op, amount, "cash", "bank", "Погашение займа")
 			return "Внесено %d ₽ • осталось %d ₽" % [amount, balance]
 	return "Неизвестная операция"
+
+
+static func wallet_ok(cash) -> bool:
+	return (cash is float or cash is int) and is_finite(cash) and cash >= 0 and cash <= CASH_LIMIT - 10000
+
+## The caller resolves the recipient from the authoritative world, then commits
+## both ledgers, both balances, and the authenticated command sequence together.
+static func transfer(p: Dictionary, recipient: Dictionary, parts: PackedStringArray, day: int) -> String:
+	if parts.size() != 4 or parts[0] != "finance" or parts[1] != "transfer":
+		return "Некорректный перевод"
+	var from_id = p.get("id")
+	var to_id = recipient.get("id")
+	if not whole(from_id, 1, CASH_LIMIT) or not whole(to_id, 1, CASH_LIMIT) or from_id == to_id or parts[2] != str(int(to_id)):
+		return "Выберите другого игрока"
+	if parts[3].length() > 4 or not parts[3].is_valid_int():
+		return "Введите целую сумму в рублях"
+	var amount = int(parts[3])
+	if amount < 1 or amount > TRANSFER_DAILY or parts[3] != str(amount):
+		return "Перевод: от 1 до %d ₽" % TRANSFER_DAILY
+	var sender_book = p.get("finance_045", {})
+	var recipient_book = recipient.get("finance_045", {})
+	if not usable(sender_book) or not usable(recipient_book) or not wallet_ok(p.get("cash")) or not wallet_ok(recipient.get("cash")):
+		return "Банковские данные недоступны"
+	var cap_day = sender_book.get("transfer_day", 0)
+	var cap_used = sender_book.get("transfer_used", 0)
+	if not whole(cap_day, 0, CASH_LIMIT) or not whole(cap_used, 0, TRANSFER_DAILY) or day < int(cap_day):
+		return "Лимит переводов недоступен"
+	var spent = int(cap_used) if day == int(cap_day) else 0
+	if spent + amount > TRANSFER_DAILY:
+		return "Остаток дневного лимита • %d ₽" % (TRANSFER_DAILY - spent)
+	if p.cash < amount:
+		return "Недостаточно наличных"
+	var sender_name = "player:%d" % int(from_id)
+	var recipient_name = "player:%d" % int(to_id)
+	var transaction_id = "transfer:%d:%d" % [int(from_id), int(sender_book.get("serial", 0)) + 1]
+	p.cash -= amount
+	recipient.cash += amount
+	sender_book.transfer_day = day
+	sender_book.transfer_used = spent + amount
+	p.finance_045 = sender_book
+	record(p, day, "transfer_out", amount, sender_name, recipient_name, "Перевод игроку", transaction_id)
+	record(recipient, day, "transfer_in", amount, sender_name, recipient_name, "Перевод от игрока", transaction_id)
+	return "Переведено %d ₽" % amount

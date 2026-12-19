@@ -151,6 +151,14 @@ func personalize_head():
 				accessory(attachment, inverse_rest, Vector3(side * 0.060, 1.591, 0.083), Vector3(0.037, 0.018, 0.012), look.skin.lerp(Color("d47c72"), 0.46))
 
 func personalize_clothes():
+	var uniform := str(look.get("uniform", ""))
+	if not uniform.is_empty() and lod < 2:
+		var frame := bone_frame("chest")
+		if not frame.is_empty():
+			if uniform == "barista":
+				accessory(frame[0], frame[1], Vector3(0, 1.20, 0.089), Vector3(0.234, 0.33, 0.041), Color("315052"))
+			else:
+				accessory(frame[0], frame[1], Vector3(0.067, 1.362, 0.086), Vector3(0.077, 0.04, 0.025), Color("efcc68"))
 	if lod == 2: return
 	if look.top_shape != 0:
 		var chest := bone_frame("chest")

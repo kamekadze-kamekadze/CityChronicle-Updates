@@ -850,7 +850,7 @@ func update_remote_players():
 		var id = player.get("id")
 		if not here.has(id) or remote_players.has(id): continue
 		var years: int = g.CharacterAppearance.years(player, minute)
-		var actor = g.person(player.get("name", ""), player.get("look"), player.get("style"), years)
+		var actor = g.person(player.get("name", ""), player.get("look"), player.get("style"), years, str(player.get("work_uniform", "")))
 		actor.set_meta("appearance", here[id])
 		position_member(actor, occupied)
 		remote_players[id] = actor

@@ -32,7 +32,10 @@ static func find_player(players: Dictionary, id: String) -> Dictionary:
 		if str(int(candidate.get("id", -1))) == id: return candidate
 	return {}
 
-static func apply(p: Dictionary, action: String, m: int, players: Dictionary) -> String:
+static func price(staffed: bool, modifier: int) -> int:
+	return int((STAFFED_SALES if staffed else SOLO_SALES) * (100 + clampi(modifier, -10, 10)) / 100)
+
+static func apply(p: Dictionary, action: String, m: int, players: Dictionary, modifier: int = 0) -> String:
 	var parts := action.split(":")
 	if parts.size() < 2: return "Нет действия"
 	var op := parts[1]
@@ -54,7 +57,7 @@ static func apply(p: Dictionary, action: String, m: int, players: Dictionary) ->
 		if owned.is_empty() or owner.is_empty() or owner.id == p.id or owner.get("place") != "cafe" or owned.get("staff") != p.id:
 			return "Нет предложения о работе у этой стойки"
 		if int(p.get("cafe_staff_day_045", -1)) == day: return "Сегодня рабочая партия уже обслужена"
-		return sell(owner, owned, day, p)
+		return sell(owner, owned, day, p, modifier)
 	if b.is_empty(): return "Откройте кофейную стойку"
 	match op:
 		"hire":
@@ -73,13 +76,13 @@ static func apply(p: Dictionary, action: String, m: int, players: Dictionary) ->
 			log_event(b, day, "Запас для партии", -STOCK_COST)
 			return "Запас для партии куплен"
 		"run":
-			return sell(p, b, day, {})
+			return sell(p, b, day, {}, modifier)
 	return "Нет действия"
 
-static func sell(owner: Dictionary, b: Dictionary, day: int, employee: Dictionary) -> String:
+static func sell(owner: Dictionary, b: Dictionary, day: int, employee: Dictionary, modifier: int) -> String:
 	if int(b.get("sale_day", -1)) >= day: return "Сегодня партия уже продана"
 	if not b.get("stock", false): return "Сначала закупите припасы"
-	var revenue := STAFFED_SALES if not employee.is_empty() else SOLO_SALES
+	var revenue := price(not employee.is_empty(), modifier)
 	var wage := STAFF_PAY if not employee.is_empty() else 0
 	if not wallet_ok(owner, revenue - wage) or (wage and not wallet_ok(employee, wage)): return "Баланс недоступен"
 	owner.cash += revenue - wage

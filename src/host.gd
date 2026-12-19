@@ -388,11 +388,14 @@ func request(q, remote = false):
 	if dirty and rejected_seq == null: dirty = not save()
 	if primary_uncertain: return {"error": save_error}
 	var players = []
+	var working_minute: int = 480 + int(world.seconds * 0.8)
 	var occupied = []
 	for k in online:
 		var view = users[k].duplicate()
 		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045"]: view.erase(field)
 		if view.has("household"): view.erase("household")
+		var uniform := Career.work_uniform(users[k], working_minute)
+		if not uniform.is_empty(): view.work_uniform = uniform
 		players.append(view)
 	for address in world.get("estate", {}):
 		if world.estate[address].get("lease", {}).has("tenant"): occupied.append(float(address))
@@ -400,6 +403,10 @@ func request(q, remote = false):
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
 	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
+	var own_uniform := Career.work_uniform(p, working_minute)
+	if not own_uniform.is_empty():
+		response.me = p.duplicate()
+		response.me.work_uniform = own_uniform
 	if q.get("labor_market", false) == true: response.labor_market = labor_market.snapshot(response.minutes, users)
 	if p.place == "cafe":
 		var offers: Array = []
@@ -409,6 +416,7 @@ func request(q, remote = false):
 			if other_key != key and other.place == "cafe" and plan.get("staff") == p.id and plan.get("stock", false):
 				offers.append({"id":other.id, "name":other.name})
 		response.business_offers = offers
+		response.cafe_modifier = labor_market.cafe_modifier(working_minute, users)
 	if rejected_seq != null:
 		response.rejected_seq = rejected_seq
 		response.me = p.duplicate()
@@ -433,7 +441,14 @@ func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: Str
 		if cash_delta == 0 and savings_delta == 0 and family_delta == 0: continue
 		changes.append([key, cash_delta, savings_delta, family_delta])
 	var actor: Dictionary = after[actor_key]
-	var category := action.get_slice(":", 0)
+	var category := "other"
+	match action.get_slice(":", 0):
+		"estate", "rent", "build", "flat", "supply", "delivery": category = "housing"
+		"community", "career", "shift", "serve": category = "work"
+		"business": category = "business"
+		"family": category = "family"
+		"food", "groceries", "bread", "wear", "order_decor": category = "retail"
+		"recover", "checkup", "mail": category = "services"
 	for change in changes:
 		var key: String = change[0]
 		var now: Dictionary = after[key]
@@ -530,8 +545,28 @@ func act(p, a):
 
 func apply_action(p, a):
 	if a.begins_with("mail:"): return Messages.act(p, a, 480 + int(world.seconds * 0.8))
-	if a.begins_with("business:"): return Business.apply(p, a, 480 + int(world.seconds * 0.8), world.players)
-	if a.begins_with("finance:"): return Bank.apply(p, a.split(":"), int((480 + world.seconds * 0.8) / 1440))
+	if a.begins_with("business:"):
+		var minute := 480 + int(world.seconds * 0.8)
+		if a.begins_with("business:work:"):
+			var proprietor := Business.find_player(world.players, a.get_slice(":", 2))
+			var connected := false
+			for account in online:
+				if world.players[account].get("id") == proprietor.get("id"): connected = true
+			if not connected: return "Владелец стойки недоступен"
+		return Business.apply(p, a, minute, world.players, labor_market.cafe_modifier(minute, world.players))
+	if a.begins_with("finance:"):
+		var day := int((480 + world.seconds * 0.8) / 1440)
+		var parts := str(a).split(":")
+		if parts.size() >= 2 and parts[1] == "transfer":
+			if parts.size() != 4: return "Некорректный перевод"
+			var recipient := Business.find_player(world.players, parts[2])
+			# Only accept payments to a player the sender can select in the live bank screen.
+			var connected := false
+			for account in online:
+				if world.players[account].get("id") == recipient.get("id"): connected = true
+			if not connected: return "Игрок недоступен"
+			return Bank.transfer(p, recipient, parts, day)
+		return Bank.apply(p, parts, day)
 	if a.begins_with("career:"): return Career.apply(p, a, 480 + int(world.seconds * 0.8), prices)
 	if a.begins_with("community:"): return community.act(self, p, a, 480 + int(world.seconds * 0.8))
 	if a.begins_with("family:successor:") and Household.generation_ready(p, 480 + int(world.seconds * 0.8)):
