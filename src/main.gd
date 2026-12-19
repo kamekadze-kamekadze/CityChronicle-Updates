@@ -985,6 +985,7 @@ func show_world(d):
 	menu_frame.hide()
 	bar.show()
 	latest = d
+	if d.has("labor_market"): pending.erase("labor_market")
 	cottages.sync(self)
 	me = d.me
 	mail_notification()
@@ -1235,6 +1236,19 @@ func take_bus(id):
 	if queue_slots() > 4 or riding: return
 	command(id)
 	command("ride")
+
+func career_coffee(step: int):
+	if step not in [0, 1] or not queue.is_empty() or moving(): return
+	if step == 0:
+		queue.append_array(["coffee_counter", "take_cup", "career:task:0"])
+	else:
+		# After reconnect there may be no local cup state; replay pickup visually.
+		if not handling.carrying: queue.append_array(["coffee_counter", "take_cup"])
+		queue.append_array(["coffee_table", "place_cup", "career:task:1"])
+	actions.hide()
+	tracking = true
+	update_queue()
+	delay = 0
 
 func command(a):
 	visit_target = 0

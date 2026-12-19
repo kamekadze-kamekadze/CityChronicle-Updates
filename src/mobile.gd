@@ -135,10 +135,108 @@ func bank():
 		var b = key(body, "%s %d ₽" % [title_text, amount], send.bind("mobile:" + a), "137263")
 		b.disabled = (game.me.cash if a == "deposit" else game.me.get("savings", 0)) < amount
 
+	if social_result:
+		line(social_result, 14)
+		social_result = ""
+	key(body, "Вклад и заём", bank_products, "116c63")
+	key(body, "Операции и статистика", bank_history)
 	key(body, "Жильё • выбрать дом", housing, "315e97")
 	if game.host_server and not game.me.get("test_cash_30", false):
 		key(body, "Тест квартиры\n+1 000 000 ₽ наличными", send.bind("test_cash_30"), "974928")
 		line("Один раз в этом мире", 14)
+
+func bank_products():
+	screen("Вклад и заём")
+	back_to(bank)
+	if social_result:
+		line(social_result, 14)
+		social_result = ""
+	var finance = game.me.get("finance_045", {})
+	if not Bank.usable(finance):
+		line("Банковские данные недоступны")
+		return
+	var day := int(game.latest.minutes / 1440)
+	var deposit: Dictionary = finance.get("deposit", {})
+	var loan: Dictionary = finance.get("loan", {})
+	line("Срочный вклад", 20)
+	line("2% за 7 игровых дней. При досрочном закрытии возвращается внесённая сумма; пополнение заново запускает срок.", 14)
+	if deposit.is_empty():
+		key(body, "Открыть вклад", bank_amount.bind("deposit_open", "Открыть вклад", 100, 5000), "116c63")
+	else:
+		line("%d ₽ • до дня %d" % [deposit.principal, int(deposit.due) + 1])
+		key(body, "Пополнить", bank_amount.bind("deposit_add", "Пополнить вклад", 100, 5000 - int(deposit.principal)))
+		key(body, "Закрыть вклад", bank_amount.bind("deposit_close", "Закрыть вклад", 0, 0))
+	line("Заём", 20)
+	line("Разовая комиссия 5%. Срок • 7 игровых дней. Без автосписаний и пени.", 14)
+	if loan.is_empty():
+		key(body, "Оформить заём", bank_amount.bind("loan_open", "Оформить заём", 1000, 3000))
+	else:
+		line("Остаток • %d ₽ · %s" % [loan.balance, "срок истёк" if day > int(loan.due) else "до дня %d" % (int(loan.due) + 1)])
+		key(body, "Погасить", bank_amount.bind("loan_pay", "Погасить заём", 1, int(loan.balance)))
+
+func bank_amount(op: String, heading: String, minimum: int, maximum: int):
+	screen(heading)
+	back_to(bank_products)
+	if op == "deposit_close":
+		line("Подтвердите возврат денег со вклада.")
+		key(body, "Подтвердить", bank_send.bind(op, ""), "116c63")
+		return
+	if maximum < minimum:
+		line("Лимит достигнут")
+		return
+	line("Сумма от %d до %d ₽" % [minimum, maximum])
+	var amount := SpinBox.new()
+	amount.min_value = minimum
+	amount.max_value = maximum
+	amount.step = 1
+	amount.value = minimum
+	body.add_child(amount)
+	var total = line("", 14)
+	if op == "loan_open":
+		var explain := func(value: float): total.text = "К возврату %d ₽" % (int(value) + ceili(value * 0.05))
+		amount.value_changed.connect(explain)
+		explain.call(amount.value)
+	key(body, "Подтвердить", func(): bank_send(op, ":" + str(int(amount.value))), "116c63")
+
+func bank_send(op: String, amount: String):
+	if social_seq >= 0 or game.moving() or not game.queue.is_empty(): return
+	social_target = -6
+	social_seq = int(game.me.seq) + 1
+	game.command("finance:" + op + amount)
+
+func bank_history():
+	screen("Финансы")
+	back_to(bank)
+	var finance = game.me.get("finance_045", {})
+	if not Bank.usable(finance):
+		line("Банковские данные недоступны")
+		return
+	var history: Array = finance.get("history", [])
+	if history.is_empty():
+		line("История начнётся с первой операции в этой версии")
+		return
+	var day := int(game.latest.minutes / 1440)
+	for period in [1, 7, 30]:
+		var income := 0
+		var expense := 0
+		for row in history:
+			if not row is Dictionary or int(row.date) < day - period + 1: continue
+			if str(row.type).begins_with("income:") or row.type == "deposit_interest": income += int(row.amount)
+			if str(row.type).begins_with("expense:"): expense += int(row.amount)
+		line("%d дн. • +%d ₽ / −%d ₽ · итог %d ₽" % [period, income, expense, income - expense], 14)
+		for row in [[income, Color("3ec5a0")], [expense, Color("e8a56f")]]:
+			var bar := ProgressBar.new()
+			bar.max_value = max(1, income, expense)
+			bar.value = row[0]
+			bar.show_percentage = false
+			bar.custom_minimum_size.y = 5
+			bar.modulate = row[1]
+			body.add_child(bar)
+	line("Последние операции • в памяти до 100", 14)
+	var recent: Array = history.slice(-12)
+	recent.reverse()
+	for row in recent:
+		if row is Dictionary: line("День %d • %s • %d ₽" % [int(row.date) + 1, row.memo, row.amount], 14)
 
 func housing():
 	hide()
@@ -472,6 +570,7 @@ func update_shop():
 func _process(_dt):
 	if not visible or game == null or game.me.is_empty(): return
 	update_mail()
+	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
 	if social_seq >= 0 and game.me.seq >= social_seq:
 		social_seq = -1
 		social_result = game.me.msg
@@ -479,6 +578,9 @@ func _process(_dt):
 			community_result = social_result
 			social_result = ""
 			hub(community_page)
+		elif social_target == -7: business_screen()
+		elif social_target == -6: bank_products()
+		elif social_target == -5: career_screen(career_detail_id)
 		elif social_target == -4: boutique()
 		elif social_target == -2:
 			if not game.me.has("household") and game.me.has("lineage"):
@@ -773,7 +875,16 @@ func house(section = 0):
 
 		1:
 			line("В кассе   %d ₽" % h.fund, 22)
-			line("У вас   %d ₽" % p.cash)
+			line("У вас   %d ₽ · у партнёра %d ₽" % [p.cash, h.other.cash])
+			var goal := int(h.get("goal_045", 0))
+			if goal > 0:
+				line("Цель • %d / %d ₽" % [mini(int(h.fund), goal), goal], 14)
+				family_button("Убрать цель", "goal:0")
+			else:
+				family_button("Цель • 5 000 ₽", "goal:5000")
+				family_button("Цель • 10 000 ₽", "goal:10000")
+			for row in h.get("cash_history_045", []).slice(0, 8):
+				if row is Dictionary: line("День %d • %s • %+d ₽" % [int(row.day) + 1, row.title, row.amount], 14)
 			family_button("Внести 100 ₽", "deposit")
 			family_button("Взять 100 ₽", "withdraw")
 			line("Коммунальные услуги • 100 ₽ в день", 15)
@@ -879,6 +990,12 @@ func select_child(index):
 	house(7)
 
 const Community = preload("res://community.gd")
+const Business = preload("res://business_045.gd")
+const Bank = preload("res://bank_045.gd")
+const Career = preload("res://career_045.gd")
+var labor_snapshot: Dictionary = {}
+var career_filter := ""
+var career_detail_id := ""
 var community_page = 0
 var community_result = ""
 var writing_to = -1
@@ -1324,6 +1441,8 @@ func update_mail():
 
 var work_status
 func work_board():
+	key(body, "Вакансии и карьера", career_screen.bind(""), "116c63")
+	key(body, "Кофейная стойка", business_screen)
 	var p = game.me
 	line("%d ₽   •   Энергия %d/100" % [p.cash, p.energy], 16)
 	work_status = line("Выполнено заказов • %d" % p.get("deliveries", 0), 15)
@@ -1338,6 +1457,165 @@ func work_board():
 			key(body, "%s  •  +%d ₽" % [job[0], job[3]], work_detail.bind(id), "116c63")
 	key(body, "Отдых на площади • 0 ₽", work_rest)
 	key(body, "Учёба и ежедневная смена", hub.bind(1))
+
+func business_screen():
+	screen("Кофейная стойка")
+	back_to(hub.bind(7))
+	if social_result:
+		line(social_result, 14)
+		social_result = ""
+	line("Кафе «Липа» • одна партия в игровой день", 15)
+	if game.me.place != "cafe":
+		key(body, "К кафе «Липа»", send.bind("cafe"), "315e97")
+		return
+	var cafe := Business.book(game.me)
+	if cafe.is_empty():
+		line("Лицензия • 4 000 ₽ · закупка • 500 ₽", 15)
+		var btn = key(body, "Открыть стойку • подтвердить 4 000 ₽", business_confirm)
+		btn.disabled = game.me.cash < Business.LICENSE
+	else:
+		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
+		line("Партия готова" if cafe.stock else "Запас не закуплен")
+		if cafe.stock:
+			key(body, "Продать партию самостоятельно • 750 ₽", business_send.bind("run"), "116c63")
+		else:
+			key(body, "Закупить на одну партию • 500 ₽", business_send.bind("stock"))
+		if int(cafe.staff) > 0: key(body, "Снять предложение о работе", business_send.bind("hire:0"))
+		for player in game.latest.players:
+			if int(player.id) != int(game.me.id) and player.place == "cafe":
+				key(body, "Предложить смену: %s · 250 ₽" % player.name, business_send.bind("hire:%d" % int(player.id)))
+		for row in cafe.history.slice(0, 8):
+			if row is Dictionary: line("День %d • %s • %+d ₽" % [int(row.day) + 1, row.label, row.amount], 14)
+	for offer in game.latest.get("business_offers", []):
+		key(body, "Помочь: %s • +250 ₽" % offer.name, business_send.bind("work:%d" % int(offer.id)), "116c63")
+
+func business_confirm():
+	screen("Лицензия")
+	back_to(business_screen)
+	line("Открыть кофейную стойку за 4 000 ₽? Стоимость лицензии не возвращается.")
+	key(body, "Подтвердить покупку", business_send.bind("open"), "116c63")
+
+func business_send(action: String):
+	if social_seq >= 0 or game.moving() or not game.queue.is_empty(): return
+	social_target = -7
+	social_seq = int(game.me.seq) + 1
+	game.command("business:" + action)
+
+func career_send(action: String):
+	if social_seq >= 0 or game.moving() or not game.queue.is_empty(): return
+	if career_detail_id == "barista" and action in ["task:0", "task:1"]:
+		hide()
+		game.career_coffee(int(action.get_slice(":", 1)))
+		return
+	social_target = -5
+	social_seq = int(game.me.seq) + 1
+	game.command("career:" + action)
+
+func career_screen(id: String):
+	career_detail_id = id
+	var p: Dictionary = game.me
+	var profile_045: Dictionary = Career.profile(p)
+	var job_id: String = str(profile_045.get("job", ""))
+	var active: Dictionary = profile_045.get("active", {})
+	if not active.is_empty() and int(active.day) != int(game.latest.minutes / 1440): active = {}
+	var course: Dictionary = profile_045.get("study", {})
+	if not Career.JOBS.has(id):
+		screen("Вакансии")
+		back_to(hub.bind(7))
+		if social_result:
+			line(social_result, 14)
+			social_result = ""
+		if Career.JOBS.has(job_id):
+			key(body, "Моя работа · " + Career.JOBS[job_id].name, career_screen.bind(job_id), "116c63")
+		var stats: Dictionary = game.latest.get("labor_market", labor_snapshot)
+		game.pending["labor_market"] = true
+		if not stats.is_empty(): line("Жителей с рабочим местом • %d/%d · игроков с карьерой • %d" % [stats.assigned, stats.residents, stats.player_jobs], 14)
+		else: key(body, "Обновить данные района", career_screen.bind(""))
+		var search := LineEdit.new()
+		search.placeholder_text = "Профессия или работодатель"
+		search.text = career_filter
+		search.max_length = 60
+		body.add_child(search)
+		var cards := VBoxContainer.new()
+		body.add_child(cards)
+		search.text_changed.connect(func(value: String):
+			career_filter = value
+			career_cards(cards, value))
+		career_cards(cards, career_filter)
+		if not profile_045.get("history", []).is_empty():
+			key(body, "История работы", career_history)
+		return
+	var job: Dictionary = Career.JOBS[id]
+	screen(job.name)
+	back_to(career_screen.bind(""))
+	line(job.employer, 19)
+	line("Навык: " + job.skill)
+	line("Смена • от %d ₽" % int(job.base))
+	if social_result:
+		line(social_result, 14)
+		social_result = ""
+	var level: int = Career.level(p, id)
+	line("Карьерная лестница", 17)
+	for i in range(job.ranks.size()):
+		line(("%s%d. %s" % ["› " if i == level else "", i + 1, job.ranks[i]]), 14)
+	line("Опыт • %d  |  Оплата • %d ₽" % [int(profile_045.get("xp", {}).get(id, 0)), Career.pay(p, id)], 15)
+	if job_id == id:
+		if active.is_empty():
+			line("Смена открыта" if Career.scheduled(int(game.latest.minutes)) else "Вне рабочего графика", 14)
+			var place: String = job.steps[0][0]
+			line("Будни • 08:00–18:00 · " + City.PLACES[place][0], 14)
+			if Career.scheduled(int(game.latest.minutes)):
+				if p.place == place: key(body, "Начать смену", career_send.bind("start"), "116c63")
+				else: key(body, "К месту начала смены", send.bind(place), "315e97")
+		else:
+			var step: int = int(active.get("step", 0))
+			if step >= 0 and step < job.steps.size():
+				var goal: Array = job.steps[step]
+				var place: String = str(goal[0])
+				line("Задание %d/%d · %s" % [step + 1, job.steps.size(), City.PLACES[place][0]])
+				if p.place == place:
+					key(body, str(goal[1]), career_send.bind("task:%d" % step), "116c63")
+				else: key(body, "Маршрут • " + City.PLACES[place][0], send.bind(place), "315e97")
+			if not active.get("break_used", false): key(body, "Перерыв • 5 минут", career_send.bind("break"))
+		key(body, "Уволиться", career_quit_confirm.bind(id))
+	elif job_id.is_empty():
+		key(body, "Подать заявку", career_send.bind("hire:" + id), "116c63")
+	if profile_045.get("certificates", {}).get(id, false):
+		line("Сертификат получен", 14)
+	elif course.is_empty():
+		key(body, "Курс • 300 ₽ · 3 игровых часа", career_send.bind("study:" + id))
+	elif str(course.get("job", "")) == id:
+		key(body, "Завершить обучение", career_send.bind("graduate"))
+
+func career_quit_confirm(id: String):
+	screen("Увольнение")
+	back_to(career_screen.bind(id))
+	line("Завершить работу у работодателя «%s»?" % Career.JOBS[id].employer)
+	key(body, "Подтвердить увольнение", career_send.bind("quit"), "974928")
+	key(body, "Остаться", career_screen.bind(id))
+
+func career_history():
+	screen("История работы")
+	back_to(career_screen.bind(""))
+	var history: Array = Career.profile(game.me).get("history", [])
+	for i in range(mini(history.size(), 12)):
+		var row = history[i]
+		if row is Dictionary:
+			var label: String = str(Career.JOBS.get(str(row.get("job", "")), {}).get("name", "Смена"))
+			var amount: int = int(row.get("pay", row.get("amount", 0)))
+			line("%s • %s%s" % [label, str(row.get("event", "")), (" • %+d ₽" % amount) if amount else ""], 15)
+
+func career_cards(cards: VBoxContainer, query: String):
+	for node in cards.get_children():
+		cards.remove_child(node)
+		node.queue_free()
+	var filter: String = query.strip_edges().to_lower()
+	for id in Career.JOBS:
+		var job: Dictionary = Career.JOBS[id]
+		if not filter.is_empty() and not (job.name + " " + job.employer).to_lower().contains(filter): continue
+		key(cards, "%s • %d ₽\n%s" % [job.name, int(job.base), job.employer], career_screen.bind(str(id)), "244553")
+	if cards.get_child_count() == 0:
+		key(cards, "Нет подходящих вакансий", career_screen.bind("")).disabled = true
 
 func work_detail(id):
 	var job = Community.ORDERS[id]

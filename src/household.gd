@@ -7,11 +7,13 @@ static func furnished(p, item):
 		if Interior.base(k) == item: return true
 	return false
 
+const Bank = preload("res://bank_045.gd")
+const Career = preload("res://career_045.gd")
 const Life = preload("res://life.gd")
 const R = preload("res://residents.gd")
 
 
-const PERSONAL = ["name", "age", "since", "health", "degree", "worked", "contract", "deliveries", "reputation", "first_name", "look", "style", "closet", "cash", "savings", "shift", "friends", "street_talk", "invitation_day", "mail_day", "energy", "hunger", "clean", "social", "fun", "comfort", "wc"]
+const PERSONAL = ["name", "age", "since", "health", "degree", "worked", "contract", "deliveries", "reputation", "first_name", "look", "style", "closet", "cash", "savings", "shift", "friends", "street_talk", "invitation_day", "mail_day", "energy", "hunger", "clean", "social", "fun", "comfort", "wc", "career_045", "finance_045"]
 
 static func exchange(p, h):
 	var old = {}
@@ -77,19 +79,27 @@ static func act(p, cmd, m):
 	if not p.has("household"): return "Сначала предложите съехаться"
 	var h = p.household
 	match op:
+		"goal":
+			var raw = cmd.get_slice(":", 2)
+			if cmd.count(":") != 2 or raw not in ["0", "5000", "10000"]: return "Выберите цель"
+			h.goal_045 = int(raw)
+			return "Цель бюджета обновлена"
 		"deposit":
 			if p.cash < 100: return "Нужно 100 ₽"
 			p.cash -= 100
 			h.fund += 100
+			budget_log(h, m, "Взнос", 100)
 			return "Внесено 100 ₽"
 		"withdraw":
 			if h.fund < 100: return "В кассе меньше 100 ₽"
 			h.fund -= 100
+			budget_log(h, m, "Изъятие", -100)
 			p.cash += 100
 			return "Получено 100 ₽"
 		"pay":
 			if h.due <= 0 or h.fund < h.due: return "Проверьте счёт и кассу"
 			h.fund -= h.due
+			budget_log(h, m, "Коммунальные услуги", -int(h.due))
 			h.due = 0
 			return "Коммунальные услуги оплачены"
 	if p.place != "home" or not p.room: return "Вернитесь домой"
@@ -260,6 +270,14 @@ static func child_tick(h, p, steps, m):
 			child.care = m
 			h.activity = "Занимается детьми"
 
+static func budget_log(h: Dictionary, m: int, title: String, amount: int):
+	var rows = h.get("cash_history_045", [])
+	if not rows is Array: rows = []
+	rows.push_front({"day":int(m / 1440), "title":title, "amount":amount})
+	if rows.size() > 24: rows.resize(24)
+	h.cash_history_045 = rows
+
+
 static func generation_ready(p, m):
 	if not p.has("household"): return false
 	var h = p.household
@@ -274,14 +292,29 @@ static func succession(p, index, m):
 	if not generation_ready(p, m) or index < 0 or index >= p.household.children.size(): return "Поколение ещё не готово"
 	var h = p.household
 	var child = h.children[index]
+	var inherited_book := {}
+	var old_career_day := maxi(int(Career.profile(p).paid_day), int(Career.profile(h.other).paid_day))
+	var money = p.cash + h.other.cash + h.fund
+	var previous_book = p.get("finance_045", {})
+	var partner_book = h.other.get("finance_045", {})
+	if not Bank.usable(previous_book) or not Bank.usable(partner_book): return "Сначала проверьте счета в банке"
+	# Choose lossless behaviour: liquidate each product voluntarily before succession.
+	# Ordinary savings still transfer through the existing inheritance path.
+	for book in [previous_book, partner_book]:
+		if book.has("deposit") or book.has("loan"): return "Перед сменой поколения закройте вклады и погасите займы обоих супругов"
+	if not previous_book.is_empty(): inherited_book = previous_book
 	if not p.has("lineage"): p.lineage = []
 	var family = {"parents": [p.name, h.other.name], "children": [], "next": child.name, "time": m, "memory": h.memory, "contacts": [p.get("friends", {}), h.other.get("friends", {})], "id": h.id}
 	for member in h.children: family.children.append(member.name)
 	p.lineage.append(family)
-	var money = p.cash + h.other.cash + h.fund
 	var bank = p.get("savings", 0) + h.other.get("savings", 0)
 	for field in PERSONAL: p.erase(field)
 	for field in ["meeting", "encounter", "household", "access", "pose"]: p.erase(field)
 	p.merge({"name": child.name, "look": child.look, "style": child.style, "age": int((m - child.born) / 1440), "since": m, "health": child.get("health", 100), "degree": mini(2, int(child.get("grade", 0) / 2)), "cash": money, "savings": bank, "shift": false, "energy": 85, "hunger": 30})
+	if not inherited_book.is_empty(): p.finance_045 = inherited_book
+	if old_career_day >= 0:
+		var new_career := Career.profile(p)
+		new_career.paid_day = old_career_day
+		p.career_045 = new_career
 	Life.prepare(p)
 	return "Продолжение рода • " + child.name

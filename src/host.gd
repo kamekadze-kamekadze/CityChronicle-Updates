@@ -2,8 +2,12 @@ extends RefCounted
 const Fashion = preload("res://fashion.gd")
 const Housing = preload("res://housing.gd")
 const City = preload("res://city.gd")
+const Business = preload("res://business_045.gd")
+const Bank = preload("res://bank_045.gd")
+const Career = preload("res://career_045.gd")
 const Life = preload("res://life.gd")
 
+var labor_market = preload("res://labor_045.gd").new()
 var community = preload("res://community.gd").new()
 var listener = TCPServer.new()
 var clients = []
@@ -365,6 +369,8 @@ func request(q, remote = false):
 		else:
 			p.erase("pose")
 			p.msg = act(p, action)
+		if transactional and not action.begins_with("finance:") and action != "family:switch" and not action.begins_with("family:successor:"):
+			record_cash_movements(previous.players, users, key, action)
 		p.seq += 1
 		dirty = true
 		if transactional and not save():
@@ -385,7 +391,7 @@ func request(q, remote = false):
 	var occupied = []
 	for k in online:
 		var view = users[k].duplicate()
-		for field in ["friends", "lineage", "street_talk", "encounter"]: view.erase(field)
+		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045"]: view.erase(field)
 		if view.has("household"): view.erase("household")
 		players.append(view)
 	for address in world.get("estate", {}):
@@ -394,6 +400,15 @@ func request(q, remote = false):
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
 	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
+	if q.get("labor_market", false) == true: response.labor_market = labor_market.snapshot(response.minutes, users)
+	if p.place == "cafe":
+		var offers: Array = []
+		for other_key in online:
+			var other: Dictionary = users[other_key]
+			var plan := Business.book(other)
+			if other_key != key and other.place == "cafe" and plan.get("staff") == p.id and plan.get("stock", false):
+				offers.append({"id":other.id, "name":other.name})
+		response.business_offers = offers
 	if rejected_seq != null:
 		response.rejected_seq = rejected_seq
 		response.me = p.duplicate()
@@ -404,6 +419,39 @@ var roads = preload("res://paths.gd").new()
 const Supplies = preload("res://supplies.gd")
 const Interior = preload("res://interior.gd")
 var history = {}
+
+func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: String, action: String):
+	var day := int((480 + world.seconds * 0.8) / 1440)
+	var changes: Array = []
+	for key in after:
+		if not before.has(key): continue
+		var old: Dictionary = before[key]
+		var now: Dictionary = after[key]
+		var cash_delta = now.cash - old.cash
+		var savings_delta = now.get("savings", 0) - old.get("savings", 0)
+		var family_delta = now.get("household", {}).get("fund", 0) - old.get("household", {}).get("fund", 0)
+		if cash_delta == 0 and savings_delta == 0 and family_delta == 0: continue
+		changes.append([key, cash_delta, savings_delta, family_delta])
+	var actor: Dictionary = after[actor_key]
+	var category := action.get_slice(":", 0)
+	for change in changes:
+		var key: String = change[0]
+		var now: Dictionary = after[key]
+		var net = change[1] + change[2] + change[3]
+		var source := "cash" if net < 0 else "city"
+		var target := "cash" if net > 0 else "city"
+		if key != actor_key:
+			if net > 0: source = "player:%d" % int(actor.id)
+			elif net < 0: target = "player:%d" % int(actor.id)
+		var memo := str(actor.msg)
+		if key != actor_key: memo = "Изменение по операции другого жителя"
+		if net == 0 and change[1] != 0:
+			var internal := "bank_account" if change[2] != 0 else "family_fund"
+			Bank.record(now, day, "transfer", int(abs(change[1])), "cash" if change[1] < 0 else internal, internal if change[1] < 0 else "cash", memo)
+		elif net != 0:
+			# Legacy fractional balances are untouched; record whole-ruble movements only.
+			if Bank.whole(abs(net), 1, Bank.CASH_LIMIT):
+				Bank.record(now, day, ("income:" if net > 0 else "expense:") + category, int(abs(net)), source, target, memo)
 
 func snapshot_decor(p):
 	return [p.get("plans", {}).duplicate(true), p.get("layouts", {}).duplicate(true), p.get("furniture", {}).duplicate(true)]
@@ -482,6 +530,9 @@ func act(p, a):
 
 func apply_action(p, a):
 	if a.begins_with("mail:"): return Messages.act(p, a, 480 + int(world.seconds * 0.8))
+	if a.begins_with("business:"): return Business.apply(p, a, 480 + int(world.seconds * 0.8), world.players)
+	if a.begins_with("finance:"): return Bank.apply(p, a.split(":"), int((480 + world.seconds * 0.8) / 1440))
+	if a.begins_with("career:"): return Career.apply(p, a, 480 + int(world.seconds * 0.8), prices)
 	if a.begins_with("community:"): return community.act(self, p, a, 480 + int(world.seconds * 0.8))
 	if a.begins_with("family:successor:") and Household.generation_ready(p, 480 + int(world.seconds * 0.8)):
 		if not save("user://before.json"): return "Не удалось сохранить копию"

@@ -87,7 +87,9 @@ func tick(g, actor, dt):
 		reach(actor, cup.to_global(Vector3(0, 0, 0.19)))
 	if g.queue.is_empty() or not g.queue[0] in ["take_cup", "place_cup"] or g.moving(): return
 	var taking = g.queue[0] == "take_cup"
-	if not g.me.shift or g.me.place != "cafe" or ( not taking and not carrying):
+	var job = g.me.get("career_045", {})
+	var working = job is Dictionary and job.get("job") == "barista" and not job.get("active", {}).is_empty()
+	if (not g.me.shift and not working) or g.me.place != "cafe" or ( not taking and not carrying):
 		reset(actor)
 		g.queue.pop_front()
 		g.update_queue()
