@@ -69,7 +69,8 @@ func gallery():
 			if lod == 0:
 				aim(Vector3(1.75,1.25,3.7),Vector3(0,.95,0),2.12)
 				for spec in [["walk",1.65],["run",3.25]]:
-					rig.set_motion_sample(spec[1], true, spec[0] == "run")
+					rig.explicit_motion = spec[0]
+					rig.explicit_speed = spec[1]
 					for j in range(6):
 						await RenderingServer.frame_post_draw
 						root.get_texture().get_image().save_png("user://%s_%s_%d.png" % [role,spec[0],j])
@@ -88,7 +89,8 @@ func scaled(qty: int, work: bool):
 	for i in range(qty):
 		var actor = dress(i, ROLES[i % 5] if work else "", 2)
 		actor.position = Vector3((i % width - (width - 1)*0.5)*.81,0,-float(i / width)*0.88)
-		actor.get_node("CharacterVisual").set_motion_sample(1.65, true, false)
+		actor.get_node("CharacterVisual").explicit_motion = "walk"
+		actor.get_node("CharacterVisual").explicit_speed = 1.65
 	var create_time := (Time.get_ticks_usec() - t) / 1000.0
 	for i in range(3): await RenderingServer.frame_post_draw
 	var total := 0.0
