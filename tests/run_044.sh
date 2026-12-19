@@ -58,5 +58,9 @@ business_pilot_045 CityChronicle-QA-Business-045
 finance_host_045 CityChronicle-QA-Finance-045
 network_economy_045 CityChronicle-QA-Network-Economy-045
 phone_economy_045 CityChronicle-QA-Economy-Phone-045
+workwear_0451 CityChronicle-QA-Workwear-0451
+career_shift_0451 CityChronicle-QA-Career-Shift-0451
+family_recovery_0451 CityChronicle-QA-Family-0451
+bank_history_0451 CityChronicle-QA-Bank-History-0451
 TESTS
 exit "$failed"

@@ -8,6 +8,8 @@ const MAX_LOAN = 3000
 const TRANSFER_DAILY = 3000
 const MIN_CASH_RESERVE = 1000
 const HISTORY_LIMIT = 100
+const ROLLUP_DAYS = 30
+const EXPENSE_CATEGORIES = ["retail", "housing", "family", "work", "business", "services", "other"]
 const TERM_DAYS = 7
 const DEPOSIT_PERCENT = 2
 const LOAN_PERCENT = 5
@@ -31,6 +33,40 @@ static func usable(book) -> bool:
 			return false
 	return true
 
+## Evicted details become bounded calendar-day summaries. They are display-only;
+## serial, transfer caps and Host command sequence remain separate.
+static func archive_history(book: Dictionary, row, day: int) -> void:
+	var daily = book.get("daily_0451", {})
+	if not daily is Dictionary: daily = {}
+	if not row is Dictionary or row.get("result") != "ok" or not whole(row.get("date"), maxi(0, day - ROLLUP_DAYS + 1), day) or not whole(row.get("amount"), 1, CASH_LIMIT):
+		return
+	var bucket := str(int(row.date))
+	var totals = daily.get(bucket, {})
+	if not totals is Dictionary: totals = {}
+	var kind := str(row.get("type", ""))
+	var key := ""
+	if kind.begins_with("income:") or kind == "deposit_interest":
+		key = "income"
+	elif kind.begins_with("expense:"):
+		key = kind.trim_prefix("expense:")
+		if not key in EXPENSE_CATEGORIES: key = "other"
+	if key.is_empty(): return
+	var old = totals.get(key, 0)
+	var previous := int(old) if whole(old, 0, CASH_LIMIT) else 0
+	totals[key] = mini(CASH_LIMIT, previous + int(row.amount))
+	daily[bucket] = totals
+	book.daily_0451 = daily
+
+static func trim_daily(book: Dictionary, day: int) -> void:
+	var daily = book.get("daily_0451", {})
+	if not daily is Dictionary: return
+	var mark = book.get("daily_day_0451", -1)
+	if mark == day: return
+	for key in daily.keys():
+		if not key is String or not key.is_valid_int() or str(int(key)) != key or int(key) <= day - ROLLUP_DAYS or int(key) > day:
+			daily.erase(key)
+	book.daily_day_0451 = day
+
 static func record(p: Dictionary, day: int, kind: String, amount: int, source: String, target: String, memo: String, transaction_id: String = "") -> void:
 	var book = p.get("finance_045", {})
 	if amount <= 0 or not usable(book):
@@ -40,13 +76,10 @@ static func record(p: Dictionary, day: int, kind: String, amount: int, source: S
 	var entry = {"id": id, "date": day, "type": kind, "amount": amount, "source": source, "target": target, "memo": memo, "result": "ok"}
 	if not transaction_id.is_empty():
 		entry.transaction_id = transaction_id
+	if book.has("daily_0451"): trim_daily(book, day)
+	while rows.size() >= HISTORY_LIMIT:
+		archive_history(book, rows.pop_front(), day)
 	rows.append(entry)
-	if rows.size() > HISTORY_LIMIT:
-		rows = rows.slice(rows.size() - HISTORY_LIMIT)
-		# Preserve any existing in-memory views of the list.
-		if book.has("history"):
-			book.history.assign(rows)
-			rows = book.history
 	book.history = rows
 	book.serial = id
 	p.finance_045 = book

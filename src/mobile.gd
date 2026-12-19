@@ -132,29 +132,27 @@ func scroll_content():
 
 func bank():
 	screen("Банк")
+	# Parenting directly to the final container avoids a second theme
+	# propagation and minimum-size calculation when opening the page.
+	var column: VBoxContainer = mail_scroll()
 	if social_result:
-		line(social_result, 14)
+		line(social_result, 14, column)
 		social_result = ""
-	line("Личный счёт  •  № %06d" % int(game.me.id))
-	line("%d ₽" % game.me.get("savings", 0), 38)
-	line("Наличные   %d ₽" % game.me.cash)
+	line("Личный счёт  •  № %06d" % int(game.me.id), 17, column)
+	line("%d ₽" % game.me.get("savings", 0), 38, column)
+	line("Наличные   %d ₽" % game.me.cash, 17, column)
 	for a in ["deposit", "withdraw"]:
 		var amount = game.latest.prices[a]
 		var title_text = "Внести" if a == "deposit" else "Снять"
-		var b = key(body, "%s %d ₽" % [title_text, amount], send.bind("mobile:" + a), "137263")
+		var b = key(column, "%s %d ₽" % [title_text, amount], send.bind("mobile:" + a), "137263")
 		b.disabled = (game.me.cash if a == "deposit" else game.me.get("savings", 0)) < amount
-
-	if social_result:
-		line(social_result, 14)
-		social_result = ""
-	key(body, "Вклад и заём", bank_products, "116c63")
-	key(body, "Операции и статистика", bank_history)
-	key(body, "Перевести игроку", transfer_picker)
-	key(body, "Жильё • выбрать дом", housing, "315e97")
+	key(column, "Вклад и заём", bank_products, "116c63")
+	key(column, "Операции и статистика", bank_history)
+	key(column, "Перевести игроку", transfer_picker)
+	key(column, "Жильё • выбрать дом", housing, "315e97")
 	if game.host_server and not game.me.get("test_cash_30", false):
-		key(body, "Тест квартиры\n+1 000 000 ₽ наличными", send.bind("test_cash_30"), "974928")
-		line("Один раз в этом мире", 14)
-	scroll_content()
+		key(column, "Тест квартиры\n+1 000 000 ₽ наличными", send.bind("test_cash_30"), "974928")
+		line("Один раз в этом мире", 14, column)
 
 func bank_products():
 	screen("Вклад и заём")
@@ -250,28 +248,39 @@ func transfer_confirm(id: int, name_text: String, rubles: int):
 		social_seq = int(game.me.seq) + 1
 		game.command("finance:transfer:%d:%d" % [id, rubles]), "116c63")
 
-func bank_history():
-	screen("Финансы")
+const BANK_PAGE_SIZE := 10
+func bank_history(offset: int = 0):
+	screen("Операции")
 	back_to(bank)
 	var finance = game.me.get("finance_045", {})
 	if not Bank.usable(finance):
 		line("Банковские данные недоступны")
 		return
 	var history: Array = finance.get("history", [])
+	var column: VBoxContainer = mail_scroll()
+	line("Наличные %d ₽ · счёт %d ₽" % [game.me.cash, game.me.get("savings", 0)], 17, column)
+	line("Вклад %d ₽ · долг %d ₽" % [finance.get("deposit", {}).get("principal", 0), finance.get("loan", {}).get("balance", 0)], 14, column)
+	key(column, "Графики за 1, 7 и 30 дней", bank_graphs.bind(offset), "116c63")
 	if history.is_empty():
-		line("История начнётся с первой операции в этой версии")
+		line("История начнётся с первой операции в этой версии", 14, column)
 		return
-	var day := int(game.latest.minutes / 1440)
-	line("Наличные %d ₽ · счёт %d ₽" % [game.me.cash, game.me.get("savings", 0)])
-	line("Вклад %d ₽ · долг %d ₽" % [finance.get("deposit", {}).get("principal", 0), finance.get("loan", {}).get("balance", 0)], 14)
-	var stats: VBoxContainer = mail_scroll()
-	FinanceCharts.attach(stats, game.me, day)
-
-	line("Последние операции • в памяти до 100", 14, stats)
-	var recent: Array = history.slice(-12)
+	var page_start := clampi(offset, 0, history.size() - 1)
+	var page_end := mini(page_start + BANK_PAGE_SIZE, history.size())
+	line("Записи %d–%d из %d" % [page_start + 1, page_end, history.size()], 14, column)
+	var cut := history.size() - page_end
+	var recent: Array = history.slice(cut, history.size() - page_start)
 	recent.reverse()
 	for row in recent:
-		if row is Dictionary: line("День %d • %s • %d ₽" % [int(row.get("date", 0)) + 1, row.get("memo", ""), row.get("amount", 0)], 14, stats)
+		if row is Dictionary:
+			line("День %d • %s • %d ₽" % [int(row.get("date", 0)) + 1, row.get("memo", ""), row.get("amount", 0)], 14, column)
+	if page_end < history.size(): key(column, "Предыдущие операции", bank_history.bind(page_end))
+	if page_start > 0: key(column, "Более новые операции", bank_history.bind(maxi(0, page_start - BANK_PAGE_SIZE)))
+
+func bank_graphs(offset: int = 0):
+	screen("Финансовые графики")
+	back_to(bank_history.bind(offset))
+	var stats: VBoxContainer = mail_scroll()
+	FinanceCharts.attach(stats, game.me, int(game.latest.minutes / 1440))
 
 func housing():
 	hide()
@@ -1556,7 +1565,7 @@ func career_screen(id: String):
 	var profile_045: Dictionary = Career.profile(p)
 	var job_id: String = str(profile_045.get("job", ""))
 	var active: Dictionary = profile_045.get("active", {})
-	if not active.is_empty() and int(active.day) != int(game.latest.minutes / 1440): active = {}
+	if not active.is_empty() and (int(active.day) != int(game.latest.minutes / 1440) or not Career.scheduled(int(game.latest.minutes))): active = {}
 	var course: Dictionary = profile_045.get("study", {})
 	if not Career.JOBS.has(id):
 		screen("Вакансии")
@@ -1595,6 +1604,9 @@ func career_screen(id: String):
 		line(social_result, 14)
 		social_result = ""
 	var level: int = Career.level(p, id)
+	if job_id == id:
+		line("Форма надета" if not active.is_empty() and Career.scheduled(int(game.latest.minutes)) else "Повседневный комплект", 14)
+	key(body, "Посмотреть рабочую форму", career_uniform_preview.bind(id), "315e97")
 	FinanceCharts.attach_career(body, p, id)
 	line("Карьерная лестница", 17)
 	for i in range(job.ranks.size()):
@@ -1618,6 +1630,7 @@ func career_screen(id: String):
 					key(body, str(goal[1]), career_send.bind("task:%d" % step), "116c63")
 				else: key(body, "Маршрут • " + City.PLACES[place][0], send.bind(place), "315e97")
 			if not active.get("break_used", false): key(body, "Перерыв • 5 минут", career_send.bind("break"))
+			key(body, "Завершить досрочно", career_cancel_confirm.bind(id))
 		key(body, "Уволиться", career_quit_confirm.bind(id))
 	elif job_id.is_empty():
 		key(body, "Подать заявку", career_send.bind("hire:" + id), "116c63")
@@ -1628,6 +1641,22 @@ func career_screen(id: String):
 	elif str(course.get("job", "")) == id:
 		key(body, "Завершить обучение", career_send.bind("graduate"))
 	scroll_content()
+
+func career_uniform_preview(id: String):
+	if not Career.JOBS.has(id): return
+	screen("Рабочая форма")
+	back_to(career_screen.bind(id))
+	line(Career.JOBS[id].name, 20)
+	var viewport = game.fitting_room(body, Vector2i(264, 275))
+	game.dress(viewport, game.me.look, game.me.get("style", []), game.CharacterAppearance.years(game.me, int(game.latest.minutes)), id)
+	line("Комплект надевается только на смену. Личная одежда сохраняется.", 14)
+
+func career_cancel_confirm(id: String):
+	screen("Досрочное завершение")
+	back_to(career_screen.bind(id))
+	line("Отменить смену без оплаты и вернуть обычную одежду?")
+	key(body, "Закончить смену", career_send.bind("cancel"), "974928")
+	key(body, "Продолжить работу", career_screen.bind(id))
 
 func career_quit_confirm(id: String):
 	screen("Увольнение")

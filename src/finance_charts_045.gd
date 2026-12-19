@@ -1,5 +1,6 @@
 extends RefCounted
 ## Read-only snapshots; no processing or drawing until the phone opens the page.
+const BankLedger = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
 const Business = preload("res://business_045.gd")
 const INK := Color("#9ae1ca")
@@ -62,7 +63,7 @@ static func summarize(p: Dictionary, day: int) -> Dictionary:
 	var rows = finance.get("history", []) if finance is Dictionary else []
 	var total := 0
 	if rows is Array:
-		for row in rows.slice(maxi(0, rows.size() - 96)):
+		for row in rows.slice(maxi(0, rows.size() - BankLedger.HISTORY_LIMIT)):
 			if not row is Dictionary or row.get("result") != "ok": continue
 			var raw = row.get("amount", 0)
 			var date = row.get("date", -1)
@@ -85,6 +86,24 @@ static func summarize(p: Dictionary, day: int) -> Dictionary:
 			if expense and day - int(date) < 30:
 				var category := kind.trim_prefix("expense:")
 				out.expenses[category] = int(out.expenses.get(category, 0)) + amount
+	var daily = finance.get("daily_0451", {}) if finance is Dictionary else {}
+	if daily is Dictionary:
+		for offset in range(BankLedger.ROLLUP_DAYS):
+			var bucket = daily.get(str(day - offset), {})
+			if not bucket is Dictionary: continue
+			var archived_income = bucket.get("income", 0)
+			if not BankLedger.whole(archived_income, 0, BankLedger.CASH_LIMIT): archived_income = 0
+			var archived_expense := 0
+			for category in BankLedger.EXPENSE_CATEGORIES:
+				var amount = bucket.get(category, 0)
+				if not BankLedger.whole(amount, 1, BankLedger.CASH_LIMIT): continue
+				var value := int(amount)
+				archived_expense += value
+				out.expenses[category] = int(out.expenses.get(category, 0)) + value
+			for i in range(periods.size()):
+				if offset < periods[i]:
+					out.income[i] += int(archived_income)
+					out.outgo[i] += archived_expense
 	var payroll: Array = Career.profile(p).history
 	for i in range(payroll.size() - 1, -1, -1):
 		var row: Dictionary = payroll[i]
