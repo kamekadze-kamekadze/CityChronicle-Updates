@@ -64,5 +64,7 @@ family_recovery_0451 CityChronicle-QA-Family-0451
 bank_history_0451 CityChronicle-QA-Bank-History-0451
 interior_ack_0451 CityChronicle-QA-Home-ACK-0451
 interior_stability_0451 CityChronicle-QA-Interior-Stability-0451
+construction_revision_046 CityChronicle-QA-Construction-046
+construction_draft_046 CityChronicle-QA-Draft-046
 TESTS
 exit "$failed"

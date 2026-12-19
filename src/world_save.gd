@@ -61,6 +61,7 @@ static func valid(data):
 				if not child is Dictionary or not child.get("name") is String or not money_fields(child, ["born", "look", "health", "grade"]): return false
 	for rec in data.get("estate", {}).values():
 		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
+		if not integer(rec.get("construction_revision", 0)): return false
 		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
 		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false
 		if not money_fields(rec, ["spent", "finish"]) or not money_fields(rec.get("lease", {}), ["rate", "next", "paid"]): return false

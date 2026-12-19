@@ -74,6 +74,10 @@ static func switch_level(p):
 	p.upstairs = not p.get("upstairs", false)
 	return "Второй этаж" if p.upstairs else "Первый этаж"
 
+static func advance_construction(rec: Dictionary, world: Dictionary) -> void:
+	# The world revision prevents an older draft matching a repurchased lot.
+	rec.construction_revision = maxi(int(rec.get("construction_revision", 0)), int(world.get("_save", {}).get("revision", 0))) + 1
+
 static func build(p, n, world, op, arg):
 	var id = str(n)
 	var rec = world.estate.get(id, {})
@@ -82,6 +86,7 @@ static func build(p, n, world, op, arg):
 		if p.cash < LAND: return "Недостаточно денег"
 		p.cash -= LAND
 		world.estate[id] = {"land": true, "owner": p.id, "listed": false, "finish": 0, "extras": {}, "spent": 0}
+		advance_construction(world.estate[id], world)
 		return "Участок куплен • выберите площадь дома"
 	if rec.get("owner", -1) != p.id: return "Сначала купите участок"
 	if rec.listed or rec.has("lease"): return "Сначала снимите объявление"
@@ -105,6 +110,7 @@ static func build(p, n, world, op, arg):
 				if Lots.edge(p.plans[id], k) == 1 and Lots.edge(updated, k) == 2: return "Не расширяйте через окно"
 			p.plans[id] = updated
 		rec.tiles = arg
+		advance_construction(rec, world)
 		p.cash -= cost
 		return "Дом • %d м²" % arg.count("1")
 	if not rec.has("tiles"): return "Сначала постройте дом"
@@ -114,6 +120,7 @@ static func build(p, n, world, op, arg):
 		if p.cash < price: return "Недостаточно денег"
 		p.cash -= price
 		rec.upper = true
+		advance_construction(rec, world)
 		p.plans[str(n + 100)] = Lots.plan(rec.tiles)
 		p.layouts[str(n + 100)] = {}
 		return "Второй этаж и лестница готовы"
@@ -122,4 +129,5 @@ static func build(p, n, world, op, arg):
 	p.cash -= PRICES[op]
 	rec.spent += PRICES[op]
 	rec.extras[op] = true
+	advance_construction(rec, world)
 	return LABELS[op] + " • готово"

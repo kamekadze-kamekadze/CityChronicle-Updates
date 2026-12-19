@@ -483,7 +483,7 @@ func send(cmd):
 	g.command(cmd)
 
 func _process(_dt):
-	if awaiting >= 0 and g.me.get("seq", -1) >= awaiting:
+	if awaiting >= 0 and (g.me.get("seq", -1) >= awaiting or g.latest.get("rejected_seq") == awaiting):
 		awaiting = -1
 		feedback = g.me.msg
 		refresh()
@@ -551,6 +551,13 @@ func submit(op, quote = -1):
 const Lots = preload("res://lots.gd")
 var bits = ""
 var prior = ""
+var plot_revision := 0
+const DRAFT_LIMIT := 64
+var draft_undos: Array[String] = []
+var draft_redos: Array[String] = []
+var draft_undo_button: Button
+var draft_redo_button: Button
+var grid_skins: Dictionary = {}
 var squares = []
 var amount_label
 var lot_buy
@@ -558,10 +565,14 @@ var warning
 var plot_active = false
 func plot():
 	plot_active = true
+	draft_undos.clear()
+	draft_redos.clear()
 	for c in body.get_children():
 		body.remove_child(c)
 		c.queue_free()
-	prior = g.latest.estate.get(str(n), {}).get("tiles", "")
+	var plot_record: Dictionary = g.latest.estate.get(str(n), {})
+	prior = plot_record.get("tiles", "")
+	plot_revision = int(plot_record.get("construction_revision", 0))
 	bits = prior if prior != "" else Lots.rect(2, 5)
 	var head = HBoxContainer.new()
 	body.add_child(head)
@@ -591,6 +602,12 @@ func plot():
 	tools.add_child(presets)
 	for v in [Vector2i(2, 5), Vector2i(5, 5), Vector2i(10, 10)]:
 		btn(presets, "%d×%d" % [v.x, v.y], preset.bind(v))
+	var history_buttons := HBoxContainer.new()
+	tools.add_child(history_buttons)
+	draft_undo_button = btn(history_buttons, "Отменить", undo_draft)
+	draft_undo_button.name = "DraftUndo"
+	draft_redo_button = btn(history_buttons, "Повторить", redo_draft)
+	draft_redo_button.name = "DraftRedo"
 	btn(tools, "Сбросить", preset.bind(Vector2i(1, 1)))
 	amount_label = label(tools, "", 18)
 	warning = label(tools, "", 15)
@@ -601,25 +618,60 @@ func plot():
 
 func toggle_cell(i):
 	if i == Lots.GATE or (prior != "" and prior[i] == "1"): return
-	bits[i] = "0" if bits[i] == "1" else "1"
-	paint_grid()
+	var changed: String = bits
+	changed[i] = "0" if changed[i] == "1" else "1"
+	edit_draft(changed)
 
 func preset(v):
-	bits = Lots.rect(v.x, v.y)
+	var changed: String = Lots.rect(v.x, v.y)
 	for i in range(prior.length()):
-		if prior[i] == "1": bits[i] = "1"
+		if prior[i] == "1": changed[i] = "1"
+	edit_draft(changed)
+
+func edit_draft(changed: String):
+	if changed == bits: return
+	draft_undos.append(bits)
+	if draft_undos.size() > DRAFT_LIMIT: draft_undos.pop_front()
+	draft_redos.clear()
+	bits = changed
 	paint_grid()
 
+func undo_draft():
+	if not plot_active or draft_undos.is_empty(): return
+	draft_redos.append(bits)
+	bits = draft_undos.pop_back()
+	paint_grid()
+
+func redo_draft():
+	if not plot_active or draft_redos.is_empty(): return
+	draft_undos.append(bits)
+	bits = draft_redos.pop_back()
+	paint_grid()
+
+func grid_skin(hex: String) -> StyleBoxFlat:
+	if not grid_skins.has(hex):
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = Color(hex)
+		skin.set_corner_radius_all(5)
+		grid_skins[hex] = skin
+	return grid_skins[hex]
+
 func paint_grid():
+	var placement_error: String = Lots.check(bits, prior)
+	draft_undo_button.disabled = draft_undos.is_empty()
+	draft_redo_button.disabled = draft_redos.is_empty()
 	for i in range(bits.length()):
-		var s = StyleBoxFlat.new()
-		s.bg_color = Color("efb653" if i == Lots.GATE else ("547a99" if prior != "" and prior[i] == "1" else ("2bb59a" if bits[i] == "1" else "234353")))
-		s.set_corner_radius_all(5)
-		for state in ["normal", "hover", "pressed", "focus"]: squares[i].add_theme_stylebox_override(state, s)
+		var tint := "234353"
+		if i == Lots.GATE: tint = "efb653"
+		elif prior != "" and prior[i] == "1": tint = "547a99"
+		elif bits[i] == "1": tint = "2bb59a" if placement_error == "" else "b96862"
+		var skin := grid_skin(tint)
+		for state in ["normal", "hover", "pressed", "focus"]:
+			squares[i].add_theme_stylebox_override(state, skin)
 	var count = bits.count("1")
 	var cost = (count - prior.count("1")) * Lots.UNIT
 	amount_label.text = "Площадь   %d м²\nНаличные   %d ₽\nОстаток   %d ₽" % [count, g.me.cash, g.me.cash - cost]
-	warning.text = Lots.check(bits, prior)
+	warning.text = placement_error
 	if warning.text == "" and g.me.cash < cost: warning.text = "Не хватает %d ₽" % (cost - g.me.cash)
 	lot_buy.disabled = warning.text != ""
 	lot_buy.text = "Купить за %d ₽" % cost
@@ -630,15 +682,20 @@ func confirm_plot():
 	add_child(box)
 	box.title = Housing.unit(n)
 	box.dialog_text = "Итого %d м². Списать %d ₽?\nЗаселение отдельно, через «Мои объекты»." % [bits.count("1"), (bits.count("1") - prior.count("1")) * Lots.UNIT]
-	box.confirmed.connect(order_plot.bind(bits))
+	box.confirmed.connect(order_plot.bind(bits, n, prior != "", plot_revision))
+	box.confirmed.connect(box.queue_free)
 	box.canceled.connect(box.queue_free)
 	box.popup_centered(Vector2i(550, 190))
 
-func order_plot(mask):
-	if awaiting >= 0 or g.moving() or not g.queue.is_empty(): return
-	if n >= 30: awaiting = int(g.me.seq) + 1
-	else: hide()
-	g.command("estate:%s:%d:%s" % ["expand" if prior != "" else "plot", n, mask])
+func order_plot(mask, address: int, expand: bool, revision: int):
+	if n != address or awaiting >= 0 or g.moving() or not g.queue.is_empty(): return
+	var op := "expand" if expand else "plot"
+	if address >= 30:
+		awaiting = int(g.me.seq) + 1
+		g.command("estate:%s_checked:%d:%d:%s" % [op, address, revision, mask])
+	else:
+		hide()
+		g.command("estate:%s:%d:%s" % [op, address, mask])
 
 func sale_price(rec):
 	return Market.sale(rec, 0 if n >= 30 else Housing.resale(n, g.latest.prices), g.latest.prices, g.latest.minutes)
