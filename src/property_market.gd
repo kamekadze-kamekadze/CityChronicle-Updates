@@ -78,6 +78,23 @@ static func advance_construction(rec: Dictionary, world: Dictionary) -> void:
 	# The world revision prevents an older draft matching a repurchased lot.
 	rec.construction_revision = maxi(int(rec.get("construction_revision", 0)), int(world.get("_save", {}).get("revision", 0))) + 1
 
+## Mirror only exterior windows in the shared estate record; room plans stay with the owner.
+static func sync_facade(p: Dictionary, world: Dictionary) -> void:
+	var room := int(p.get("room", 0))
+	if room < 30 or room > 33 or p.get("upstairs", false): return
+	var address := str(room)
+	var rec: Dictionary = world.get("estate", {}).get(address, {})
+	if rec.get("owner", -1) != p.id or not rec.get("land", false) or not rec.has("tiles"): return
+	var plan: Dictionary = p.get("plans", {}).get(address, {})
+	if plan.get("tiles", "") != rec.tiles: return
+	var facade := {}
+	for id in Lots.outline(plan):
+		if plan.edges.get(id) == "window" and Lots.edge(plan, id) == 1:
+			facade[id] = "window"
+	if facade == rec.get("facade_openings", {}): return
+	rec.facade_openings = facade
+	advance_construction(rec, world)
+
 static func build(p, n, world, op, arg):
 	var id = str(n)
 	var rec = world.estate.get(id, {})

@@ -23,6 +23,19 @@ static func money_fields(record, names):
 		if record.has(name) and not number(record[name]): return false
 	return true
 
+static func valid_facade(value) -> bool:
+	if not value is Dictionary or value.size() > 325: return false
+	for key in value:
+		if not key is String or key.length() > 7 or value[key] != "window": return false
+		var coords: PackedStringArray = key.split(",")
+		if coords.size() != 3 or coords[0] not in ["h", "v"]: return false
+		if not coords[1].is_valid_int() or not coords[2].is_valid_int(): return false
+		var x := int(coords[1])
+		var z := int(coords[2])
+		if x < 0 or x >= 15 + int(coords[0] == "v") or z < -4 or z >= 6 + int(coords[0] == "h"): return false
+		if key != "%s,%d,%d" % [coords[0], x, z]: return false
+	return true
+
 static func valid(data):
 	if not data is Dictionary or not integer(data.get("version"), 1, SCHEMA): return false
 	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
@@ -62,6 +75,8 @@ static func valid(data):
 	for rec in data.get("estate", {}).values():
 		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
 		if not integer(rec.get("construction_revision", 0)): return false
+		if rec.has("sale_asking") and (not integer(rec.sale_asking, 1) or not integer(rec.get("sale_revision"), 1)): return false
+		if not valid_facade(rec.get("facade_openings", {})): return false
 		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
 		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false
 		if not money_fields(rec, ["spent", "finish"]) or not money_fields(rec.get("lease", {}), ["rate", "next", "paid"]): return false

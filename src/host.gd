@@ -506,6 +506,7 @@ func renovate(p, a):
 		p.layouts = entry[0][1]
 		p.furniture = entry[0][2]
 		p.cash += diff
+		if entry[5]: Housing.Market.sync_facade(p, world)
 		return "Отменено" if undo else "Повторено"
 	var material = Supplies.need(a) if a.begins_with("build:") else ""
 	var units = 1
@@ -525,6 +526,7 @@ func renovate(p, a):
 	var cash = p.cash
 	var result = Interior.edit(p, a.split(":")) if a.begins_with("build:") else Interior.apply(p, a, prices)
 	if before != snapshot_decor(p):
+		if structural: Housing.Market.sync_facade(p, world)
 		if material != "":
 			if not p.has("supplies"): p.supplies = {}
 			p.supplies[material] = Supplies.count(p, material) - units
