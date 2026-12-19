@@ -37,8 +37,8 @@ func _initialize():
 		return
 	act("career:task:1")
 	check(p().career_045.active.step == 0, "cannot skip preparation")
-	var view = host.request({"key":GUEST})
-	check(view.players.any(func(row): return row.id == p().id and row.get("work_uniform") == "barista"), "guest observes only cosmetic uniform")
+	var uniform_view = host.request({"key":GUEST})
+	check(uniform_view.players.any(func(row): return row.id == p().id and row.get("work_uniform") == "barista"), "guest observes only cosmetic uniform")
 	check(not p().has("work_uniform"), "uniform is not saved or applied to purchased style")
 	act("career:task:0")
 	act("career:task:0")
