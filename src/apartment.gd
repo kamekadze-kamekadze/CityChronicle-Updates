@@ -195,6 +195,14 @@ func camera_update():
 	surface.queue_redraw()
 	flat.reveal(high, angle)
 
+var last_geometry := []
+
+func geometry_inputs() -> Array:
+	var key := str(int(n))
+	return [g.me.get("finish", 0), g.me.get("lighting", 0), I.compact(g.me, n),
+		g.me.get("plans", {}).get(key, {}), g.me.get("layouts", {}).get(key, {})]
+
+
 func rebuild():
 	clear_marks()
 	run_start = null
@@ -203,21 +211,30 @@ func rebuild():
 	if is_instance_valid(flat):
 		if flat.actor and flat.actor.rotation.x == 0: pos = Vector2(flat.actor.position.x, flat.actor.position.z)
 		if flat.return_spot != null: pos = Vector2(flat.return_spot.x, flat.return_spot.z)
-		parent.remove_child(flat)
-		flat.queue_free()
-	flat = Flat.new()
-	parent.add_child(flat)
-	parent.move_child(flat, 0)
-	flat.external = true
+	else:
+		flat = Flat.new()
+		parent.add_child(flat)
+		parent.move_child(flat, 0)
+		flat.external = true
+		flat.used.connect(finish_task)
 	flat.setup(g, n, g.me.finish, true)
-	last_look = g.character_key(g.me, int(g.latest.get("minutes", 0)))
+	last_geometry = geometry_inputs().duplicate(true)
+	var look: String = g.character_key(g.me, int(g.latest.get("minutes", 0)))
+	if last_look != "" and look != last_look: flat.refresh_actor()
+	last_look = look
+	# Children under the old geometry have been released; rebuild only
+	# their placement caches, never the viewport used by the overlay.
+	guest_flat = null
+	remote_flat = null
 	flat.custom_minimum_size = Vector2.ZERO
 	flat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flat.mouse_filter = MOUSE_FILTER_IGNORE
 	var goal = Vector2i((pos * 4).round())
 	if flat.nav.region.has_point(goal) and not flat.nav.is_point_solid(goal) and not flat.nav.get_id_path(Vector2i(I.entry(flat.plan) * 4), goal).is_empty():
 		flat.actor.position = Vector3(goal.x * 0.25, 0.1, goal.y * 0.25)
-	flat.used.connect(finish_task)
+	else:
+		var entry := Vector2(I.entry(flat.plan))
+		flat.actor.position = Vector3(entry.x, 0.1, entry.y)
 	flat.actor.visible = mode == "live"
 	item = ""
 	tool = ""
@@ -728,6 +745,16 @@ func perform(i, key, k):
 
 var task_ready = false
 
+func cancel_local_task() -> bool:
+	# Once queued, an action belongs to the host transaction and cannot
+	# be cancelled locally. Only abort the walking/animation prelude.
+	if pending.is_empty() or sequence >= 0 or not is_instance_valid(flat): return false
+	pending = ""
+	task_ready = false
+	flat.cancel_task()
+	note.text = "Действие отменено"
+	return true
+
 func finish_task():
 	task_ready = not pending.is_empty()
 	flush_task()
@@ -876,17 +903,31 @@ func _process(_dt):
 	if upper != last_upper and mode == "live" and not busy():
 		last_upper = upper
 		menu()
-	var appearance: String = g.character_key(g.me, int(g.latest.get("minutes", 0)))
-	if last_look != appearance and not busy(): rebuild()
+	var completed: bool = sequence >= 0 and (g.me.seq >= sequence or g.latest.get("rejected_seq") == sequence)
+	if completed: sequence = -1
+	# Compare only render inputs; needs, money and action records do not
+	# invalidate the room. Keep cosmetic refreshes separate from topology.
+	if not busy():
+		var geometry := geometry_inputs()
+		if last_geometry != geometry:
+			var previous: String = tool
+			var planned := I.design(g.me, n) as Dictionary
+			if planned.get("tiles", "") != flat.plan.get("tiles", "") or planned.get("compact", false) != flat.plan.get("compact", false): reset_camera()
+			rebuild()
+			if previous != "":
+				var needed = "wall" if previous == "run" else Supplies.need("build:%s:h:0:0:%d" % [previous, color_index])
+				if needed == "" or Supplies.count(g.me, needed) > 0:
+					tool = previous
+					menu()
+		var appearance: String = g.character_key(g.me, int(g.latest.get("minutes", 0)))
+		if last_look != appearance:
+			flat.refresh_actor()
+			last_look = appearance
+		flat.refresh_room_state()
+	if completed: note.text = g.me.msg
 	update_guest()
 	update_remote_players()
 	move_family(_dt)
-	# Generated apartment plans have no lot tiles. Read just the saved layout
-	# marker here instead of rebuilding the default plan every rendered frame.
-	var lot_tiles = g.me.get("plans", {}).get(str(int(n)), {}).get("tiles", "")
-	if flat.plan.get("tiles", "") != lot_tiles:
-		reset_camera()
-		rebuild()
 	var supplies = g.me.get("supplies", {})
 	var furniture = g.me.get("furniture", {})
 	if last_stock.is_empty() or supplies != last_stock[0] or furniture != last_stock[1]:
@@ -899,20 +940,6 @@ func _process(_dt):
 	if last_clock.is_empty() or cash != last_clock[0] or minute != last_clock[1]:
 		last_clock = [cash, minute]
 		clock_label.text = "%d ₽  •  %02d:%02d" % [cash, int(minute / 60) % 24, minute % 60]
-	if sequence >= 0 and g.me.seq >= sequence:
-		sequence = -1
-		status = g.me.msg
-		if g.me.msg.begins_with("Новая планировка") or g.me.msg in ["Повторено", "Отменено"]:
-			if flat.plan.get("compact", false) != I.design(g.me, n).get("compact", false): reset_camera()
-		var previous = tool
-		var needed = Supplies.need("build:%s:h:0:0:%d" % [tool, color_index])
-		if tool == "run": needed = "wall"
-		if needed != "" and Supplies.count(g.me, needed) == 0: previous = ""
-		rebuild()
-		if previous != "":
-			tool = previous
-			status = g.me.msg
-			menu()
 	advance_catalog_preview()
 
 func change(next):

@@ -15,6 +15,11 @@ var focus_item
 var doing = ""
 var return_spot = null
 var timer = 0.0
+var dust_root: Node3D
+var fixture_lights: Node3D
+var dust_count := -1
+var last_lighting := []
+var sun: DirectionalLight3D
 signal used
 signal arrived(index)
 
@@ -25,31 +30,56 @@ func setup(g, n, finish, live):
 	game = g
 	room_no = n
 	visiting = live
-	custom_minimum_size = Vector2(530, 316)
-	stretch = true
-	view.own_world_3d = true
-	add_child(view)
-	view.add_child(stage)
-	stage.add_child(camera)
-	camera.make_current()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	var env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("132d3a")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.62
-	camera.environment = env
-	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 0.73
-	sun.light_color = Color("fff1d7")
-	sun.shadow_enabled = external and ( not g.has_node("Sun") or g.get_node("Sun").shadow_enabled)
-	sun.directional_shadow_max_distance = 68
-	sun.shadow_opacity = 0.48
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	stage.add_child(sun)
+	if not is_instance_valid(sun):
+		custom_minimum_size = Vector2(530, 316)
+		stretch = true
+		view.own_world_3d = true
+		add_child(view)
+		view.add_child(stage)
+		stage.add_child(camera)
+		camera.make_current()
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color("132d3a")
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color.WHITE
+		env.ambient_light_energy = 0.62
+		camera.environment = env
+		sun = DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-55, -35, 0)
+		sun.light_energy = 0.73
+		sun.light_color = Color("fff1d7")
+		sun.directional_shadow_max_distance = 68
+		sun.shadow_opacity = 0.48
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		stage.add_child(sun)
+	else:
+		# A real layout change replaces geometry inside the existing render
+		# target, not the viewport/camera that are displayed by the client.
+		if is_instance_valid(actor): reset_task_pose()
+		for child in stage.get_children():
+			if child != camera and child != sun and child != actor: child.free()
+		solid_walls = Node3D.new()
+		cut_walls = Node3D.new()
+		rear = Node3D.new()
+		west = Node3D.new()
+		east = Node3D.new()
+		cut_rear = Node3D.new()
+		cut_west = Node3D.new()
+		cut_east = Node3D.new()
+		leaves.clear()
+		models.clear()
+		path.clear()
+		focus_item = null
+		editing = ""
+		doing = ""
+		target = ""
+		timer = 0.0
+	last_lighting = []
+	dust_count = -1
+	scoped_shadows()
 	var kind = I.kind(n)
 	rooms = ["Кухня", "Спальня", "Зал", "Кабинет"].slice(0, kind + 1)
 	if kind == 0: rooms[0] = "Студия"
@@ -87,30 +117,79 @@ func setup(g, n, finish, live):
 		if level == 2: glow(Vector3(x, 1.94, z), 5.8, 0.85)
 	if external and not plan.has("tiles"):
 		preload("res://decor.gd").new().garden(self, width, depth)
-	for group in [stage, solid_walls, cut_walls, rear, west, east]:
+	for group in [stage, solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east]:
 		preload("res://decor.gd").batch(group)
 	layout = I.layout(g.me if g.me.room == n else {}, n)
 	if plan.has("tiles") and g.me.room != n: layout = I.layout(g.me, n) if rec.owner == g.me.id else {}
-	var lights = 0
-	for k in layout:
-		furniture(k, layout[k])
-		if live and g.me.get("light", false) and I.base(k) in ["lamp", "pendant"] and lights < 4:
-			glow(models[k].position + Vector3.UP * 1.66, 4.8, 0.46 if g.me.get("dim", false) else 1.28)
-			lights += 1
-	if live and n == g.me.room:
-		var spots = I.Dream.dirt(g.me) / 5
-		for j in range(int(spots)):
-			var point = Vector2(fmod(j * 3.17 + 1.5, width), fmod(j * 2.13 + 1.2, depth) - 4)
-			if plan.has("tiles") and not I.L.has(plan, floori(point.x), floori(point.y)): continue
-			game.block(stage, Vector3(point.x, 0.031, point.y), Vector3(0.23, 0.009, 0.16), "786555", true)
+	for k in layout: furniture(k, layout[k])
+	dust_root = Node3D.new()
+	stage.add_child(dust_root)
+	fixture_lights = Node3D.new()
+	stage.add_child(fixture_lights)
 	if live:
 		nav = I.grid(n, layout, plan)
-		var years: int = g.CharacterAppearance.years(g.me, int(g.latest.get("minutes", 0)))
-		actor = g.person("", g.me.get("look"), g.me.get("style"), years, str(g.me.get("work_uniform", "")))
-		actor.reparent(stage, false)
-		actor.position = Vector3(I.entry(plan).x, 0.1, I.entry(plan).y)
+		if not is_instance_valid(actor): refresh_actor()
+		refresh_room_state()
 		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	else: view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func scoped_shadows():
+	if is_instance_valid(sun):
+		sun.shadow_enabled = external and (not game.has_node("Sun") or game.get_node("Sun").shadow_enabled)
+
+func refresh_actor():
+	var old = actor
+	var pose: Transform3D = old.transform if is_instance_valid(old) else Transform3D(Basis.IDENTITY,Vector3(I.entry(plan).x,0.1,I.entry(plan).y))
+	var years: int = game.CharacterAppearance.years(game.me, int(game.latest.get("minutes", 0)))
+	actor = game.person("", game.me.get("look"), game.me.get("style"), years, str(game.me.get("work_uniform", "")))
+	actor.reparent(stage, false)
+	actor.position = pose.origin
+	actor.rotation = pose.basis.get_rotation_quaternion().get_euler()
+	if is_instance_valid(old):
+		actor.visible = old.visible
+		var prior = old.get_node_or_null("CharacterVisual")
+		var fresh = actor.get_node_or_null("CharacterVisual")
+		if prior and fresh and prior.clip in ["walk", "run"] and prior.animation and prior.animation.current_animation_length > 0.0:
+			fresh.explicit_phase = prior.animation.current_animation_position / prior.animation.current_animation_length
+		old.free()
+
+func cancel_task():
+	path.clear()
+	timer = 0.0
+	doing = ""
+	target = ""
+	reset_task_pose()
+
+func refresh_room_state():
+	if not visiting or not is_instance_valid(dust_root): return
+	scoped_shadows()
+	var spots: int = clampi(I.Dream.dirt(game.me), 0, 100) / 5
+	if spots != dust_count:
+		dust_count = spots
+		var width: float = I.span(room_no, plan)
+		var depth: float = I.depth(room_no, plan)
+		while dust_root.get_child_count() < spots:
+			var i := dust_root.get_child_count()
+			var point := Vector2(fmod(i * 3.17 + 1.5, width), fmod(i * 2.33 + 0.5, depth) - 4)
+			var stain = game.block(dust_root, Vector3(point.x, 0.031, point.y), Vector3(0.23, 0.009, 0.16), "786555", true)
+			if plan.has("tiles") and not I.L.has(plan, floori(point.x), floori(point.y)): stain.set_meta("outside_floor", true)
+		for i in range(dust_root.get_child_count()):
+			var stain := dust_root.get_child(i) as Node3D
+			stain.visible = i < spots and not stain.get_meta("outside_floor", false)
+	var flags := [game.me.get("light", false), game.me.get("dim", false)]
+	if flags == last_lighting: return
+	var initial := last_lighting.is_empty()
+	last_lighting = flags
+	for child in fixture_lights.get_children(): child.free()
+	var count := 0
+	for k in layout:
+		if I.base(k) not in ["lamp", "pendant"]: continue
+		if not initial:
+			models[k].free()
+			furniture(k, layout[k])
+		if flags[0] and count < 4:
+			glow(models[k].position + Vector3.UP * 1.66, 4.8, 0.46 if flags[1] else 1.28, fixture_lights)
+			count += 1
 
 const I = preload("res://interior.gd")
 var nav
@@ -122,13 +201,13 @@ var target = ""
 signal placed(point)
 signal picked_item(key)
 
-func glow(pos, radius, energy):
+func glow(pos, radius, energy, parent: Node3D = stage):
 	var lamp = OmniLight3D.new()
 	lamp.position = pos
 	lamp.light_color = Color("ffd699")
 	lamp.light_energy = energy
 	lamp.omni_range = radius
-	stage.add_child(lamp)
+	parent.add_child(lamp)
 
 func furniture(k, v):
 	var group = Node3D.new()
@@ -428,6 +507,9 @@ var external = false
 var rear = Node3D.new()
 var west = Node3D.new()
 var east = Node3D.new()
+var cut_rear = Node3D.new()
+var cut_west = Node3D.new()
+var cut_east = Node3D.new()
 
 func reveal(high, angle):
 	solid_walls.visible = high
@@ -435,13 +517,16 @@ func reveal(high, angle):
 	rear.visible = high or cos(angle) > 0.08
 	west.visible = high or sin(angle) > 0.12
 	east.visible = high or sin(angle) < - 0.12
+	cut_rear.visible = not rear.visible
+	cut_west.visible = not west.visible
+	cut_east.visible = not east.visible
 func panel(parent, x, y, z, sx, sy, sz, tint):
 	return game.block(parent, Vector3(x, y, z), Vector3(sx, sy, sz), tint)
 
 func construct(width, paint, finish):
 	stage.add_child(solid_walls)
 	stage.add_child(cut_walls)
-	for h in [rear, west, east]: stage.add_child(h)
+	for h in [rear, west, east, cut_rear, cut_west, cut_east]: stage.add_child(h)
 	reveal(false, 0)
 	var edges = I.L.outline(plan) if plan.has("tiles") else plan.edges
 	for id in edges:
@@ -453,18 +538,19 @@ func construct(width, paint, finish):
 		var d = r.size.y
 		var type = edges[id]
 		var full = rear if mid.y == -4 else solid_walls
+		var cut = cut_rear if full == rear else cut_walls
 		panel(full, mid.x, 2.43, mid.y, w + 0.055, 0.105, d + 0.055, "f8e7c6")
 		if type != "door":
 			panel(full, mid.x, 0.11, mid.y, w + 0.035, 0.2, d + 0.035, "ede1ce")
-			panel(cut_walls, mid.x, 0.34, mid.y, w + 0.035, 0.065, d + 0.035, "fff3d5")
+			panel(cut, mid.x, 0.34, mid.y, w + 0.035, 0.065, d + 0.035, "fff3d5")
 		if type == "door":
 			if id != "h,5,6" or not plan.has("tiles"): add_door(mid, vertical, int(plan.get("trim", {}).get(id, 0)))
 			for side in [ - 0.47, 0.47]:
 				panel(full, mid.x + (0 if vertical else side), 1.05, mid.y + (side if vertical else 0), 0.09, 2.1, 0.09, "955e3e")
 			panel(full, mid.x, 2.23, mid.y, w, 0.35, d, c)
-			panel(cut_walls, mid.x, 0.028, mid.y, w, 0.045, d, "eac282")
+			panel(cut, mid.x, 0.028, mid.y, w, 0.045, d, "eac282")
 		else:
-			panel(cut_walls, mid.x, 0.16, mid.y, w, 0.32, d, "66cfe4" if type == "window" else c)
+			panel(cut, mid.x, 0.16, mid.y, w, 0.32, d, "66cfe4" if type == "window" else c)
 			if type == "window":
 				panel(full, mid.x, 0.43, mid.y, w, 0.86, d, c)
 				panel(full, mid.x, 1.43, mid.y, w, 1.14, d, "92cde0")
@@ -526,8 +612,8 @@ func construct(width, paint, finish):
 			panel(cut_walls, 2.65, 0.16, z + 0.5, 0.13, 0.32, 1, "92cde0" if part == "window" else col)
 	for x in [0, width]:
 		var side = west if x == 0 else (east if x == width else solid_walls)
-		for parent in [side, cut_walls]:
-			var h = 0.32 if parent == cut_walls else 2.4
+		for parent in [side, cut_west if x == 0 else cut_east]:
+			var h = 0.32 if parent != side else 2.4
 			var length = 5.42 if plan.get("short_bath", false) else 6.0
 			panel(parent, x, h * 0.5, -4 + length * 0.5 if x == 2.65 else depth * 0.5 - 4, 0.13, h, length if x == 2.65 else depth, "e8d7ba")
 	for side in [west, east]:

@@ -620,6 +620,7 @@ func back():
 	if is_instance_valid(mobile) and mobile.visible:
 		mobile.shell.back()
 		return
+	if is_instance_valid(home_view) and home_view.cancel_local_task(): return
 	if running:
 		if me.is_empty(): get_tree().reload_current_scene.call_deferred()
 		else: exit_world()
