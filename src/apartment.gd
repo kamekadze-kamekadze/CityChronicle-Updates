@@ -33,6 +33,8 @@ var contacts = {}
 var multitouch = false
 var status = ""
 var clock_label
+var floor_switch: Button
+var current_floor_label: Label
 var last_point = Vector2.INF
 var deck = VBoxContainer.new()
 const CATALOG_LABELS := ["Отдых", "Кухня", "Ванная", "Прочее"]
@@ -368,7 +370,37 @@ func next_trim():
 	trim_index = (trim_index + 1) % 3
 	menu()
 
+func has_floor_switch() -> bool:
+	return flat.physical_levels() or (n >= 30 and g.latest.get("estate", {}).get(str(n), {}).get("upper", false))
+
+func sync_floor_controls() -> void:
+	if not is_instance_valid(floor_switch) or not is_instance_valid(current_floor_label):
+		return
+	# Walkable houses switch when the actor reaches the landing. Legacy
+	# houses have no physical transition callback and take the server ACK.
+	var level := int(flat.floor_index) if flat.physical_levels() else int(g.me.get("upstairs", false))
+	var target := "1 этаж ↓" if level == 1 else "2 этаж ↑"
+	if floor_switch.text != target:
+		floor_switch.text = target
+		current_floor_label.text = "Текущий этаж: %d" % (level + 1)
+
+func add_floor_controls() -> void:
+	var group := VBoxContainer.new()
+	group.add_theme_constant_override("separation", 1)
+	top.add_child(group)
+	current_floor_label = Label.new()
+	current_floor_label.name = "CurrentFloor"
+	current_floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	current_floor_label.add_theme_font_size_override("font_size", 13)
+	group.add_child(current_floor_label)
+	floor_switch = btn(group, "", climb_house, true)
+	floor_switch.name = "FloorSwitch"
+	floor_switch.custom_minimum_size = Vector2(108, 49)
+	sync_floor_controls()
+
 func menu():
+	floor_switch = null
+	current_floor_label = null
 	clear(top)
 	clear(bottom)
 	bottom.get_parent().scroll_horizontal = 0
@@ -379,10 +411,8 @@ func menu():
 		btn(top, "Повтор", send.bind("build:redo"))
 	else:
 		btn(top, "Телефон", g.open_mobile)
-		if flat.physical_levels():
-			btn(top, "↓ 1 этаж" if flat.floor_index else "↑ 2 этаж", climb_house, true)
-		elif n >= 30 and g.latest.estate.get(str(n), {}).get("upper", false):
-			btn(top, "↓ 1 этаж" if g.me.get("upstairs", false) else "↑ 2 этаж", climb_house, true)
+		if has_floor_switch():
+			add_floor_controls()
 		else: btn(top, "Карта", g.show_map)
 		if not flat.plan.get("compact", false): btn(top, "Новый дом", renew, true)
 	top.add_spacer(false)
@@ -974,6 +1004,7 @@ func _process(_dt):
 			camera_update()
 			menu()
 		note.text = g.me.msg
+	sync_floor_controls()
 	update_guest()
 	update_remote_players()
 	move_family(_dt)

@@ -16,6 +16,14 @@ func check(ok: bool, label: String) -> void:
 		faults += 1
 		print("FAIL ", label)
 
+func floor_ui(apartment: Control, level: int) -> void:
+	var button := apartment.top.find_child("FloorSwitch", true, false) as Button
+	var indicator := apartment.top.find_child("CurrentFloor", true, false) as Label
+	check(is_instance_valid(button) and button.text == ("1 этаж ↓" if level == 1 else "2 этаж ↑"),
+		"button names and points to the destination from floor %d" % (level + 1))
+	check(is_instance_valid(indicator) and indicator.text == "Текущий этаж: %d" % (level + 1),
+		"current-floor indicator follows floor %d" % (level + 1))
+
 func run() -> void:
 	change_scene_to_file("res://main.tscn")
 	await process_frame
@@ -74,6 +82,7 @@ func run() -> void:
 	check(flat.physical_levels() and flat.floor_index == 0 and flat.floor_nav.size() == 2, "two distinct navigation grids")
 	if faults > 0: quit(faults); return
 	var original := [flat.view.get_instance_id(), flat.camera.get_instance_id(), flat.stage.get_instance_id(), flat.actor.get_instance_id()]
+	floor_ui(apartment, flat.floor_index)
 	apartment.climb_house()
 	var stair_frames := 0
 	var last_position: Vector3 = flat.actor.position
@@ -86,6 +95,7 @@ func run() -> void:
 		if flat.climb_target < 0: break
 	check(stair_frames > 20 and flat.floor_index == 1 and is_equal_approx(flat.actor.position.y, Interior.FLOOR_HEIGHT + 0.1), "player ascends to actual upper landing by continuous motion")
 	if game.queue.is_empty(): print("FAIL stair completion did not queue authoritative level"); quit(4); return
+	floor_ui(apartment, 1)
 	var cmd: String = game.queue.pop_front()
 	check(cmd == "flat:30:1:level:stairs", "host level changes only after physical movement completes")
 	var upper: Dictionary = commit.call(cmd)
@@ -97,7 +107,6 @@ func run() -> void:
 	check(not hole.me.layouts["130"].has("chair~2"), "cannot place furniture in stair well")
 	var furnished: Dictionary = commit.call("flat:30:1:finebuy:chair~2:1050:400:0")
 	check(furnished.me.layouts["130"].has("chair~2") and furnished.me.layouts["30"].has("chair~1"), "same x/z belongs to different floors: " + str(furnished.me.msg))
-	if faults > 0: quit(faults); return
 	game.show_world(furnished)
 	apartment._process(0.0)
 	check(flat.floor_index == 1 and flat.layout.has("chair~2") and not flat.layout.has("chair~1"), "upper furniture models distinct")
@@ -121,6 +130,7 @@ func run() -> void:
 	game.show_world(reloaded)
 	apartment.rebuild()
 	check(flat.layout.has("chair~2") and is_equal_approx(flat.actor.position.y, Interior.FLOOR_HEIGHT + 0.1), "reopened apartment spawns safely upstairs")
+	floor_ui(apartment, flat.floor_index)
 	apartment.climb_house()
 	var descending_frames := 0
 	for frame in range(350):
@@ -130,6 +140,7 @@ func run() -> void:
 	check(descending_frames > 20 and flat.floor_index == 0 and is_equal_approx(flat.actor.position.y, 0.1), "descending uses the same safe route reversed")
 	if game.queue.is_empty(): print("FAIL descent did not send floor transition"); quit(6); return
 	cmd = game.queue.pop_front()
+	floor_ui(apartment, 0)
 	check(cmd == "flat:30:0:level:stairs", "floor state changes back to ground after descent")
 	check(Interior.active_floor(commit.call(cmd).me) == 0, "host agrees on the ground floor")
 	check(commit.call("leave_flat").me.place == "porch", "existing street entrance still works after descent")
