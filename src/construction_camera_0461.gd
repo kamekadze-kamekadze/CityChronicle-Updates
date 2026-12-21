@@ -8,6 +8,11 @@ const FLOOR_HEIGHT := 2.6
 const MIN_DISTANCE := 4.0
 const MAX_DISTANCE := 30.0
 const CENTER := Vector3(7.5, 0.0, 1.0)
+const GRID_SHADER := preload("res://stair_grid_0463.gdshader")
+# Keep the phone-sized canvas native; cap only unusually large preview surfaces.
+const MAX_GRID_SIZE := Vector2(768, 512)
+const GRID_TILE_TOP := 0.025
+const LOT_TOP := -0.095
 
 var target := CENTER
 var yaw := 0.65
@@ -18,6 +23,7 @@ var inspecting := false
 var camera := Camera3D.new()
 var viewport := SubViewport.new()
 var blocks := MultiMeshInstance3D.new()
+var grid_surfaces := MultiMeshInstance3D.new()
 var fingers: Dictionary = {}
 var pointer_drag := false
 var ground_mask := ""
@@ -40,7 +46,7 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	stretch = true
-	stretch_shrink = 2
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	# The editor owns all gestures; the SubViewport is only a drawing surface.
 	viewport.gui_disable_input = true
 	viewport.own_world_3d = true
@@ -66,6 +72,17 @@ func _ready() -> void:
 	box.material = mat
 	mm.mesh = box
 	blocks.multimesh = mm
+	grid_surfaces.name = "GridSurfaces"
+	viewport.add_child(grid_surfaces)
+	var grid_mesh := MultiMesh.new()
+	grid_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	grid_mesh.use_colors = true
+	var cell_mesh := BoxMesh.new()
+	var cell_material := ShaderMaterial.new()
+	cell_material.shader = GRID_SHADER
+	cell_mesh.material = cell_material
+	grid_mesh.mesh = cell_mesh
+	grid_surfaces.multimesh = grid_mesh
 	viewport.add_child(stair_overlay)
 	var overlay := MultiMesh.new()
 	overlay.transform_format = MultiMesh.TRANSFORM_3D
@@ -79,8 +96,18 @@ func _ready() -> void:
 	overlay.mesh = overlay_mesh
 	stair_overlay.multimesh = overlay
 	visibility_changed.connect(_preview_visibility)
+	resized.connect(_fit_render_target)
+	_fit_render_target()
 	_rebuild()
 	_sync()
+
+func _fit_render_target() -> void:
+	var ratio := maxf(size.x / MAX_GRID_SIZE.x, size.y / MAX_GRID_SIZE.y)
+	var desired := maxi(1, ceili(ratio))
+	if stretch_shrink != desired:
+		stretch_shrink = desired
+	_request_frame()
+
 
 func _preview_visibility() -> void:
 	if not is_visible_in_tree():
@@ -200,7 +227,7 @@ func _finish_tap(position: Vector2) -> void:
 	tap_possible = false
 	if not select or not Rect2(Vector2.ZERO, size).has_point(position) or viewport.size.x <= 1 or viewport.size.y <= 1: return
 	var point := position * Vector2(viewport.size) / size
-	var hit = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
+	var hit = Plane(Vector3.UP, GRID_TILE_TOP).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
 	if hit is Vector3:
 		var cell := Vector2i(floori(hit.x), floori(hit.z))
 		if Lots.index(cell.x, cell.y) >= 0: cell_selected.emit(cell)
@@ -219,11 +246,14 @@ func set_context(plan: Dictionary, layout: Dictionary) -> void:
 func set_stair_tint(color: Color) -> void:
 	if stair_color == color: return
 	stair_color = color
+	_update_grid()
 	_update_stairs()
 	_request_frame()
 
-func set_plan(ground: String, upper: String = "", stairs: Array = [], allowed: bool = true) -> void:
-	if ground_mask == ground and upper_mask == upper and stair_cells == stairs and draft_ok == allowed: return
+func set_plan(ground: String, upper: String = "", stairs: Array = [], allowed: bool = true, tint: Color = Color.TRANSPARENT) -> void:
+	var color := stair_color if tint.a == 0.0 else tint
+	if ground_mask == ground and upper_mask == upper and stair_cells == stairs and draft_ok == allowed and stair_color == color: return
+	stair_color = color
 	ground_mask = ground
 	upper_mask = upper
 	stair_cells = stairs.duplicate()
@@ -247,8 +277,6 @@ func _rebuild() -> void:
 			var cell: Vector2i = Lots.cell(i)
 			var x := float(cell.x) + 0.5
 			var z := float(cell.y) + 0.5
-			var tint := Color("698ea0") if level != floor_index else Color("5bb49a") if draft_ok else Color("bc7170")
-			_box(items, Vector3(x, y - 0.025, z), Vector3(0.93, 0.10, 0.93), tint)
 			if not inspecting: continue
 			var has_above := level == 0 and upper_mask.length() == mask.length() and upper_mask[i] == "1"
 			if not has_above and not top:
@@ -271,8 +299,50 @@ func _rebuild() -> void:
 			var point := box.get_center()
 			_box(items, Vector3(point.x, 0.25, point.y), Vector3(box.size.x, 0.5, box.size.y), Color("a57259"))
 	_apply_mesh(blocks.multimesh, items)
+	_update_grid()
 	_update_stairs()
 	_request_frame()
+
+func _grid_tile(items: Array, cell: Vector2i, height: float, thickness: float, tint: Color) -> void:
+	_box(items, Vector3(cell.x + 0.5, height - thickness * 0.5, cell.y + 0.5), Vector3(0.998, thickness, 0.998), tint)
+
+
+func _grid_draw_items() -> Array:
+	var items: Array = []
+	var selected := {}
+	for cell in stair_cells:
+		selected[cell] = true
+	var masks: Array[String] = [ground_mask, upper_mask]
+	for level in 2:
+		var mask := masks[level]
+		if level > floor_index and not inspecting: continue
+		if mask.length() != Lots.W * Lots.D: continue
+		var top_y := float(level) * FLOOR_HEIGHT + GRID_TILE_TOP
+		for i in mask.length():
+			if mask[i] != "1": continue
+			var cell: Vector2i = Lots.cell(i)
+			var tint := Color("698ea0") if level != floor_index else Color("5bb49a") if draft_ok else Color("bc7170")
+			if level == 0 and selected.has(cell): tint = stair_color
+			_grid_tile(items, cell, top_y, 0.10, tint)
+	# Unsupported cells stay visible, without drawing a second coplanar face over a floor tile.
+	for location: Vector2i in selected:
+		var i: int = Lots.index(location.x, location.y)
+		if i >= 0 and ground_mask.length() == Lots.W * Lots.D and ground_mask[i] == "1": continue
+		_grid_tile(items, location, LOT_TOP + 0.025, 0.018, stair_color)
+	# The opening outline only appears in an actual hole on the visible upper floor.
+	if floor_index == 1 or inspecting:
+		for i in range(1, stair_cells.size() - 1):
+			var cell: Vector2i = stair_cells[i]
+			var j: int = Lots.index(cell.x, cell.y)
+			if j >= 0 and upper_mask.length() == Lots.W * Lots.D and upper_mask[j] == "1": continue
+			_grid_tile(items, cell, FLOOR_HEIGHT + GRID_TILE_TOP, 0.018, Color(stair_color, 0.0))
+	return items
+
+
+func _update_grid() -> void:
+	if grid_surfaces.multimesh == null: return
+	_apply_mesh(grid_surfaces.multimesh, _grid_draw_items())
+
 
 func _apply_mesh(mesh: MultiMesh, items: Array) -> void:
 	mesh.instance_count = items.size()
@@ -295,14 +365,6 @@ func _update_stairs() -> void:
 		var cell: Vector2i = stair_cells[i]
 		var y := float(i) / float(maxi(1, stair_cells.size() - 1)) * FLOOR_HEIGHT
 		route.append(Vector3(float(cell.x) + 0.5, y + 0.07, float(cell.y) + 0.5))
-		var color := Color(stair_color, 0.4)
-		# Separate footprint and shaft marker: neither changes the floor model.
-		_box(items, Vector3(float(cell.x) + 0.5, 0.085, float(cell.y) + 0.5), Vector3(0.92, 0.025, 0.92), color)
-		if i > 0 and i < stair_cells.size() - 1:
-			var shaft_color := Color(stair_color, 0.6)
-			for offset in [-0.45, 0.45]:
-				_box(items, Vector3(cell.x + 0.5 + offset, FLOOR_HEIGHT + 0.025, cell.y + 0.5), Vector3(0.045, 0.025, 0.89), shaft_color)
-				_box(items, Vector3(cell.x + 0.5, FLOOR_HEIGHT + 0.027, cell.y + 0.5 + offset), Vector3(0.89, 0.025, 0.045), shaft_color)
 	var body := Color(stair_color, 0.67)
 	var rails := Color(stair_color.lightened(0.32), 0.8)
 	for i in range(route.size() - 1):

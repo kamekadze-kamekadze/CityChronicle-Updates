@@ -345,6 +345,11 @@ func repaint() -> void:
 		error = "Недостаточно места: лестница выходит за границу участка."
 	var path_cells: Array = []
 	for cell in route: path_cells.append(Lots.cell(cell))
+	if geometry_valid and cash < amount: error = "Не хватает %d ₽" % (amount - cash)
+	var selecting_position := stairs_mode and placing and not stair_locked
+	if not projected.is_empty(): path_cells.assign(projected)
+	var stair_tint := Color("66e7ac") if error.is_empty() else (Color("ffcf71") if path_cells.is_empty() or geometry_valid else Color("ff716c"))
+	if selecting_position and not path_cells.is_empty(): stair_tint = Color("ffcf71")
 	for i in cells.size():
 		var button := cells[i]
 		var pos := route.find(i)
@@ -357,7 +362,7 @@ func repaint() -> void:
 		if support: tint = "466479"
 		if not stairs_mode and selected:
 			tint = "547a99" if stair_locked and paid_mask[i] == "1" else ("319d82" if geometry_valid else "a55d58")
-		if pos >= 0: tint = "996b43" if pos > 0 and pos < route.size() - 1 else "a67d47"
+		if pos >= 0: tint = stair_tint.darkened(0.42 if pos > 0 and pos < route.size() - 1 else 0.24).to_html(false)
 		for style in ["normal", "hover", "focus", "pressed", "disabled"]:
 			button.add_theme_stylebox_override(style, _skin(tint))
 	entrance.text = ("Этаж 1 • Проект лестницы" if stairs_mode else "Этаж 2 • Выберите перекрытия вокруг верхней площадки")
@@ -366,21 +371,15 @@ func repaint() -> void:
 	move_button.disabled = placing
 	stair_hint.text = ("Коснитесь пола там, где начнётся подъём. Для осмотра проведите пальцем, для масштаба используйте два пальца." if placing
 		else ("Угловая: поворот на 90°. " if angled else "Прямая: подъём без поворота. ") + "Проверьте верхний выход и три клетки проёма.")
-	if geometry_valid and cash < amount: error = "Не хватает %d ₽" % (amount - cash)
 	project_cost.text = "Площадь %d м² • Наличные %d ₽ • Смета %d ₽" % [mask.count("1"), cash, amount]
 	status.text = "Проект готов к подтверждению" if error.is_empty() else error
 	if stairs_mode and route.is_empty() and projected.is_empty(): status.text = "Выберите место начала лестницы."
-	var selecting_position := stairs_mode and placing and not stair_locked
 	if selecting_position and not route.is_empty(): status.text = "Выберите новое место для начала лестницы."
 	status.modulate = Color("9ee8cc") if error.is_empty() and not selecting_position else Color("ffd39a")
 	commit_button.disabled = not error.is_empty() or selecting_position
 	undo_button.disabled = undo_states.is_empty()
 	redo_button.disabled = redo_states.is_empty()
-	if not projected.is_empty(): path_cells.assign(projected)
-	var tint := Color("66e7ac") if error.is_empty() else (Color("ffcf71") if path_cells.is_empty() or geometry_valid else Color("ff716c"))
-	if placing and not path_cells.is_empty(): tint = Color("ffcf71")
-	preview.set_plan(ground, mask, path_cells, geometry_valid)
-	preview.set_stair_tint(tint)
+	preview.set_plan(ground, mask, path_cells, geometry_valid, stair_tint)
 
 func confirm() -> void:
 	if commit_button.disabled or is_instance_valid(confirm_dialog): return
