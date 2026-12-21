@@ -139,7 +139,7 @@ static func available(player: Dictionary, world: Dictionary, minute: int) -> boo
 	if book.has("commercial_unit"):
 		var estate = world.get("estate", {})
 		return estate is Dictionary and Commercial.operator(estate, Commercial.COFFEE, player_id(player), minute)
-	return true
+	return false
 
 static func busy(world: Dictionary, kind: String, id: int) -> bool:
 	for owner in world.get("players", {}).values():
@@ -184,20 +184,35 @@ static func int_arg(value: String, lo: int, hi: int = LIMIT) -> bool:
 	return value.length() <= 16 and value.is_valid_int() and str(int(value)) == value and int(value) >= lo and int(value) <= hi
 
 static func handles(op: String) -> bool:
-	return op in ["hire_npc", "fire", "staff_schedule", "offer", "accept", "reject", "vacancy", "apply", "accept_applicant", "reject_applicant"]
+	return op in ["resign", "hire_npc", "fire", "staff_schedule", "offer", "accept", "reject", "vacancy", "apply", "accept_applicant", "reject_applicant"]
+
+static func end_contract(state: Dictionary, minute: int) -> void:
+	if not state.has("former"): state.former = []
+	var former: Dictionary = state.contract
+	former.ended = maxi(minute, int(former.hired))
+	state.former.push_front(former)
+	if state.former.size() > MAX_FORMER: state.former.resize(MAX_FORMER)
+	if former.kind == "npc":
+		if not state.has("npc_xp"): state.npc_xp = {}
+		state.npc_xp[str(int(former.id))] = int(former.xp)
+	state.contract = {}
 
 static func apply(p: Dictionary, company: Dictionary, parts: PackedStringArray, minute: int, world: Dictionary) -> String:
 	if parts.size() < 2 or parts[0] != "business3" or not handles(parts[1]) or not number(minute, 0, LIMIT - OFFER_MINUTES): return "Неизвестная команда персонала"
 	var id := player_id(p)
 	if id < 1 or not is_same(Commercial.person(world, id), p): return "Игрок недоступен"
 	var op := parts[1]
-	if op in ["accept", "reject", "apply"]:
-		if parts.size() != (3 if op == "apply" else 4) or not int_arg(parts[2], 1): return "Некорректное предложение"
+	if op in ["accept", "reject", "apply", "resign"]:
+		if parts.size() != (3 if op in ["apply","resign"] else 4) or not int_arg(parts[2], 1): return "Некорректное предложение"
 		var owner := Commercial.person(world, int(parts[2]))
 		if owner.is_empty() or player_id(owner) == id: return "Работодатель недоступен"
 		var their := state_for(company_for(owner))
 		if not valid(their): return "Трудоустройство недоступно"
 		var key := str(id)
+		if op == "resign":
+			if their.contract.get("kind") != "player" or int(their.contract.get("id",0)) != id: return "Договор не найден"
+			end_contract(their,minute)
+			return "Вы завершили трудовой договор"
 		if op == "apply":
 			if not their.vacancy or not their.contract.is_empty() or not available(owner, world, minute): return "Вакансия закрыта"
 			if busy(world, "player", id): return "У вас уже есть действующий договор"
@@ -220,15 +235,7 @@ static func apply(p: Dictionary, company: Dictionary, parts: PackedStringArray, 
 	if not valid(s): return "Предприятие недоступно"
 	if op == "fire":
 		if parts.size() != 2 or s.contract.is_empty(): return "Нет действующего договора"
-		if not s.has("former"): s.former = []
-		var former: Dictionary = s.contract
-		former.ended = maxi(minute, int(former.hired))
-		s.former.push_front(former)
-		if s.former.size() > MAX_FORMER: s.former.resize(MAX_FORMER)
-		if former.kind == "npc":
-			if not s.has("npc_xp"): s.npc_xp = {}
-			s.npc_xp[str(int(former.id))] = int(former.xp)
-		s.contract = {}
+		end_contract(s,minute)
 		return "Договор завершён"
 	if not available(p, world, minute): return "Предприятие закрыто или нет права на помещение"
 	match op:

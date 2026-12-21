@@ -589,6 +589,7 @@ func employee_updates(col, data: Dictionary):
 		label(box, "%s – %s • %s" % [clock(int(contract.get("start", 480))), clock(int(contract.get("end", 1080))), days_string(int(contract.get("days", 31)))], 13)
 		label(box, "%s · выплачено %d ₽" % [staff_status(contract), int(contract.get("paid", 0))], 13)
 		if phone.game.me.get("place", "") == "cafe":
+			button(box,"Расторгнуть договор",confirm.bind("Завершение работы","Договор и право на новые смены у этого работодателя будут прекращены.","resign:%d" % employer))
 			var run_btn := button(box, "Обслужить партию по договору", phone.company_shift.bind(employer), true)
 			run_btn.disabled = not job.get("available", false)
 		else: button(box, "Отправиться в кафе", phone.send.bind("cafe"))

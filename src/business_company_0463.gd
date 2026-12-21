@@ -201,12 +201,11 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 	if op in ["buy", "rent"]: return acquire(p, b, fields, m, world)
 	var c := read_company(b)
 	var w = Workforce
-	if op in ["accept","reject","apply"]:
+	if op in ["accept","reject","apply","resign"]:
 		return w.apply(p,c,fields,m,world) if w else "Найм недоступен"
-	if op == "work":
+	if op in ["pickup","work"]:
 		if fields.size() != 3 or not Commercial.safe_id(fields[2]): return "Укажите предприятие"
 		if p.get("place") != "cafe" or p.get("shift",false): return "Завершите другую смену и придите в кафе"
-		if Vector2(float(p.get("tx",1000)),float(p.get("tz",1000))).distance_to(Vector2(-16.0,-2.0)) > 2.0: return "Сначала доставьте заказ на столик кафе"
 		if int(p.get("cafe_staff_day_045",-1)) >= day: return "Сегодня вы уже обслуживали партию"
 		var employer := Commercial.person(world,int(fields[2]))
 		if employer.is_empty() or int(employer.id) == int(p.id): return "Предприятие не найдено"
@@ -214,13 +213,26 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 		var ec := read_company(eb)
 		var contract: Dictionary = ec.get("staffing",{}).get("contract",{})
 		if contract.get("kind") != "player" or int(contract.get("id",-1)) != int(p.id) or not w or not w.on_shift(contract,m): return "Нет подтверждённой смены"
-		return sell(employer,eb,ec,world,m,modifier,contract,p)
+		if not eb.has("commercial_unit") or not Legacy.can_operate(employer,world.estate,m) or not is_open(ec,m): return "Предприятие сейчас не работает"
+		var here := Vector2(float(p.get("tx",1000)),float(p.get("tz",1000)))
+		if op == "pickup":
+			if here.distance_to(Vector2(-22,-6)) > 2.0: return "Подойдите к стойке за заказом"
+			if int(eb.sale_day) >= day or int(ec.units) < 1 or int(ec.balance) < int(contract.wage): return "Нет заказа, пригодного для выдачи"
+			p.company_pickup_0463 = {"employer":int(employer.id),"hired":int(contract.hired),"minute":m}
+			return "Заказ принят у стойки"
+		if here.distance_to(Vector2(-16,-2)) > 2.0: return "Сначала доставьте заказ на столик кафе"
+		var receipt: Dictionary = p.get("company_pickup_0463",{})
+		if int(receipt.get("employer",0)) != int(employer.id) or int(receipt.get("hired",-1)) != int(contract.hired) or m - int(receipt.get("minute",-1)) not in range(0,91) or int(int(receipt.minute) / 1440) != day:
+			return "Сначала получите заказ у стойки"
+		var result := sell(employer,eb,ec,world,m,modifier,contract,p)
+		if int(eb.sale_day) == day: p.erase("company_pickup_0463")
+		return result
 	if b.is_empty(): return "Купите или арендуйте кофейную точку"
 	if c.is_empty(): c = materialize(p,b)
 	if op in ["hire_npc","fire","staff_schedule","offer","vacancy","accept_applicant","reject_applicant"]:
 		if not w: return "Найм недоступен"
 		if op == "offer" and (fields.size() < 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) not in online_ids): return "Игрок сейчас недоступен"
-		if op in ["hire_npc","offer","vacancy","accept_applicant"] and not Legacy.can_operate(p,world.estate,m): return "Сначала возобновите работу точки"
+		if op in ["hire_npc","offer","vacancy","accept_applicant"] and not Workforce.available(p,world,m): return "Сначала возобновите работу точки"
 		return w.apply(p,c,fields,m,world)
 	if op in ["fund","withdraw"]:
 		if fields.size() != 3 or not Commercial.safe_id(fields[2]): return "Введите целую положительную сумму"
@@ -332,7 +344,7 @@ static func ready_operator(world: Dictionary, m: int) -> Dictionary:
 		var b := Legacy.book(p)
 		var c := read_company(b)
 		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
-		if not npc_ready(b,c,contract,m) or not Legacy.can_operate(p,world.estate,m): continue
+		if not npc_ready(b,c,contract,m) or not Workforce.available(p,world,m): continue
 		var effects := Workforce.skills_effects(contract)
 		var now := m % 1440
 		var start := maxi(int(c.opening),int(contract.start))
@@ -349,7 +361,7 @@ static func visible_worker(world: Dictionary, m: int) -> Dictionary:
 		var b := Legacy.book(p)
 		var c := read_company(b)
 		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
-		if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m) or not Legacy.can_operate(p,world.estate,m): continue
+		if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m) or not Workforce.available(p,world,m): continue
 		var profile: Dictionary = Workforce.candidates()[int(contract.id) - 1]
 		return {"id":int(contract.id),"name":str(contract.name),"look":profile.look,"style":profile.style,"age":profile.age,"stage":"serving" if npc_ready(b,c,contract,m) else "waiting"}
 	return {}

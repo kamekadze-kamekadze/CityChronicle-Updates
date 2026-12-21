@@ -403,7 +403,7 @@ func request(q, remote = false):
 	var occupied = []
 	for k in online:
 		var view = users[k].duplicate()
-		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside"]: view.erase(field)
+		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside", "company_pickup_0463"]: view.erase(field)
 		if view.has("household"): view.erase("household")
 		var uniform := Career.work_uniform(users[k], working_minute)
 		view.erase("work_uniform")

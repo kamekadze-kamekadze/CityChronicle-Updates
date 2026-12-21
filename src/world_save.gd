@@ -54,6 +54,9 @@ static func valid(data):
 	for player in data.players.values():
 		if not player is Dictionary or not player.get("name") is String or not player.get("place") is String or not player.get("shift") is bool: return false
 		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
+		if player.has("company_pickup_0463"):
+			var receipt = player.company_pickup_0463
+			if not receipt is Dictionary or not integer(receipt.get("employer"),1) or not integer(receipt.get("hired")) or not integer(receipt.get("minute")): return false
 		var legacy_business = player.get("business_045")
 		if legacy_business is Dictionary and legacy_business.has("company") and not Company.valid(legacy_business.company,legacy_business): return false
 		if player.has("commercial_inside") and (not integer(player.commercial_inside, 40, 44) or not Commercial.UNITS.has(int(player.commercial_inside)) or player.place != Commercial.UNITS[int(player.commercial_inside)][3]): return false

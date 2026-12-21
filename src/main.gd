@@ -1028,6 +1028,9 @@ func show_world(d):
 			if me.msg.begins_with("Такси прибыло"): queue.insert(1, pending.action.get_slice(":", 1))
 			riding = null
 			ride_from = ""
+		if pending.action.begins_with("business3:pickup:") and str(me.msg) != "Заказ принят у стойки":
+			if people.has(me.id): handling.reset(people[me.id])
+			queue.resize(1)
 		if pending.action == "ride":
 			ride_from = ""
 			riding = null
@@ -1270,7 +1273,7 @@ func business_shift(employer: int) -> void:
 	if me.get("place","") != "cafe" or not queue.is_empty():
 		message.text = "Подойдите к кафе и завершите текущие действия"
 		return
-	queue.append_array(["coffee_counter","take_cup","coffee_table","place_cup","business3:work:%d" % employer])
+	queue.append_array(["coffee_counter","take_cup","business3:pickup:%d" % employer,"coffee_table","place_cup","business3:work:%d" % employer])
 	actions.hide()
 	tracking = true
 	update_queue()
