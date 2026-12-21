@@ -94,8 +94,9 @@ static func check(lower_plan: Dictionary, upper_mask: Variant, stair_csv: Varian
 				if box.intersects(Rect2(Vector2(tile), Vector2.ONE)): return "Уберите мебель с лестницы и площадок"
 	return ""
 
-static func price(upper_mask: String) -> int:
-	return upper_mask.count("1") * Lots.UNIT + STEP_COST if mask_valid(upper_mask) else 0
+static func price(upper_mask: String, old_mask: String = "") -> int:
+	if not mask_valid(upper_mask) or (not old_mask.is_empty() and not mask_valid(old_mask)): return 0
+	return maxi(0, upper_mask.count("1") - old_mask.count("1")) * Lots.UNIT + (STEP_COST if old_mask.is_empty() else 0)
 
 static func plan_upper(upper_mask: String, stair_csv: String) -> Dictionary:
 	var plan: Dictionary = Lots.plan(upper_mask)

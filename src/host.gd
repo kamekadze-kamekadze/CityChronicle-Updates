@@ -517,7 +517,7 @@ func renovate(p, a):
 		material = "wall"
 		units = int(parts[5]) - int(int(parts[6]) >= 0)
 	if a.begins_with("build:remove:") and parts.size() == 6:
-		var old = Interior.section(Interior.design(p, p.room), "%s,%d,%d" % [parts[2], int(parts[3]), int(parts[4])])
+		var old = Interior.section(Interior.design(p, Housing.Market.active_address(p)), "%s,%d,%d" % [parts[2], int(parts[3]), int(parts[4])])
 		if old in ["wall", "door", "window"]:
 			material = old
 			units = -1

@@ -54,6 +54,9 @@ static func valid(data):
 		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
 		if ids.has(int(player.id)): return false
 		ids[int(player.id)] = true
+		if player.has("house_floor_0461"):
+			var position: Variant = player.house_floor_0461
+			if not position is Dictionary or not integer(position.get("room"), 30, 33) or not integer(position.get("floor"), 0, 1): return false
 		if not money_fields(player, ["savings", "age", "health", "look", "finish", "stock", "tx", "tz", "hunger", "energy", "clean", "social", "fun", "comfort", "wc"]): return false
 		if not typed_fields(player, ["furniture", "plans", "layouts", "supplies", "friends", "household"], TYPE_DICTIONARY): return false
 		if not typed_fields(player, ["style", "lineage"], TYPE_ARRAY): return false
@@ -77,7 +80,7 @@ static func valid(data):
 		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
 		if not integer(rec.get("construction_revision", 0)): return false
 		if rec.has("sale_asking") and (not integer(rec.sale_asking, 1) or not integer(rec.get("sale_revision"), 1)): return false
-		if not valid_facade(rec.get("facade_openings", {})): return false
+		if not valid_facade(rec.get("facade_openings", {})) or not valid_facade(rec.get("upper_facade_openings", {})): return false
 		if not Construction.valid_record(rec): return false
 		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
 		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false

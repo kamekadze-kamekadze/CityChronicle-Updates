@@ -91,6 +91,15 @@ func _initialize() -> void:
 	var opened := Host.new()
 	check(opened.start(OWNER, false).is_empty(), "restart opens save")
 	check(opened.world.estate["30"].get("stair") == straight and opened.world.players[OWNER].get("plans", {}).get("130", {}).get("tiles") == slabs, "both floor layouts survive restart")
+	var old_shape: String = record.upper_tiles
+	var current_rev := int(record.construction_revision)
+	var expanded := bits([Vector2i(6,1),Vector2i(7,1),Vector2i(7,2),Vector2i(8,2)])
+	var previous_cash := int(p.cash)
+	request(OWNER, "estate:upper_checked:30:%d:%s:%s" % [current_rev, corner_slabs, corner])
+	check(record.upper_tiles == old_shape and int(p.cash) == previous_cash, "expansion does not relocate an existing stair")
+	request(OWNER, "estate:upper_checked:30:%d:%s:%s" % [current_rev, expanded, straight])
+	check(record.upper_tiles == expanded and int(p.cash) == previous_cash - Lots.UNIT, "expansion preserves existing stairs and charges incremental slabs only")
+	slabs = expanded
 	request(OWNER, "estate:visit:30")
 	var before: Dictionary = host.world.players[OWNER].plans.duplicate(true)
 	request(OWNER, "house_stairs")

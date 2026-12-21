@@ -83,21 +83,41 @@ static func advance_construction(rec: Dictionary, world: Dictionary) -> void:
 	# The world revision prevents an older draft matching a repurchased lot.
 	rec.construction_revision = maxi(int(rec.get("construction_revision", 0)), int(world.get("_save", {}).get("revision", 0))) + 1
 
-## Mirror only exterior windows in the shared estate record; room plans stay with the owner.
+## Upper plans use a separate address; legacy stairs keep their rotated
+## plan at the room address. Do not infer active level from clients' UI state.
+static func active_address(p: Dictionary) -> int:
+	var room := int(p.get("room", 0))
+	var pos: Variant = p.get("house_floor_0461", {})
+	if pos is Dictionary and pos.get("room") == room and pos.get("floor") == 1:
+		var plans: Dictionary = p.get("plans", {})
+		if not Construction.route(plans.get(str(room), {}).get("stair")).is_empty() and plans.get(str(room + 100), {}).has("entry_index"):
+			return room + 100
+	return room
+
+## Mirror only exterior windows in the shared estate record; interiors stay private.
 static func sync_facade(p: Dictionary, world: Dictionary) -> void:
 	var room := int(p.get("room", 0))
 	if room < 30 or room > 33 or p.get("upstairs", false): return
-	var address := str(room)
-	var rec: Dictionary = world.get("estate", {}).get(address, {})
+	var rec: Dictionary = world.get("estate", {}).get(str(room), {})
 	if rec.get("owner", -1) != p.id or not rec.get("land", false) or not rec.has("tiles"): return
+	var active := active_address(p)
+	var upper := active != room
+	var address := str(active)
 	var plan: Dictionary = p.get("plans", {}).get(address, {})
-	if plan.get("tiles", "") != rec.tiles: return
+	if plan.get("tiles", "") != rec.get("upper_tiles" if upper else "tiles", ""): return
 	var facade := {}
+	var stair_void := []
+	if upper: stair_void = Construction.route(rec.get("stair")).slice(1, Construction.STEPS - 1)
 	for id in Lots.outline(plan):
-		if plan.edges.get(id) == "window" and Lots.edge(plan, id) == 1:
-			facade[id] = "window"
-	if facade == rec.get("facade_openings", {}): return
-	rec.facade_openings = facade
+		if plan.edges.get(id) != "window" or Lots.edge(plan, id) != 1: continue
+		var coords: PackedStringArray = id.split(",")
+		var cell := Vector2i(int(coords[1]), int(coords[2]))
+		var previous := cell + (Vector2i.LEFT if coords[0] == "v" else Vector2i.UP)
+		if cell in stair_void or previous in stair_void: continue
+		facade[id] = "window"
+	var field := "upper_facade_openings" if upper else "facade_openings"
+	if facade == rec.get(field, {}): return
+	rec[field] = facade
 	advance_construction(rec, world)
 
 static func build_upper(p: Dictionary, n: int, world: Dictionary, bits: String, stair_csv: String) -> String:
@@ -107,15 +127,25 @@ static func build_upper(p: Dictionary, n: int, world: Dictionary, bits: String, 
 	if rec.get("owner", -1) != p.id or not rec.get("land", false): return "Сначала купите участок"
 	if rec.get("listed", false) or rec.has("lease") or rec.has("sale_asking"): return "Сначала снимите объявление"
 	if not rec.has("tiles"): return "Сначала постройте первый этаж"
-	if rec.get("upper", false): return "Второй этаж уже есть"
+	var old: String = rec.get("upper_tiles", "")
+	if rec.get("upper", false) and old.is_empty(): return "Сохранён старый второй этаж"
 	var lower: Dictionary = p.get("plans", {}).get(id, {})
+	var upper: Dictionary = p.get("plans", {}).get(second, {})
 	var ground_layout: Dictionary = p.get("layouts", {}).get(id, {})
+	var upper_layout: Dictionary = p.get("layouts", {}).get(second, {})
 	if lower.get("tiles", "") != rec.tiles: return "Проверьте план первого этажа"
-	if p.get("plans", {}).has(second) or not p.get("layouts", {}).get(second, {}).is_empty():
-		return "Проверьте сохранённый план второго этажа"
-	var err := Construction.check(lower, bits, stair_csv, ground_layout)
+	if old.is_empty():
+		if not upper.is_empty() or not upper_layout.is_empty(): return "Проверьте сохранённый план второго этажа"
+	else:
+		if upper.get("tiles", "") != old: return "Проверьте сохранённый план второго этажа"
+		if rec.get("stair") != stair_csv: return "Нельзя менять установленную лестницу при расширении"
+		if bits == old: return "Добавьте площадь"
+		if not Construction.mask_valid(bits): return "Проверьте план этажей"
+		for i in old.length():
+			if old[i] == "1" and bits[i] != "1": return "Нельзя убрать купленную площадь"
+	var err := Construction.check(lower, bits, stair_csv, ground_layout, upper_layout)
 	if not err.is_empty(): return err
-	var cost := Construction.price(bits)
+	var cost := Construction.price(bits, old)
 	if p.cash < cost: return "Недостаточно денег"
 	# Validate continuous ground approach at the same resolution as the room actor.
 	var interior = load("res://interior.gd")
@@ -125,16 +155,21 @@ static func build_upper(p: Dictionary, n: int, world: Dictionary, bits: String, 
 	var origin := Vector2i(nav.get_meta("entry", Lots.ENTRY) * 4)
 	if not nav.region.has_point(at) or nav.is_point_solid(at) or nav.get_id_path(origin, at).is_empty():
 		return "Оставьте проход от входа к лестнице"
+	var updated: Dictionary = Construction.plan_upper(bits, stair_csv) if old.is_empty() else upper.duplicate(true)
+	updated.tiles = bits
+	if not old.is_empty():
+		for edge in updated.edges:
+			if Lots.edge(upper, edge) == 1 and Lots.edge(updated, edge) == 2: return "Не расширяйте через окно или перегородку"
 	lower.stair = stair_csv
-	p.plans[second] = Construction.plan_upper(bits, stair_csv)
+	p.plans[second] = updated
 	if not p.has("layouts"): p.layouts = {}
-	p.layouts[second] = {}
+	if not p.layouts.has(second): p.layouts[second] = {}
 	rec.upper = true
 	rec.upper_tiles = bits
 	rec.stair = stair_csv
 	advance_construction(rec, world)
 	p.cash -= cost
-	return "Второй этаж с лестницей • −%d ₽" % cost
+	return ("Второй этаж с лестницей" if old.is_empty() else "Второй этаж расширен") + (" • −%d ₽" % cost)
 
 static func build(p, n, world, op, arg):
 	var id = str(n)
@@ -150,7 +185,7 @@ static func build(p, n, world, op, arg):
 	if rec.listed or rec.has("lease"): return "Сначала снимите объявление"
 	if op == "plot" or op == "expand":
 		if rec.has("tiles") != (op == "expand"): return "Проверьте план дома"
-		if rec.get("upper", false): return "Расширяйте первый этаж до постройки второго"
+		if rec.get("upper", false) and not rec.has("upper_tiles"): return "Нельзя расширить старый двухэтажный проект"
 		var old = rec.get("tiles", "")
 		var error = Lots.check(arg, old)
 		if error != "": return error
