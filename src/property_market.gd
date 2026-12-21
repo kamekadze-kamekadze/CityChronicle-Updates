@@ -4,8 +4,29 @@ const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
 const LAND = 8000
 const X = [-26, -16, 16, 26]
-const PRICES = {"roof": 2500, "fence": 1500, "garage": 5000, "garden": 1200, "patio": 1800}
-const LABELS = {"roof": "Скатная крыша", "fence": "Забор и ворота", "garage": "Гараж", "garden": "Сад", "patio": "Терраса"}
+const PRICES = {"roof": 2500, "roof_shed": 2100, "fence": 1500, "garage": 5000, "garden": 1200, "patio": 1800,
+	"facade_brick": 1150, "facade_wood": 950, "facade_plaster": 700, "facade_stone": 1400, "facade_mixed": 1250}
+const LABELS = {"roof": "Двускатная крыша", "roof_shed": "Односкатная крыша", "fence": "Забор и ворота", "garage": "Гараж", "garden": "Сад", "patio": "Терраса",
+	"facade_brick": "Кирпичный фасад", "facade_wood": "Деревянный фасад", "facade_plaster": "Штукатурный фасад",
+	"facade_stone": "Каменный фасад", "facade_mixed": "Комбинированный фасад"}
+const ROOFS := ["roof", "roof_shed"]
+const FACADES := ["facade_brick", "facade_wood", "facade_plaster", "facade_stone", "facade_mixed"]
+
+static func available_extra(record: Dictionary, op: String) -> bool:
+	if op == "roof_shed" or op in FACADES:
+		return not record.get("upper", false) or record.has("upper_tiles")
+	return PRICES.has(op)
+
+static func replace_extra(extras: Dictionary, op: String) -> int:
+	var removed := 0
+	var choices: Array = FACADES if op in FACADES else ROOFS if op in ROOFS else []
+	for key in choices:
+		if key != op and extras.has(key):
+			extras.erase(key)
+			removed += int(PRICES[key])
+	extras[op] = true
+	return removed
+
 const TERM = 7
 
 static func minute(world):
@@ -208,10 +229,9 @@ static func build(p, n, world, op, arg):
 		return "Дом • %d м²" % arg.count("1")
 	if not rec.has("tiles"): return "Сначала постройте дом"
 	if op == "upper": return "Выберите план второго этажа и лестницу"
-	if not PRICES.has(op) or rec.extras.has(op): return "Недоступно"
+	if not available_extra(rec, op) or rec.extras.has(op): return "Недоступно"
 	if p.cash < PRICES[op]: return "Недостаточно денег"
 	p.cash -= PRICES[op]
-	rec.spent += PRICES[op]
-	rec.extras[op] = true
+	rec.spent = maxi(0, int(rec.spent) - replace_extra(rec.extras, op)) + PRICES[op]
 	advance_construction(rec, world)
 	return LABELS[op] + " • готово"

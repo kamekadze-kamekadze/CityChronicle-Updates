@@ -917,7 +917,7 @@ func draw_property(main, center, rec):
 	if sample == "upper" and floors > 1 or rec.get("extras", {}).has(sample): sample = ""
 	if sample and not original:
 		if sample == "upper": model.upper = true
-		else: model.extras[sample] = true
+		else: Market.replace_extra(model.extras, sample)
 	preload("res://cottages.gd").create(g, view, n - 30, model)
 	if courtyard and built and mine_here and not rec.has("lease"):
 		var row = HBoxContainer.new()
@@ -959,6 +959,7 @@ func draw_property(main, center, rec):
 	if courtyard and mine_here and built:
 		btn(controls, "‹ К дому", garden_page.bind(false))
 		for item in Market.PRICES:
+			if not Market.available_extra(rec, item): continue
 			var installed = rec.extras.has(item)
 			btn(controls, Market.LABELS[item] + ("  ✓" if installed else "\n%d ₽" % Market.PRICES[item]), inspect_part.bind(item)).disabled = installed
 		return

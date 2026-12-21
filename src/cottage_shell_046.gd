@@ -7,6 +7,8 @@ const SZ := 0.64
 const HEIGHT := 2.65
 const LEVEL := 2.6
 const WALL := 0.12
+const FACADE_TINT := {"facade_brick": "ad654e", "facade_wood": "ae815f", "facade_plaster": "e0ded3",
+	"facade_stone": "8a9193", "facade_mixed": "d4dedb"}
 static var shared_unit: BoxMesh
 static var palette := {}
 
@@ -21,8 +23,27 @@ static func piece(groups: Dictionary, name: String, center: Vector3, size: Vecto
 static func wall_piece(groups: Dictionary, name: String, at: Vector3, horizontal: bool, width: float, height: float, depth: float) -> void:
 	piece(groups, name, at, Vector3(width, height, depth) if horizontal else Vector3(depth, height, width))
 
-static func roof_height(x: float, bounds: Rect2) -> float:
-	return HEIGHT + 0.16 + (bounds.size.x * 0.5 - absf(x - bounds.get_center().x)) * 0.21
+static func roof_height(x: float, bounds: Rect2, style: String = "roof") -> float:
+	return HEIGHT + 0.16 + ((x - bounds.position.x) * 0.18 if style == "roof_shed"
+		else (bounds.size.x * 0.5 - absf(x - bounds.get_center().x)) * 0.21)
+
+static func facade_texture(style: String, hex: String) -> ImageTexture:
+	var img := Image.create_empty(48, 48, false, Image.FORMAT_RGB8)
+	var tint := Color(hex)
+	for y in 48:
+		for x in 48:
+			var band := y / 8 if style == "facade_wood" else y / 12
+			var stagger := 6 if band % 2 == 1 else 0
+			var seam := y % 8 == 0 if style == "facade_wood" else (
+				y % 12 == 0 or (x + stagger) % (16 if style == "facade_stone" else 12) == 0)
+			if style == "facade_plaster": seam = false
+			var grain := float((x * 17 + y * 13 + x * y * 7) % 17) / 17.0
+			var variation := 0.025 + grain * (0.11 if style in ["facade_wood", "facade_stone"] else 0.055)
+			var pixel := tint.darkened(variation)
+			if seam: pixel = tint.darkened(0.28) if style == "facade_wood" else tint.lightened(0.22)
+			if style == "facade_mixed" and y < 20: pixel = Color("606d74").lightened(grain * 0.08)
+			img.set_pixel(x, y, pixel)
+	return ImageTexture.create_from_image(img)
 
 static func visual_upper(record: Dictionary) -> String:
 	var mask: String = record.get("upper_tiles", "")
@@ -37,7 +58,7 @@ static func visual_upper(record: Dictionary) -> String:
 		mask = mask.substr(0, index) + "1" + mask.substr(index + 1)
 	return mask
 
-static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, wall_color: String, gabled: bool, level: int, cover: String) -> void:
+static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, wall_color: String, roof_style: String, level: int, cover: String) -> void:
 	var y := level * LEVEL
 	var bounds: Rect2 = Lots.bounds(plan)
 	for z in range(-4, 6):
@@ -56,18 +77,18 @@ static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, w
 				# seamlessly into the upper walls and stairwell.
 				for l in range(x, stop):
 					if cover[Lots.index(l, z)] == "0": piece(pieces, "43596a", origin(l + 0.5, z + 0.5, HEIGHT + 0.07), Vector3(SX, 0.18, SZ))
-			elif gabled:
+			elif not roof_style.is_empty():
 				var ridge := bounds.get_center().x
 				var splits: Array[float] = [float(x)]
-				if x < ridge and ridge < stop: splits.append(ridge)
+				if roof_style == "roof" and x < ridge and ridge < stop: splits.append(ridge)
 				splits.append(float(stop))
 				for j in range(splits.size() - 1):
 					var a := splits[j]
 					var b := splits[j + 1]
-					var rise := roof_height(b, bounds) - roof_height(a, bounds)
+					var rise := roof_height(b, bounds, roof_style) - roof_height(a, bounds, roof_style)
 					var length := (b - a) * SX
 					var middle := (a + b) * 0.5
-					piece(pieces, "984e40", origin(middle, z + 0.5, y + roof_height(middle, bounds)), Vector3(Vector2(length, rise).length(), 0.12, SZ), atan2(rise, length))
+					piece(pieces, "4e616e" if roof_style == "roof_shed" else "984e40", origin(middle, z + 0.5, y + roof_height(middle, bounds, roof_style)), Vector3(Vector2(length, rise).length(), 0.12, SZ), atan2(rise, length))
 			else:
 				piece(pieces, "43596a", origin(mid, z + 0.5, y + HEIGHT + 0.07), Vector3((stop - x) * SX, 0.18, SZ))
 			x = stop
@@ -96,8 +117,8 @@ static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, w
 			wall_piece(pieces, "75543f", origin(x, z, y + 1.19), horizontal, width - 0.06, 1.98, 0.065)
 		else:
 			wall_piece(pieces, wall_color, point, horizontal, width, HEIGHT, WALL)
-		if gabled:
-			var fill := roof_height(x, bounds) - HEIGHT
+		if not roof_style.is_empty():
+			var fill := roof_height(x, bounds, roof_style) - HEIGHT
 			# Vertical closures stay under the pitched roof; do not impose street colliders.
 			wall_piece(pieces, wall_color, origin(x, z, y + HEIGHT + 0.10 + fill * 0.5), horizontal, width, maxf(fill - 0.09, 0.03), WALL)
 static func add(parent: Node3D, record: Dictionary, house_color: String) -> void:
@@ -106,12 +127,20 @@ static func add(parent: Node3D, record: Dictionary, house_color: String) -> void
 	var openings: Dictionary = record.get("facade_openings", {})
 	var upper_openings: Dictionary = record.get("upper_facade_openings", {})
 	var upper := visual_upper(record)
-	var gabled: bool = record.get("extras", {}).has("roof")
+	var extras: Dictionary = record.get("extras", {})
+	var roof_style := "roof_shed" if extras.has("roof_shed") else "roof" if extras.has("roof") else ""
+	var facade_style := ""
+	for key in FACADE_TINT:
+		if extras.has(key): facade_style = key; break
+	var tone: String = FACADE_TINT.get(facade_style, house_color)
+	var wall_key: String = tone if facade_style.is_empty() else tone + ":" + facade_style
 	var pieces := {}
-	storey(pieces, Lots.plan(tiles), openings, house_color, gabled and upper.is_empty(), 0, upper)
-	if not upper.is_empty(): storey(pieces, Lots.plan(upper), upper_openings, house_color, gabled, 1, "")
+	storey(pieces, Lots.plan(tiles), openings, wall_key, roof_style if upper.is_empty() else "", 0, upper)
+	if not upper.is_empty(): storey(pieces, Lots.plan(upper), upper_openings, wall_key, roof_style, 1, "")
 	var shell := Node3D.new()
 	shell.name = "FootprintShell"
+	shell.set_meta("roof_style", roof_style)
+	shell.set_meta("facade_style", facade_style)
 	shell.set_meta("windows", openings.size() + upper_openings.size())
 	shell.set_meta("levels", 1 if upper.is_empty() else 2)
 	parent.add_child(shell)
@@ -119,7 +148,10 @@ static func add(parent: Node3D, record: Dictionary, house_color: String) -> void
 	for hex in pieces:
 		if not palette.has(hex):
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(hex)
+			if hex.contains(":"):
+				mat.albedo_texture = facade_texture(hex.get_slice(":", 1), hex.get_slice(":", 0))
+			else:
+				mat.albedo_color = Color(hex)
 			mat.roughness = 0.85
 			palette[hex] = mat
 		var batch := MultiMesh.new()
