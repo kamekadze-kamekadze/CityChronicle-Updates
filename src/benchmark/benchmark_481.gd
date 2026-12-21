@@ -601,7 +601,7 @@ func set_target(name: String) -> bool:
 		"bus_inner":
 			target = POS.bus + Vector3(0,1.4,-1); view_axis = Vector3(0.0,0.2,4.4)
 		"taxi":
-			target = POS.taxi + Vector3(0,0.76,0); view_axis = Vector3(4,1.8,5)
+			target = POS.taxi + Vector3(0,0.76,0); view_axis = Vector3(-4.2,2.0,3.0)
 		"taxi_inner":
 			target = POS.taxi + Vector3(-0.27,0.96,0.87); view_axis = Vector3(0.59,0.19,-0.43)
 		"actor":

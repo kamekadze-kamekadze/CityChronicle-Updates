@@ -64,6 +64,10 @@ func run():
 	if OS.get_environment("CC482_LITE")=="1":
 		paired = []
 		detail = [["street_high","street",3,2],["taxi_night","taxi",4,5],["apartment","apartment",4,2]]
+	var only := OS.get_environment("CC482_ONLY").split(",",false)
+	if not only.is_empty():
+		paired = paired.filter(func(key): return key in only)
+		detail = detail.filter(func(item): return item[0] in only)
 	var count := 8 if OS.get_environment("CC482_SHORT")=="1" else 16
 	for label in paired:
 		for legacy in [false,true]:
