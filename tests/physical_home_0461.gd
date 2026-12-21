@@ -50,8 +50,15 @@ func run() -> void:
 	if faults: quit(faults); return
 	var lower: Dictionary = commit.call("flat:30:0:finebuy:chair~1:1050:400:0")
 	check(lower.me.layouts["30"].has("chair~1"), "real ground furniture purchase: " + str(lower.me.msg))
+	commit.call("supply:wall:2")
+	var adjacent: Dictionary = commit.call("build:wall:v:7:1:0")
+	check(adjacent.me.plans["30"].edges.has("v,7,1"), "safe partition parallel to flight: " + str(adjacent.me.msg))
+	var remaining := int(adjacent.me.supplies.wall)
+	var crossing: Dictionary = commit.call("build:wall:h:7:2:0")
+	check(not crossing.me.plans["30"].edges.has("h,7,2") and crossing.me.supplies.wall == remaining, "wall across flight is rejected without spending panels")
+	var funds := int(crossing.me.cash)
 	var denied: Dictionary = commit.call("flat:30:1:finebuy:chair~2:1050:400:0")
-	check(not denied.me.layouts["130"].has("chair~2") and denied.me.cash == lower.me.cash, "host rejects wrong-floor placement without charging")
+	check(not denied.me.layouts["130"].has("chair~2") and denied.me.cash == funds, "host rejects wrong-floor placement without charging")
 	game.show_world(host.request({"key": owner}))
 	for i in range(120):
 		await process_frame
@@ -84,6 +91,8 @@ func run() -> void:
 	var upper: Dictionary = commit.call(cmd)
 	game.show_world(upper)
 	apartment._process(0.0)
+	var undone: Dictionary = commit.call("build:undo")
+	check(undone.me.msg == "История пуста" and undone.me.plans["30"].edges.has("v,7,1") and undone.me.layouts["30"].has("chair~1"), "upper undo cannot revert ground snapshots")
 	var hole: Dictionary = commit.call("flat:30:1:finebuy:chair~2:750:250:0")
 	check(not hole.me.layouts["130"].has("chair~2"), "cannot place furniture in stair well")
 	var furnished: Dictionary = commit.call("flat:30:1:finebuy:chair~2:1050:400:0")

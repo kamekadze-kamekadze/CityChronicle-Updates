@@ -160,7 +160,12 @@ static func stair_cells(plan: Dictionary) -> Array[Vector2i]:
 		if not part.is_valid_int() or part.length() > 3: return []
 		var i := int(part)
 		if i < 0 or i >= L.W * L.D: return []
-		path.append(L.cell(i))
+		var cell: Vector2i = L.cell(i)
+		if cell in path: return []
+		if not path.is_empty():
+			var delta: Vector2i = cell - path.back()
+			if absi(delta.x) + absi(delta.y) != 1: return []
+		path.append(cell)
 	return path
 
 static func landing(cell: Vector2i) -> Vector2:
@@ -564,9 +569,11 @@ static func accessible(n, test, plan):
 	if not stairs.is_empty():
 		var step := Vector2i(landing(stairs[-1] if plan.has("entry_index") else stairs[0]) * 4)
 		if nav.get_id_path(start, step).is_empty(): return "Оставьте проход к лестнице"
-		for id in plan.edges:
-			if plan.edges[id] != "door" and not clear_stairs(plan, segment(id)):
-				return "Нельзя перекрывать лестницу стеной"
+		for i in range(stairs.size() - 1):
+			var a := stairs[i]
+			var b := stairs[i + 1]
+			var section_id := "%s,%d,%d" % ["h" if a.x == b.x else "v", maxi(a.x, b.x), maxi(a.y, b.y)]
+			if plan.edges.has(section_id): return "Нельзя перекрывать лестничный марш"
 	for item in test:
 		if approach(nav, item, test[item]) == null: return "Оставьте проход • " + name_of(item)
 	return ""

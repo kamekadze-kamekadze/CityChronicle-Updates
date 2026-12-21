@@ -629,7 +629,14 @@ func apply_action(p, a):
 	if a.begins_with("supply:") or a.begins_with("delivery:"): return Supplies.buy(p, a)
 	if a.begins_with("build:") or (a.begins_with("flat:") and a.get_slice(":", 3) in ["place", "buy", "sell", "store", "fine", "finebuy"]): return renovate(p, a)
 	if a.begins_with("estate:") or a.begins_with("rent"): history.erase(str(int(p.get("id", -1))))
-	if a.begins_with("flat:"): return preload("res://interior.gd").apply(p, a, prices)
+	if a.begins_with("flat:"):
+		var changes_level: bool = a.get_slice(":", 3) == "level"
+		var previous_level := Interior.active_floor(p) if changes_level else -1
+		var result := str(Interior.apply(p, a, prices))
+		# Decor history snapshots both floors. Never apply a snapshot
+		# created on the other level or sync the wrong facade on undo.
+		if changes_level and previous_level != Interior.active_floor(p): history.erase(str(int(p.id)))
+		return result
 	if not world.has("estate"): world.estate = {}
 	if a == "house_stairs":
 		if p.place != "home" or p.room < 30 or not world.estate.get(str(int(p.room)), {}).get("upper", false): return "Нет лестницы"
