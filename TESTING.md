@@ -188,3 +188,10 @@ Godot 4.7.2 / Linux: `bash tests/run_044.sh /path/to/godot`, 32 набора PAS
   одинаковый ракурс A/B. Не заменяет физический Android.
 - `tests/run_0482_delivery.sh GODOT SIGNED_DIR [live]`: реальный загрузчик
   0.4.8.1, правильный и изменённый манифест, проверка APK и резервного канала.
+
+## 0.4.8.3
+- `tests/run_0483_core.sh GODOT` — запуск главного меню, камера, исторические поколения, фоторежим и изоляция сохранений.
+- `tests/run_0483_migration.sh GODOT` — настоящее синтетическое сохранение из тега 0.4.8.2 и повторное чтение.
+- `tests/run_0483_visual.sh GODOT OUTPUT [gl_compatibility|mobile]` — настоящий рендер PNG с одинаковыми настройками и камерой; требует доступного дисплея. `CC483_CASES` ограничивает набор кадрами.
+- `tests/run_0483_delivery.sh GODOT RELEASE [preflight|live]` — штатный загрузчик 0.4.8.2 с целостностью APK и манифеста.
+- Headless и llvmpipe не подтверждают FPS, нагрев и особенности физического Android.
