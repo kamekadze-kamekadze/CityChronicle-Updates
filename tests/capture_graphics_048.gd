@@ -8,6 +8,9 @@ func _initialize():
 	run.call_deferred()
 
 func shot(game, title: String, minute: int, frames: int):
+	var snapshot: Dictionary = game.latest.duplicate()
+	snapshot.minutes = minute
+	game.show_world(snapshot)
 	game.district.update(game, minute, str(game.me.get("place", "")))
 	if is_instance_valid(game.home_view) and is_instance_valid(game.home_view.flat):
 		game.latest.minutes = minute
@@ -53,12 +56,19 @@ func run():
 	await process_frame
 	game.set_process(false)
 	game.graphics_settings.choose("medium")
-	for hour in [7, 12, 18, 22]:
+	var hours := [12] if OS.get_environment("CC048_QUICK") == "1" else [7, 12, 18, 22]
+	for hour in hours:
 		await shot(game, "city_%02d" % hour, hour * 60, 24)
-	for preset in game.graphics_settings.PRESETS:
+	for preset in ([] if hours.size() == 1 else game.graphics_settings.PRESETS.keys()):
 		game.graphics_settings.choose(preset)
 		await shot(game, "city_" + preset, 12 * 60, 24)
 	game.graphics_settings.choose("medium")
+	var original_camera: Transform3D = game.camera.global_transform
+	game.camera.position = Vector3(3.0, 2.5, 15.6)
+	game.camera.look_at(Vector3(-1.4, 6.0, -2.2))
+	for hour in ([18] if hours.size() == 1 else [7, 12, 18, 22]):
+		await shot(game, "sky_%02d" % hour, hour * 60, 12)
+	game.camera.global_transform = original_camera
 	var owner: String = host.owner
 	host.request({"key":owner,"seq":int(host.world.players[owner].seq) + 1,"action":"test_cash_30"})
 	game.show_world(host.request({"key":owner,"seq":int(host.world.players[owner].seq) + 1,"action":"estate:rent:1"}))
@@ -67,6 +77,6 @@ func run():
 	await process_frame
 	if not is_instance_valid(game.home_view) or not is_instance_valid(game.home_view.flat):
 		print("FAIL apartment not visible"); quit(2); return
-	for hour in [7, 12, 18, 22]:
+	for hour in hours:
 		await shot(game, "flat_%02d" % hour, hour * 60, 24)
 	quit()

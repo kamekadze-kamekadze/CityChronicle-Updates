@@ -197,7 +197,7 @@ func update(g, m, place):
 	weather = ["Ясно", "Облачно", "Дождь"][state]
 	var quality: Dictionary = g.graphics_settings.values
 	var lighting := SkyLight.sample(m, visual_cloud)
-	SkyLight.exterior(g.get_node("Sun"), g.camera.environment, lighting, quality)
+	SkyLight.exterior(g.get_node("Sun"), g.camera.environment, g.visual_backdrop, lighting, quality)
 	var budget: int = [0, 2, 4][quality.lighting]
 	for i in range(lamps.size()):
 		var night: float = lighting.night

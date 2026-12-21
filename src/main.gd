@@ -116,6 +116,7 @@ const SkyLight = preload("res://visual_lighting_048.gd")
 const Surfaces = preload("res://surface_library_048.gd")
 const RenderScale = preload("res://render_scale_048.gd")
 var render_scale := RenderScale.new()
+var visual_backdrop: MeshInstance3D
 var box_geometry := BoxMesh.new()
 var cylinder_geometry := CylinderMesh.new()
 
@@ -260,7 +261,7 @@ func street():
 	light.shadow_enabled = true
 	add_child(light)
 	var env = Environment.new()
-	SkyLight.configure_exterior(env)
+	visual_backdrop = SkyLight.configure_exterior(env, camera)
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("aedbe2")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

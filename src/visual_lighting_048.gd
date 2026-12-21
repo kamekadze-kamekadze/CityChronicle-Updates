@@ -19,18 +19,25 @@ static func sample(minute: int, cloud_cover: float) -> Dictionary:
 		"night": 1.0 - daylight, "clouds": overcast,
 	}
 
-static func configure_exterior(env: Environment):
-	var sky := Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
+static func configure_exterior(env: Environment, camera: Camera3D) -> MeshInstance3D:
+	# A single far-depth backdrop avoids allocating a live cubemap on Compatibility.
+	var backdrop := MeshInstance3D.new()
+	backdrop.name = "VisualSky"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	backdrop.mesh = quad
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	backdrop.custom_aabb = AABB(Vector3(-180, -180, -180), Vector3(360, 360, 360))
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://visual_sky_048.gdshader")
-	sky.sky_material = material
-	env.sky = sky
+	backdrop.material_override = material
+	camera.add_child(backdrop)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	return backdrop
 
-static func exterior(sun: DirectionalLight3D, env: Environment, state: Dictionary, quality: Dictionary):
+static func exterior(sun: DirectionalLight3D, env: Environment, backdrop: MeshInstance3D, state: Dictionary, quality: Dictionary):
 	sun.rotation_degrees = Vector3(-maxf(0.0, state.altitude), state.azimuth, 0.0)
 	sun.light_energy = state.direct
 	sun.light_color = state.sun
@@ -38,8 +45,8 @@ static func exterior(sun: DirectionalLight3D, env: Environment, state: Dictionar
 	env.ambient_light_color = state.ambient
 	env.ambient_light_energy = state.fill * (0.94 if quality.lighting == 0 else 1.0)
 	env.background_color = state.horizon
-	env.background_mode = Environment.BG_COLOR if quality.atmosphere == 0 else Environment.BG_SKY
-	var sky_mat := env.sky.sky_material as ShaderMaterial
+	backdrop.visible = quality.atmosphere > 0
+	var sky_mat := backdrop.material_override as ShaderMaterial
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("horizon", state.horizon)
 		sky_mat.set_shader_parameter("zenith", state.zenith)
