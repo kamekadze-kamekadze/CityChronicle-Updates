@@ -35,25 +35,19 @@ func run() -> void:
 	var entered: Dictionary = commit.call("estate:visit:30")
 	check(entered.me.place == "home" and entered.me.room == 30, "owner enters: " + str(entered.me.msg))
 	game.show_world(entered)
-	# Authoritative-construction suites test purchasing and validation; the
-	# fixture here supplies the canonical saved structure to exercise the
-	# real apartment, navigation, furnishing and reload entry points.
-	var p: Dictionary = host.world.players[owner]
 	var cells := PackedStringArray()
-	for z in range(5): cells.append(str(Lots.index(7, z)))
-	for z in range(1, 4):
-		var i: int = Lots.index(7, z)
+	# Straight lower run, then the final turn to the upper landing.
+	for point in [Vector2i(7, 0), Vector2i(7, 1), Vector2i(7, 2), Vector2i(7, 3), Vector2i(8, 3)]:
+		cells.append(str(Lots.index(point.x, point.y)))
+	for v in cells.slice(1, -1):
+		var i := int(v)
 		mask = mask.substr(0, i) + "0" + mask.substr(i + 1)
 	var route := ",".join(cells)
-	p.plans["30"].stair = route
-	p.plans["130"] = Lots.plan(mask)
-	p.plans["130"].entry_index = int(cells[-1])
-	p.plans["130"].stair = route
-	p.layouts["130"] = {}
-	var rec: Dictionary = host.world.estate["30"]
-	rec.upper = true
-	rec.upper_tiles = mask
-	rec.stair = route
+	var current: Dictionary = host.request({"key": owner})
+	rev = int(current.estate["30"].get("construction_revision", 0))
+	var installed: Dictionary = commit.call("estate:upper_checked:30:%d:%s:%s" % [rev, mask, route])
+	check(installed.estate["30"].get("stair") == route and installed.me.plans["130"].get("tiles") == mask, "real checked stair construction and upper slabs: " + str(installed.me.msg))
+	if faults: quit(faults); return
 	var lower: Dictionary = commit.call("flat:30:0:finebuy:chair~1:1050:400:0")
 	check(lower.me.layouts["30"].has("chair~1"), "real ground furniture purchase: " + str(lower.me.msg))
 	var denied: Dictionary = commit.call("flat:30:1:finebuy:chair~2:1050:400:0")
@@ -68,6 +62,8 @@ func run() -> void:
 		quit(3)
 		return
 	var flat = apartment.flat
+	var shell: Node3D = game.cottages.roots[0].get_node_or_null("FootprintShell")
+	check(is_instance_valid(shell) and shell.get_meta("levels", 0) == 2, "street displays the physical two-level shell")
 	check(flat.physical_levels() and flat.floor_index == 0 and flat.floor_nav.size() == 2, "two distinct navigation grids")
 	if faults > 0: quit(faults); return
 	var original := [flat.view.get_instance_id(), flat.camera.get_instance_id(), flat.stage.get_instance_id(), flat.actor.get_instance_id()]
@@ -113,6 +109,9 @@ func run() -> void:
 	check(reopened.start(owner, false).is_empty(), "restart from real saved world")
 	var reloaded: Dictionary = reopened.request({"key": owner})
 	check(reloaded.me.layouts["130"].has("chair~2") and Interior.active_floor(reloaded.me) == 1, "reloaded save retains upper furniture and floor")
+	game.show_world(reloaded)
+	apartment.rebuild()
+	check(flat.layout.has("chair~2") and is_equal_approx(flat.actor.position.y, Interior.FLOOR_HEIGHT + 0.1), "reopened apartment spawns safely upstairs")
 	apartment.climb_house()
 	var descending_frames := 0
 	for frame in range(350):
@@ -120,5 +119,10 @@ func run() -> void:
 		if flat.actor.position.y > 0.15 and flat.actor.position.y < Interior.FLOOR_HEIGHT - 0.01: descending_frames += 1
 		if flat.climb_target < 0: break
 	check(descending_frames > 20 and flat.floor_index == 0 and is_equal_approx(flat.actor.position.y, 0.1), "descending uses the same safe route reversed")
+	if game.queue.is_empty(): print("FAIL descent did not send floor transition"); quit(6); return
+	cmd = game.queue.pop_front()
+	check(cmd == "flat:30:0:level:stairs", "floor state changes back to ground after descent")
+	check(Interior.active_floor(commit.call(cmd).me) == 0, "host agrees on the ground floor")
+	check(commit.call("leave_flat").me.place == "porch", "existing street entrance still works after descent")
 	if faults == 0: print("PASS physical two-floor household, both landings, placement, action, restart and viewport stability")
 	quit(faults)
