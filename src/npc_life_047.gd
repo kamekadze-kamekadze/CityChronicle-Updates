@@ -39,7 +39,7 @@ static func sample(id: int, channel: int) -> int:
 	n = n ^ (n >> 11)
 	return posmod(n,1009)
 
-static func profile(id: int, world: Dictionary, minute: int) -> Dictionary:
+static func profile(id: int, world: Dictionary, minute: int, fresh_roster := false) -> Dictionary:
 	# The stress runner may add synthetic profiles beyond the released population.
 	var source_id := posmod(id,Residents.COUNT)
 	var row: Array = Residents.citizen(source_id)
@@ -63,10 +63,16 @@ static func profile(id: int, world: Dictionary, minute: int) -> Dictionary:
 	var outfit := 0
 	var fashion: Array = world.get("fashion",[])
 	if source_id == id and id < fashion.size() and number(fashion[id],0,255): outfit = int(fashion[id])
+	var style := Fashion.dressed(Residents.style(source_id),outfit)
+	# New towns vary the existing asset slots independently. A migrated town
+	# does not change residents' faces or overwrite existing wardrobe data.
+	if fresh_roster and id >= Residents.CAST.size():
+		for part in range(1,7):
+			style[part] = sample(id,79+part*3) % [2,3,4,4,3,3,4][part]
 	var start := int(shift[0])+offset
 	var finish := int(shift[1])+offset
 	return {"id":id,"name":short_name,"surname":surname,"age":Residents.age(source_id),
-		"look":Residents.look(source_id),"style":Fashion.dressed(Residents.style(source_id),outfit),"personality":row[6],
+		"look":Residents.look(source_id),"style":style,"personality":row[6],
 		"job":row[5],"work":row[1],"home":home,"home_id":home_id,"cash":cash,"needs":needs,"traits":traits,
 		"interest":row[4],"favorite":row[3],"skills":{"craft":24 + sample(id,30) % 51,"service":20 + sample(id,31) % 46},
 		"schedule":{"start":start,"end":finish,"days":int(shift[2]),"wake":start-95-sample(id,32)%38,"bed":1240+sample(id,33)%85},
@@ -74,11 +80,11 @@ static func profile(id: int, world: Dictionary, minute: int) -> Dictionary:
 		"place_home_id":0,"from_home_id":0,"target_home_id":0,
 		"start":minute,"eta":minute,"until":minute + STEP + sample(id,35)%10,"is_inside":true,"paid_day":-1,"worked_minutes":0,"work_day":-1,"break_until":0,"break_day":-1,"last_cafe":-180,"order_serial":0}
 
-static func ensure(world: Dictionary, minute: int, count := Residents.COUNT) -> bool:
+static func ensure(world: Dictionary, minute: int, count := Residents.COUNT, fresh_roster := false) -> bool:
 	if world.has("npc_047"): return false
 	var agents := {}
 	for id in clampi(count,0,MAX_AGENTS):
-		agents[str(id)] = profile(id,world,minute)
+		agents[str(id)] = profile(id,world,minute,fresh_roster)
 	world.npc_047 = {"version":VERSION,"agents":agents,"minute":minute}
 	return true
 

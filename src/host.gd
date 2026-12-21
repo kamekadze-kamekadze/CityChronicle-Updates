@@ -98,7 +98,7 @@ func prepare_living_city() -> void:
 	var minute := Commercial.minute(world)
 	# Preserve any already-persisted wardrobe and original resident wallet.
 	if not world.has("fashion"): Fashion.shop(world, Residents.COUNT, int(minute / 1440))
-	if NpcLife.ensure(world,minute): dirty = true
+	if NpcLife.ensure(world,minute,Residents.COUNT,not loaded_primary and world.players.is_empty()): dirty = true
 	if NpcHousing.reconcile(world,minute): dirty = true
 
 func npc_trip_minutes(from: String, target: String, resident_id: int, from_room := 0, to_room := 0) -> int:
