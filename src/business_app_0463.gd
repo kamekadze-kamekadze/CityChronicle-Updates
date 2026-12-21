@@ -1,17 +1,18 @@
 extends RefCounted
 ## Present only authoritative view data. All mutations use the phone's command path.
+const MarketFlow = preload("res://business_market_0464.gd")
 const Mint := Color("a0ecd6")
 const Warm := Color("ffe0a2")
 const Red := Color("ff9e9e")
 const Text := Color("d7e4ed")
 const Portrait = preload("res://portrait.gd")
 const SKILLS := {"craft":"Профессионализм", "speed":"Скорость", "quality":"Качество", "social":"Общительность", "reliability":"Ответственность", "learning":"Обучаемость"}
-const PERIODS := [1, 7, 30, 365]
+const MoneyView = preload("res://business_money_view_0464.gd")
+var money_view = MoneyView.new()
 
 var phone
+var market_flow := MarketFlow.new()
 var tab := 0
-var period := 1
-var history_page := 0
 var dialog := false
 var shown_signature: Array = []
 var sync_seconds := 0.0
@@ -22,18 +23,23 @@ func view() -> Dictionary:
 func open(p, reset := true):
 	phone = p
 	if reset:
+		market_flow.reset()
 		tab = 0
-		history_page = 0
 	show()
 
 func show():
 	dialog = false
 	phone.screen("Бизнес")
 	var data := view()
-	shown_signature = view_signature(data)
+	shown_signature = view_signature(data, tab == 1)
 	var company: Dictionary = data.get("company", {})
 	var col: VBoxContainer = phone.mail_scroll()
 	if phone.social_result != "":
+		if market_flow.awaiting:
+			market_flow.awaiting = false
+			if phone.social_result in ["Кофейная точка открыта", "Кофейная точка арендована"] and not company.is_empty():
+				market_flow.succeeded()
+				tab = 0
 		label(card(col), str(phone.social_result), 14, Mint)
 		phone.social_result = ""
 	if data.is_empty():
@@ -49,8 +55,11 @@ func show():
 		button(col, "Открыть приложение «Бизнес»", select.bind(0))
 		return
 	if company.is_empty():
-		market(col, data.get("market", {}))
-		employee_updates(col, data)
+		market_flow.index(self, col, data.get("market", {}))
+		if market_flow.mode.is_empty(): employee_updates(col, data)
+		return
+	if not market_flow.mode.is_empty():
+		market_flow.catalog(self, col, data.get("market", {}))
 		return
 	var day := int(phone.game.latest.get("minutes", 480)) / 1440
 	match tab:
@@ -59,9 +68,10 @@ func show():
 		2: staff(col, data, company)
 		3: inventory(col, company)
 		4: manage(col, company, data)
+		6: money_view.render(col, self, data, false, show)
 	navigation(phone.body)
 
-func view_signature(data: Dictionary) -> Array:
+func view_signature(data: Dictionary, include_day := false) -> Array:
 	var c: Dictionary = data.get("company", {})
 	var m: Dictionary = data.get("market", {})
 	var contract: Dictionary = c.get("staffing", {}).get("contract", {})
@@ -69,8 +79,10 @@ func view_signature(data: Dictionary) -> Array:
 	var vacancies: Array = data.get("vacancies", [])
 	return [data.is_empty(), data.get("status", ""), c.get("serial", -1), c.get("units", -1),
 		contract.get("id", -1), contract.get("tasks", -1), m.get("revision", -1),
+		m.get("status", ""), m.get("buy", false), m.get("rent", false), m.get("buy_price", 0), m.get("rent_price", 0),
 		offers.size(), offers.front().get("id", -1) if not offers.is_empty() else -1, vacancies.size(),
-		data.get("employment", []).size()]
+		data.get("employment", []).size(), data.get("personal_bank", -1), c.get("sale_destination", ""), c.get("reserved", -1),
+		int(int(phone.game.latest.get("minutes", 0)) / 1440) if include_day else -1]
 
 func sync(dt: float):
 	# Keep reading on slower snapshots, never rebuild graphs, dialogs or inputs per frame.
@@ -78,7 +90,7 @@ func sync(dt: float):
 	sync_seconds += dt
 	if sync_seconds < 0.75: return
 	sync_seconds = 0.0
-	if tab in [0, 5] and shown_signature != view_signature(view()): show()
+	if (tab in [0, 1, 5, 6] or not market_flow.mode.is_empty()) and shown_signature != view_signature(view(), tab == 1): show()
 
 func navigation(parent):
 	var nav := VBoxContainer.new()
@@ -88,9 +100,10 @@ func navigation(parent):
 	var second := HBoxContainer.new()
 	nav.add_child(first)
 	nav.add_child(second)
-	var labels := ["Обзор", "Финансы", "Персонал", "Запасы", "Управление"]
+	var ids := [0, 1, 6, 2, 3, 4]
+	var labels := ["Обзор", "Финансы", "Деньги", "Персонал", "Запасы", "Управление"]
 	for i in labels.size():
-		button(first if i < 3 else second, labels[i], select.bind(i), i == tab)
+		button(first if i < 3 else second, labels[i], select.bind(ids[i]), ids[i] == tab)
 
 func select(i: int):
 	tab = i
@@ -149,30 +162,6 @@ func cup_style() -> StyleBoxFlat:
 	skin.bg_color = Mint
 	skin.set_corner_radius_all(5)
 	return skin
-
-func market(col, offer: Dictionary):
-	var intro := card(col)
-	label(intro, "У вас пока нет бизнеса", 18, Mint)
-	label(intro, "Откройте кофейную точку и управляйте её счётом, запасами и сотрудниками.", 13)
-	var biz := card(col)
-	label(biz, "Кофейная точка «Липа»", 18, Mint)
-	label(biz, "Центральная, 5 • Кофейня", 13)
-	var revision := int(offer.get("revision", 0))
-	var buy := int(offer.get("buy_price", 0))
-	var rent := int(offer.get("rent_price", 0))
-	var b := button(biz, "Купить бизнес · %d ₽" % buy if buy > 0 else "Купить бизнес", confirm.bind("Покупка предприятия", "Стоимость по предложению: %d ₽. Подтвердить покупку кофейной точки?" % buy, "buy:%d" % revision), true)
-	var r := button(biz, "Арендовать бизнес · %d ₽" % rent if rent > 0 else "Арендовать бизнес", confirm.bind("Аренда предприятия", "К оплате по предложению: %d ₽ за 7 игровых дней. После окончания аренды продажи остановятся." % rent, "rent:%d" % revision))
-	b.disabled = not offer.get("buy", false)
-	r.disabled = not offer.get("rent", false)
-	cafe_icon(biz)
-	label(biz, "18 м² • 1 рабочее место бариста", 13)
-	label(biz, str(offer.get("status", "")), 13, Warm)
-	if not offer.get("premises", false):
-		label(biz, "Нужно помещение. Предложение включает право работы в помещении, если оно ещё не оформлено.", 12)
-	else:
-		label(biz, "Право пользования помещением уже оформлено.", 12)
-	label(biz, "Необходимы 500 ₽ на первую партию. Доход зависит от спроса и расходов.", 12)
-	button(biz, "Открыть недвижимость", phone.business_property)
 
 func overview(col, data: Dictionary, company: Dictionary, day: int):
 	var hero := card(col)
@@ -242,129 +231,17 @@ static func totals(company: Dictionary, day: int, span: int) -> Dictionary:
 	return out
 
 func finances(col, company: Dictionary, day: int):
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	col.add_child(row)
-	var names := ["День", "7 д.", "30 д.", "Год"]
-	for i in PERIODS.size(): button(row, names[i], use_period.bind(PERIODS[i]), period == PERIODS[i])
+	money_view.chart(col, self, company, day, show)
 	var stats := card(col)
-	var report := totals(company, day, period)
+	var report := totals(company, day, money_view.period)
 	label(stats, "Оборот / выручка · %d ₽" % report.revenue, 17, Mint)
 	label(stats, "Продажи: %d • Себестоимость: %d ₽" % [report.sales_count, report.cogs])
-	label(stats, "Валовая прибыль: %s" % delta(report.revenue - report.cogs))
 	label(stats, "Расходы: %d ₽ • Закупки: %d ₽" % [report.expenses, report.buy])
-	label(stats, "Оплата труда %d ₽ • Аренда %d ₽" % [report.wages, report.rent])
+	label(stats, "Зарплаты %d ₽ • Аренда %d ₽" % [report.wages, report.rent])
 	label(stats, "Налоги %d ₽ • Прочие %d ₽" % [report.taxes, report.other])
 	label(stats, "Чистая прибыль: %s" % delta(report.profit), 16, result_color(report.profit))
-	label(stats, "Рентабельность по выручке: %.1f%%" % (100.0 * report.profit / report.revenue) if report.revenue > 0 else "Рентабельность: нет продаж")
-	label(stats, "Личные пополнения и выводы не входят в выручку и расходы.", 12)
-	charts(col, company, day)
-	var money := card(col)
-	label(money, "Расчётный счёт • %d ₽" % int(company.get("balance", 0)), 17, Mint)
-	button(money, "Пополнить счёт", money_picker.bind("fund", int(phone.game.me.get("cash", 0))), true)
-	button(money, "Вывести средства", money_picker.bind("withdraw", maxi(0, int(company.get("available", company.get("balance", 0))))))
-	var log := card(col)
-	label(log, "История операций", 17, Mint)
-	var history: Array = company.get("history", [])
-	var max_page := maxi(0, (history.size() - 1) / 8)
-	history_page = clampi(history_page, 0, max_page)
-	for event in history.slice(history_page * 8, history_page * 8 + 8):
-		if event is Dictionary:
-			label(log, "День %d · %s · %s" % [int(event.get("day", 0)) + 1, str(event.get("label", "")), delta(int(event.get("amount", 0)))], 13)
-	if history.is_empty(): label(log, "Операций ещё нет.")
-	if history_page > 0:
-		button(log, "Новые операции ↑", use_history.bind(history_page - 1))
-	if history_page < max_page:
-		button(log, "Ранние операции ↓", use_history.bind(history_page + 1))
-
-func use_period(span: int):
-	period = span
-	show()
-
-func use_history(index: int):
-	history_page = index
-	show()
-
-func charts(col, company: Dictionary, day: int):
-	var periods: Dictionary = company.get("periods", {})
-	var graph := card(col)
-	label(graph, "Динамика по игровому времени", 16, Mint)
-	if periods.is_empty():
-		label(graph, "Нет данных для графиков.")
-		return
-	var buckets := mini(period, 12)
-	var points := []
-	var counts := []
-	var balance_points := PackedFloat32Array()
-	var start := day - period + 1
-	var latest_balance := 0
-	var has_balance := false
-	for key in periods:
-		if int(key) < start and periods[key] is Dictionary and periods[key].has("balance"):
-			if not has_balance or int(key) > latest_balance:
-				latest_balance = int(key)
-				has_balance = true
-	var balance := float(periods.get(str(latest_balance), {}).get("balance", 0)) if has_balance else NAN
-	for i in buckets:
-		var from := start + period * i / buckets
-		var until := start + period * (i + 1) / buckets
-		var sample := totals(company, until - 1, until - from)
-		points.append(Vector4(sample.revenue, sample.expenses, sample.wages, sample.taxes))
-		counts.append(Vector2(sample.sales_count, sample.profit))
-		for d in range(from, until):
-			if periods.has(str(d)) and periods[str(d)].has("balance"): balance = float(periods[str(d)].balance)
-		balance_points.append(balance)
-	graph_bars(graph, "Выручка / расходы / зарплата / налоги", points, [Mint, Warm, Color("9eb7ff"), Red])
-	var sales_bars := []
-	for point in counts: sales_bars.append(Vector4(point.x, 0, 0, 0))
-	graph_bars(graph, "Продажи · число партий", sales_bars, [Mint])
-	var profit_bars := []
-	for point in counts: profit_bars.append(Vector4(point.y, 0, 0, 0))
-	graph_bars(graph, "Прибыль / убыток, ₽", profit_bars, [Mint])
-	label(graph, "Остаток счёта, ₽", 12)
-	var plot := make_plot(graph, 54)
-	plot.draw.connect(func():
-		var peak := 1.0
-		for v in balance_points:
-			if is_finite(v): peak = maxf(peak, v)
-		var line := PackedVector2Array()
-		for i in balance_points.size():
-			if is_finite(balance_points[i]):
-				line.append(Vector2((plot.size.x - 10) * i / max(1, balance_points.size() - 1) + 5, 47 - 40 * balance_points[i] / peak))
-		if line.size() >= 2: plot.draw_polyline(line, Mint, 2, true)
-		elif line.size() == 1: plot.draw_circle(line[0], 3, Mint, true, -1, true))
-	var all_stats := totals(company, day, period)
-	var structure := [Vector4(all_stats.cogs, all_stats.wages, all_stats.rent, all_stats.taxes)]
-	graph_bars(graph, "Себестоимость / зарплата / аренда / налоги", structure, [Mint, Warm, Color("9eb7ff"), Red])
-
-func make_plot(parent, height: int) -> Control:
-	var plot := Control.new()
-	plot.custom_minimum_size = Vector2(0, height)
-	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(plot)
-	return plot
-
-func graph_bars(parent, title: String, points: Array, colors: Array):
-	label(parent, title, 12)
-	var plot := make_plot(parent, 54)
-	plot.draw.connect(func():
-		var peak := 1.0
-		var has_negative := false
-		for point in points:
-			for j in colors.size():
-				peak = maxf(peak, absf(point[j]))
-				if point[j] < 0: has_negative = true
-		var dx := plot.size.x / maxi(1, points.size())
-		var base := 27.0 if has_negative else 49.0
-		var height := 22.0 if has_negative else 44.0
-		plot.draw_line(Vector2(0, base), Vector2(plot.size.x, base), Color("52707e"))
-		for i in points.size():
-			var width := minf(20.0, dx * 0.8 / colors.size())
-			for j in colors.size():
-				var value := float(points[i][j])
-				var h := height * absf(value) / peak
-				if h > 0:
-					plot.draw_rect(Rect2(i * dx + 2.0 + j * width, base - h if value > 0 else base, width - 0.5, h), colors[j] if value > 0 else Red))
+	label(stats, "Пополнения, вывод и переводы не входят в прибыль. Закупки показаны отдельно, расход на ингредиенты учитывается при продаже.", 12)
+	button(col, "Открыть деньги предприятия", select.bind(6))
 
 func inventory(col, company: Dictionary):
 	var box := card(col)
@@ -397,10 +274,10 @@ func manage(col, company: Dictionary, data: Dictionary):
 		button(box, "Продлить аренду · %d ₽" % price, confirm.bind("Продление аренды", "Оплатить 7 игровых дней со счёта бизнеса за %d ₽?" % price, "renew:%d" % int(offer.get("revision", 0))), true)
 	if (not offer.get("premises",false) or not offer.get("bound",false)) and offer.get("buy", false):
 		var price := int(offer.get("buy_price", 0))
-		button(box, "Купить предприятие · %d ₽" % price, confirm.bind("Покупка предприятия", "Стоимость по предложению: %d ₽. Оплатить из личных денег?" % price, "buy:%d" % int(offer.get("revision", 0))))
+		button(box, "Купить предприятие · %d ₽" % price, market_flow.choose.bind(self, "buy"))
 	if not offer.get("bound",false) and offer.get("rent",false):
 		var price := int(offer.get("rent_price",0))
-		button(box,"Привязать аренду «Липы» · %d ₽" % price,confirm.bind("Аренда помещения","Оплатить из личных средств: %d ₽. Лицензия и запасы сохранятся." % price,"rent:%d" % int(offer.revision)))
+		button(box, "Привязать аренду «Липы» · %d ₽" % price, market_flow.choose.bind(self, "rent"))
 	button(box, "Права на помещение", phone.business_property)
 	var tax_box := card(col)
 	label(tax_box, "Налоги", 16, Mint)
@@ -454,18 +331,6 @@ func dialog_column(title: String) -> VBoxContainer:
 	phone.screen(title)
 	phone.back_to(show)
 	return phone.mail_scroll()
-
-func money_picker(op: String, bound: int):
-	var col := dialog_column("Пополнение" if op == "fund" else "Вывод средств")
-	var limit := mini(1000000, bound)
-	label(col, "Можно перевести до %d ₽. Это операция между вашим кошельком и предприятием." % limit)
-	if limit <= 0: return
-	var amount := SpinBox.new()
-	amount.min_value = 1
-	amount.max_value = limit
-	amount.value = mini(500, limit)
-	col.add_child(amount)
-	button(col, "Проверить перевод", func(): confirm("Подтверждение перевода", "Перевести %d ₽?" % int(amount.value), "%s:%d" % [op, int(amount.value)]), true)
 
 func confirm(title: String, copy: String, action: String):
 	var col := dialog_column(title)

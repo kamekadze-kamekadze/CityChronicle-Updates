@@ -8,6 +8,7 @@ var body = VBoxContainer.new()
 var digits = ""
 var display
 var page = ""
+var screen_revision := 0
 const PHONE_SIZE := Vector2i(304, 602)
 const UI_INK := Color("101d26")
 const UI_PANEL := Color("192c38")
@@ -84,6 +85,7 @@ func line(txt, font_size = 17, parent: Control = body):
 	return label
 
 func screen(title_text):
+	screen_revision += 1
 	chat_id = ""
 	if mic and title_text != "Запись…": stop_voice()
 	page = title_text
@@ -147,6 +149,7 @@ func bank():
 		var title_text = "Внести" if a == "deposit" else "Снять"
 		var b = key(column, "%s %d ₽" % [title_text, amount], send.bind("mobile:" + a), "137263")
 		b.disabled = (game.me.cash if a == "deposit" else game.me.get("savings", 0)) < amount
+	key(column, "Счета бизнеса", bank_business_accounts, "116c63")
 	key(column, "Вклад и заём", bank_products, "116c63")
 	key(column, "Операции и статистика", bank_history)
 	key(column, "Перевести игроку", transfer_picker)
@@ -154,6 +157,24 @@ func bank():
 	if game.host_server and not game.me.get("test_cash_30", false):
 		key(column, "Тест квартиры\n+1 000 000 ₽ наличными", send.bind("test_cash_30"), "974928")
 		line("Один раз в этом мире", 14, column)
+
+var business_bank_signature: Array = []
+
+func wants_company_snapshot() -> bool:
+	return page in ["Бизнес", "Счета бизнеса"] or (social_seq >= 0 and social_target == -11)
+
+func bank_business_accounts():
+	company_app.phone = self
+	company_app.dialog = false
+	screen("Счета бизнеса")
+	back_to(bank)
+	var column: VBoxContainer = mail_scroll()
+	if social_result != "":
+		company_app.label(company_app.card(column), social_result, 14, UI_MINT)
+		social_result = ""
+	var data: Dictionary = company_app.view()
+	business_bank_signature = company_app.view_signature(data)
+	company_app.money_view.render(column, company_app, data, true, bank_business_accounts)
 
 func bank_products():
 	screen("Вклад и заём")
@@ -332,7 +353,7 @@ func dial(number):
 			line("Баланс счёта   %d ₽" % game.me.get("savings", 0), 22)
 			key(body, "Открыть банк", bank, "137263")
 		"555":
-			line("Анна  •  Кафе «Липа»")
+			line("Анна  •  Кафе «Липа»" if game.latest.get("cafe_public_anna_0464", true) else "Кафе «Липа»")
 			line("За смену платим %d ₽. Заходите!" % game.latest.prices.pay)
 			key(body, "Проложить путь", send.bind("cafe"), "315e97")
 		"777":
@@ -615,6 +636,7 @@ func update_shop():
 func _process(_dt):
 	if not visible or game == null or game.me.is_empty(): return
 	if page == "Бизнес": company_app.sync(_dt)
+	if page == "Счета бизнеса" and social_seq < 0 and business_bank_signature != company_app.view_signature(company_app.view()): bank_business_accounts()
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
 	if social_seq >= 0 and (game.me.seq >= social_seq or (social_target == -11 and game.latest.get("rejected_seq", -1) == social_seq)):
@@ -626,7 +648,13 @@ func _process(_dt):
 			hub(community_page)
 		elif social_target == -8: bank()
 		elif social_target == -11:
-			if page == "Бизнес" or company_app.dialog:
+			var return_to := company_return
+			var origin := company_action_revision
+			company_return = Callable()
+			company_action_revision = -1
+			if return_to.is_valid() and screen_revision == origin:
+				return_to.call()
+			elif page == "Бизнес" or company_app.dialog:
 				company_app.open(self, false)
 			else:
 				social_result = ""
@@ -1529,12 +1557,18 @@ func company_shift(employer: int):
 	hide()
 	game.business_shift(employer)
 
-func company_send(action: String):
+var company_return := Callable()
+var company_action_revision := -1
+
+func company_send(action: String, return_to := Callable()):
 	if social_seq >= 0: return
 	if game.moving() or not game.queue.is_empty():
 		social_result = "Завершите текущее действие, затем повторите."
-		company_app.open(self, false)
+		if return_to.is_valid(): return_to.call()
+		else: company_app.open(self, false)
 		return
+	company_return = return_to
+	company_action_revision = screen_revision
 	social_target = -11
 	social_seq = int(game.me.seq) + 1
 	game.command("business3:" + action)

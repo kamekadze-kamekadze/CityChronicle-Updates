@@ -18,23 +18,30 @@ const PROFILES := [
 	["Мила Орлова", 19, 0, "Начинающий", [35, 46, 42, 60, 58, 82], [1, 1, 2, 1, 0, 2, 0]],
 	["Денис Заречный", 23, 2, "Бариста", [56, 72, 55, 47, 75, 62], [0, 0, 0, 2, 1, 0, 0]],
 	["София Мельник", 31, 5, "Опытный бариста", [75, 61, 80, 82, 78, 52], [1, 2, 3, 3, 2, 0, 0]],
-	["Олег Соснов", 43, 9, "Старший бариста", [88, 85, 94, 78, 90, 45], [0, 0, 1, 4, 0, 1, 0]],
+	["Олег Соснов", 43, 9, "Старший бариста", [88, 85, 94, 78, 90, 45], [0, 0, 1, 2, 0, 1, 0]],
 ]
 
 static func initial() -> Dictionary:
 	return {"contract": {}, "offers": {}, "vacancy": false, "applicants": {}, "revision": 0, "former": [], "npc_xp": {}}
 
+static func candidate(id: int) -> Dictionary:
+	if id < 1 or id > PROFILES.size(): return {}
+	var profile: Array = PROFILES[id - 1]
+	var skills := {}
+	for n in SKILLS.size():
+		skills[SKILLS[n]] = profile[4][n]
+	var expertise: int = int(skills.craft) + int(skills.speed) + int(skills.quality) + int(skills.social) + int(skills.reliability)
+	var wage := clampi(155 + floori(expertise * 0.26) + int(profile[2]) * 5, MIN_WAGE, MAX_WAGE)
+	return {"id": id, "name": profile[0], "age": profile[1], "experience": profile[2], "qualification": profile[3], "profession": "Бариста", "look": (id - 1) % 3, "style": profile[5].duplicate(), "skills": skills, "wage": wage, "start": DEFAULT_START, "end": DEFAULT_END, "days": DEFAULT_DAYS}
+
 static func candidates() -> Array:
 	var result: Array = []
-	for i in PROFILES.size():
-		var profile: Array = PROFILES[i]
-		var skills := {}
-		for n in SKILLS.size():
-			skills[SKILLS[n]] = profile[4][n]
-		var expertise: int = int(skills.craft) + int(skills.speed) + int(skills.quality) + int(skills.social) + int(skills.reliability)
-		var wage := clampi(155 + floori(expertise * 0.26) + int(profile[2]) * 5, MIN_WAGE, MAX_WAGE)
-		result.append({"id": i + 1, "name": profile[0], "age": profile[1], "experience": profile[2], "qualification": profile[3], "profession": "Бариста", "look": i % 3, "style": profile[5].duplicate(), "skills": skills, "wage": wage, "start": DEFAULT_START, "end": DEFAULT_END, "days": DEFAULT_DAYS})
+	for id in range(1, PROFILES.size() + 1):
+		result.append(candidate(id))
 	return result
+
+static func clock_in_delay(contract: Dictionary, day: int, attendance: int) -> int:
+	return 15 if posmod(day * 19 + int(contract.id) * 11, 100) >= attendance else 0
 
 static func skills_effects(contract: Dictionary) -> Dictionary:
 	var id := int(contract.get("id", 0))
@@ -248,13 +255,13 @@ static func apply(p: Dictionary, company: Dictionary, parts: PackedStringArray, 
 	match op:
 		"hire_npc":
 			if parts.size() != 3 or not int_arg(parts[2], 1, PROFILES.size()): return "Кандидат не найден"
-			var candidate := int(parts[2])
+			var candidate_id := int(parts[2])
 			if not s.contract.is_empty(): return "Сначала завершите действующий договор"
-			free_displaced_npc(world,candidate,minute)
-			if busy(world, "npc", candidate): return "Кандидат уже трудоустроен"
-			var profile: Dictionary = candidates()[candidate - 1]
-			var hired := contract("npc", candidate, profile.name, profile, minute)
-			hired.xp = prior_xp(world, candidate)
+			free_displaced_npc(world,candidate_id,minute)
+			if busy(world, "npc", candidate_id): return "Кандидат уже трудоустроен"
+			var profile := candidate(candidate_id)
+			var hired := contract("npc", candidate_id, profile.name, profile, minute)
+			hired.xp = prior_xp(world, candidate_id)
 			fill_slot(s, hired)
 			return "%s принят на работу" % profile.name
 		"staff_schedule":

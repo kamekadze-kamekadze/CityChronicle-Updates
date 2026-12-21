@@ -28,7 +28,7 @@ func text_exists(base: Node, needle: String) -> bool:
 	return false
 
 func fixture() -> Dictionary:
-	return {"market":{"buy":true,"rent":true,"buy_price":13800,"rent_price":1190,"premises":false,"revision":3,"status":"Городское предложение"}, "company":{}, "status":"Работает", "offers":[], "vacancies":[], "employment":[], "candidates":[],"players":[]}
+	return {"market":{"buy":true,"rent":true,"buy_price":13800,"buy_premises":9800,"buy_license":4000,"rent_price":1190,"premises":false,"revision":3,"status":"Городское предложение"}, "company":{}, "status":"Работает", "offers":[], "vacancies":[], "employment":[], "candidates":[],"players":[]}
 
 func company() -> Dictionary:
 	return {"balance":870,"available":620,"units":1,"tenure":"owned","opening":480,"closing":1080,"days":31,
@@ -51,6 +51,7 @@ func run():
 	var game = current_scene
 	game.tutorial = false
 	game.open_world(false)
+	game.me.cash = 20000
 	game.latest.company_0463 = fixture()
 	game.open_mobile()
 	var phone = game.mobile
@@ -66,11 +67,12 @@ func run():
 		quit(1)
 		return
 	purchase.pressed.emit()
+	named_button(phone.body, "Выбрать помещение").pressed.emit()
 	check(game.queue.is_empty() and phone.page == "Покупка предприятия", "nothing committed at quote")
 	var confirm := named_button(phone.body, "Подтвердить")
 	confirm.pressed.emit()
 	confirm.pressed.emit()
-	check(game.queue.count("business3:buy:3") == 1, "double click commits one authoritative command with revision")
+	check(game.queue.count("business3:buy:3:13800") == 1, "double click commits one authoritative command with revision")
 	game.queue.clear()
 	game.latest.rejected_seq = phone.social_seq
 	game.me.msg = "Не удалось сохранить мир. Операция отменена"
@@ -87,6 +89,7 @@ func run():
 	check(text_exists(phone.body,"Оборот / выручка · 900 ₽"), "financial screen uses recorded sale")
 	check(text_exists(phone.body,"Динамика по игровому времени"), "charts mounted")
 	await capture("business-finance.png")
+	named_button(phone.body, "Деньги").pressed.emit()
 	named_button(phone.body, "Вывести средства").pressed.emit()
 	check(text_exists(phone.body,"620 ₽"), "withdrawal presents available balance rather than reserved portions")
 	phone.back_in_app()

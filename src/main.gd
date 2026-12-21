@@ -10,6 +10,7 @@ var panel = VBoxContainer.new()
 var bars = {}
 var cafe_label
 var coffee_employee = preload("res://coffee_shift_visual_0463.gd").new()
+var cafe_public_anna: Node3D
 const City = preload("res://city.gd")
 var landscape = preload("res://landscape.gd").new()
 var boulevard = preload("res://boulevard.gd").new()
@@ -281,7 +282,8 @@ func street():
 		if x > 0: district.sign_label = get_child(-1)
 		else: cafe_label = get_child(-1)
 	block(self, Vector3(-7, 0.6, -2.7), Vector3(4, 1.2, 0.85), "76402c")
-	person("Анна", 1).position = Vector3(-7, 0.1, -3.65)
+	cafe_public_anna = person("Анна", 1)
+	cafe_public_anna.position = Vector3(-7, 0.1, -3.65)
 	block(self, Vector3(-3.5, 0.52, -1.8), Vector3(1.55, 1, 1.55), "f9d496", true)
 	caption(self, Vector3(-3.5, 1.4, -1.8), "3")
 	block(self, Vector3(7, 0.42, -3), Vector3(3, 0.75, 2), "fff1d9")
@@ -777,7 +779,7 @@ func _process(dt):
 	boulevard.tick(dt, focus, actor, me.get("place", ""))
 	landscape.update()
 	if not running or me.get("place", "") != "cafe":
-		if coffee_employee.employee != 0: coffee_employee.clear()
+		if is_instance_valid(coffee_employee.actor): coffee_employee.clear()
 	else:
 		coffee_employee.tick(dt)
 	if not running:
@@ -858,7 +860,7 @@ func _process(dt):
 		elif not host_server and ( not link.ready or link.waiting): return
 	delay -= dt
 	if delay > 0 or http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
-	if is_instance_valid(mobile) and mobile.visible and mobile.page == "Бизнес": pending.company_0463 = true
+	if is_instance_valid(mobile) and mobile.visible and mobile.wants_company_snapshot(): pending.company_0463 = true
 	else: pending.erase("company_0463")
 	if not queue.is_empty() and not queue[0] in ["take_cup", "place_cup"] and not pending.has("seq") and not moving() and ((queue[0] != "ride" and not queue[0].begins_with("taxi:")) or ride_from == "arrived"):
 		pending.seq = int(me.seq) + 1
@@ -998,6 +1000,7 @@ func show_world(d):
 	if d.has("labor_market"): pending.erase("labor_market")
 	cottages.sync(self)
 	me = d.me
+	cafe_public_anna.visible = bool(d.get("cafe_public_anna_0464", true))
 	coffee_employee.sync(self, me.get("place", ""), d.get("business_worker_0463", {}), graphics_settings)
 	mail_notification()
 	Life.prepare(me)
@@ -1115,7 +1118,7 @@ func show_world(d):
 			marker.position = roads.point(goal) + Vector3.UP * 0.02
 			marker.show()
 			message.text = "Несу кофе к столику №3" if handling.carrying else "Иду • " + me.msg
-	var sig = str([me.place, me.room, me.get("porch", 0), me.shift, d.occupied, d.get("estate", {}), tutorial, me.get("savings", 0), me.stock])
+	var sig = str([me.place, me.room, me.get("porch", 0), me.shift, d.occupied, d.get("estate", {}), tutorial, me.get("savings", 0), me.stock, d.get("cafe_public_anna_0464", true), d.get("business_worker_0463", {}).get("id", 0)])
 	if sig != signature:
 		actions.hide()
 		signature = sig
@@ -1382,8 +1385,8 @@ func refresh(d):
 	if me.place == "square": button(actions, "Скамейка", approach.bind("bench", "bench"))
 	if me.place == "cafe":
 		if me.shift: button(actions, "Подать кофе • стол 3", approach.bind("table", "serve"))
-		else: button(actions, "Анна • смена +%d ₽" % d.prices.pay, approach.bind("anna", "shift"))
-		button(actions, "Анна", interact.bind("anna"))
+		else: button(actions, ("%s • смена +%d ₽" % ["Анна" if cafe_public_anna.visible else "Стойка кафе", d.prices.pay]), approach.bind("anna", "shift"))
+		if cafe_public_anna.visible: button(actions, "Анна", interact.bind("anna"))
 		button(actions, "Обед %d ₽" % d.prices.food, approach.bind("table", "food"))
 	if me.place == "home":
 		if me.room:
@@ -2074,7 +2077,8 @@ func picked(pos):
 	for key in Life.SPOTS:
 		if key in ["anna", "table"] and me.place != "cafe": continue
 		if key in Life.HOUSE_ITEMS and me.place != "home": continue
-		var diff = camera.unproject_position(Life.SPOTS[key][1]).distance_to(pos)
+		var point: Vector3 = Vector3(-7, 1.2, -2.28) if key == "anna" and not cafe_public_anna.visible else Life.SPOTS[key][1]
+		var diff = camera.unproject_position(point).distance_to(pos)
 		if diff < radius:
 			radius = diff
 			best = key
@@ -2095,12 +2099,13 @@ func interact(key):
 		return
 	var box = AcceptDialog.new()
 	ui.add_child(box)
-	box.title = spot[0]
+	box.title = "Стойка кафе" if key == "anna" and not cafe_public_anna.visible else spot[0]
 	box.ok_button_text = "Закрыть"
 	var stack = VBoxContainer.new()
 	stack.theme = menu.theme
 	box.add_child(stack)
 	for a in spot[3]:
+		if key == "anna" and a == "talk" and not cafe_public_anna.visible: continue
 		var label = Life.VERBS[a]
 		if latest.prices.has(a): label += " • %d ₽" % latest.prices[a]
 		var btn = button(stack, label, select_action.bind(box, key, a))

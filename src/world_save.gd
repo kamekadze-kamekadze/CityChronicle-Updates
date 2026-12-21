@@ -58,7 +58,7 @@ static func valid(data):
 			var receipt = player.company_pickup_0463
 			if not receipt is Dictionary or not integer(receipt.get("employer"),1) or not integer(receipt.get("hired")) or not integer(receipt.get("minute")): return false
 		var legacy_business = player.get("business_045")
-		if legacy_business is Dictionary and legacy_business.has("company") and not Company.valid(legacy_business.company,legacy_business): return false
+		if legacy_business is Dictionary and legacy_business.has("company") and not Company.valid(legacy_business.company,legacy_business,int(player.id)): return false
 		if player.has("commercial_inside") and (not integer(player.commercial_inside, 40, 44) or not Commercial.UNITS.has(int(player.commercial_inside)) or player.place != Commercial.UNITS[int(player.commercial_inside)][3]): return false
 		if ids.has(int(player.id)): return false
 		ids[int(player.id)] = true

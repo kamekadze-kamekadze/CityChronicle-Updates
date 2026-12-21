@@ -5,6 +5,7 @@ const City = preload("res://city.gd")
 const Business = preload("res://business_045.gd")
 const Company = preload("res://business_company_0463.gd")
 const Commercial = preload("res://commercial_0461.gd")
+const CafeWorkplace = preload("res://cafe_workplace_0464.gd")
 const Bank = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
 const Life = preload("res://life.gd")
@@ -401,11 +402,12 @@ func request(q, remote = false):
 	var players = []
 	var working_minute: int = 480 + int(world.seconds * 0.8)
 	var occupied = []
+	var cafe_workplace := CafeWorkplace.snapshot(world, working_minute, online.keys().map(func(k): return users[k]), p.place == "cafe")
 	for k in online:
 		var view = users[k].duplicate()
 		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside", "company_pickup_0463"]: view.erase(field)
 		if view.has("household"): view.erase("household")
-		var uniform := Career.work_uniform(users[k], working_minute)
+		var uniform := "barista" if int(view.id) == cafe_workplace.player_id else Career.work_uniform(users[k], working_minute)
 		view.erase("work_uniform")
 		if not uniform.is_empty(): view.work_uniform = uniform
 		players.append(view)
@@ -415,7 +417,7 @@ func request(q, remote = false):
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
 	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": Commercial.view_for(world.get("estate", {}), int(p.id)), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
-	var own_uniform := Career.work_uniform(p, working_minute)
+	var own_uniform := "barista" if int(p.id) == cafe_workplace.player_id else Career.work_uniform(p, working_minute)
 	if not own_uniform.is_empty():
 		response.me = p.duplicate()
 		response.me.work_uniform = own_uniform
@@ -429,7 +431,8 @@ func request(q, remote = false):
 		for visible in players:
 			if visible.id != p.id: reachable.append({"id":int(visible.id),"name":str(visible.name)})
 		response.company_0463 = Company.view(p,world,working_minute,reachable)
-	if p.place == "cafe": response.business_worker_0463 = Company.visible_worker(world,working_minute)
+	response.cafe_public_anna_0464 = cafe_workplace.public_anna
+	if p.place == "cafe": response.business_worker_0463 = cafe_workplace.worker
 	if q.get("labor_market", false) == true: response.labor_market = labor_market.snapshot(response.minutes, users)
 	if p.place == "cafe":
 		var offers: Array = []
@@ -467,6 +470,18 @@ func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: Str
 	var actor: Dictionary = after[actor_key]
 	if action.get_slice(":",0) == "business3":
 		var op := action.get_slice(":",1)
+		if op == "transfer":
+			var routes: Dictionary = Company.Money.ROUTES
+			var route: String = action.get_slice(":",2)
+			if not routes.has(route): return
+			var info: Array = routes[route]
+			for change in changes:
+				if change[0] != actor_key: continue
+				var amount = abs(change[1] if "personal_cash" in info else change[2])
+				if Bank.whole(amount,1,Bank.CASH_LIMIT):
+					var rows: Array = Company.read_company(Business.book(actor)).get("history",[])
+					Bank.record(actor,day,"transfer",int(amount),info[0],info[1],str(actor.msg),str(rows[0].get("transaction_id","")) if not rows.is_empty() else "")
+			return
 		if op in ["fund","withdraw"]:
 			for change in changes:
 				if change[0] != actor_key or not Bank.whole(abs(change[1]),1,Bank.CASH_LIMIT): continue
@@ -749,11 +764,13 @@ func apply_action(p, a):
 		p.energy = max(p.energy, 80)
 		return "Отдых на скамейке"
 	if p.place == "cafe":
+		var public_staff := CafeWorkplace.operator_id_at(world.get("estate", {}), Commercial.minute(world)) <= 0
+		if a == "talk" and not public_staff: return "Анна здесь не работает"
 		if a == "shift" and not p.shift:
 			if p.hunger >= 95 and p.cash >= prices.food: return "Сначала пообедайте в кафе"
 			if p.energy < 20: return "Отдохните на площади"
 			p.shift = true
-			return "Анна: Подайте кофе за третий столик"
+			return "Анна: Подайте кофе за третий столик" if public_staff else "Задание кафе: подайте кофе за третий столик"
 		if a == "serve" and p.shift:
 			p.shift = false
 			p.cash += prices.pay
