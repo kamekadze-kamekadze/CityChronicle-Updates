@@ -27,7 +27,7 @@ func run():
 	g.screen("graphics")
 	var menu = g.pages.graphics.get_child(0)
 	check(menu.is_visible_in_tree(), "menu entry")
-	menu.preset.item_selected.emit(0)
+	menu.preset.item_selected.emit(menu.MODES.find("low"))
 	check(settings.mode == "low", "menu changes settings")
 	check(g.get_viewport().scaling_3d_scale < 0.8 and not g.get_node("Sun").shadow_enabled, "low live")
 	check(g.distant_decor[0].visibility_range_end > 0, "low distant decor")

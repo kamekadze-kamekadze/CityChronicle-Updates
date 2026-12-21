@@ -504,7 +504,7 @@ func tick(game, dt, focus):
 	var distant_budget: int = game.graphics_settings.values.crowd
 	var distant_count := 0
 	var detailed := {}
-	var budget := 4 if game.graphics_settings.mode == "low" else (8 if game.graphics_settings.mode == "high" else 6)
+	var budget := 4 if game.graphics_settings.mode in ["minimum", "low"] else (8 if game.graphics_settings.mode in ["high", "ultra"] else 6)
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
 	lane_count = 0

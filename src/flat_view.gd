@@ -1,4 +1,6 @@
 extends SubViewportContainer
+const SkyLight = preload("res://visual_lighting_048.gd")
+const Surfaces = preload("res://surface_library_048.gd")
 const Housing = preload("res://housing.gd")
 var view = SubViewport.new()
 var camera = Camera3D.new()
@@ -19,6 +21,8 @@ var dust_root: Node3D
 var fixture_lights: Node3D
 var dust_count := -1
 var last_lighting := []
+var last_daylight := -1
+var was_lit := false
 var sun: DirectionalLight3D
 signal used
 signal arrived(index)
@@ -97,6 +101,7 @@ func setup(g, n, finish, live):
 		target = ""
 		timer = 0.0
 	last_lighting = []
+	last_daylight = -1
 	dust_count = -1
 	scoped_shadows()
 	var kind = I.kind(n)
@@ -237,6 +242,12 @@ func cancel_task():
 func refresh_room_state():
 	if not visiting or not is_instance_valid(dust_root): return
 	scoped_shadows()
+	var minutes := int(game.latest.get("minutes", 480))
+	var lit := bool(game.me.get("light", false))
+	if last_daylight != minutes or was_lit != lit:
+		SkyLight.interior(sun, camera.environment, SkyLight.sample(minutes, 0), lit)
+		last_daylight = minutes
+		was_lit = lit
 	var spots: int = clampi(I.Dream.dirt(game.me), 0, 100) / 5
 	if spots != dust_count:
 		dust_count = spots
@@ -820,10 +831,11 @@ func construct(width, paint, finish):
 		var tint = I.FLOORS[int(plan.floor[id])] if plan.floor.has(id) else colors[id]
 		var tiled = int(plan.floor.get(id, 3 if id == "-1" else 0)) in [3, 4, 5, 8, 9]
 		var x = r.get_center().x
+		var finish_kind := "ceramic" if tiled else "wood"
+		var mat := Surfaces.surface(finish_kind, Color(tint), "" if tiled else "wood")
+		game.block(stage, Vector3(x, 0.005, r.get_center().y), Vector3(r.size.x, 0.01, r.size.y - 0.003), tint, false, mat).set_meta("authored_finish", true)
 		for j in range(int(r.size.y * 2)):
 			var z = r.position.y + j * 0.5 + 0.25
-			var color = Color(tint).darkened(float(j * 17 % 7) * 0.011)
-			block(x, 0.005, z, r.size.x, 0.01, 0.497, color.to_html(false))
 			if not tiled:
 				var joint = r.position.x + 0.4 + float(j * 7 % 10) * 0.22
 				while joint < r.end.x:

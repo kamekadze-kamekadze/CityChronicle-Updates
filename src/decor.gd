@@ -142,7 +142,7 @@ static func furnish(flat, k):
 static func batch(root):
 	var groups = {}
 	for child in root.get_children():
-		if not child is MeshInstance3D or not child.material_override: continue
+		if not child is MeshInstance3D or not child.material_override or child.has_meta("authored_finish"): continue
 		var group = "box" if child.mesh is BoxMesh else ("round" if child.mesh is SphereMesh else "")
 		if group == "": continue
 		if not groups.has(group): groups[group] = []

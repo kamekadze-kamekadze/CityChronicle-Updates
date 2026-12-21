@@ -3,19 +3,26 @@ signal changed
 const PATH = "user://graphics.cfg"
 # Indices into FIELDS. Client-side only: no use by host, saves or wire protocol.
 const FIELDS = {
-	"fps": ["Ограничение FPS", ["30", "60"], [30, 60], "30 кадров снижают нагрузку и расход батареи."],
-	"scale": ["Разрешение 3D", ["70%", "85%", "100%"], [70, 85, 100], "Масштаб 3D-сцены. Текст и HUD остаются чёткими."],
+	"fps": ["Ограничение FPS", ["30", "60", "90", "120"], [30, 60, 90, 120], "30 кадров снижают нагрузку и расход батареи."],
+	"scale": ["Разрешение 3D", ["60%", "70%", "85%", "100%"], [60, 70, 85, 100], "Масштаб 3D-сцены. Текст и HUD остаются чёткими."],
 	"msaa": ["Сглаживание", ["Выкл.", "2×", "4×"], [0, 1, 2], "Сглаживает края 3D-моделей, но повышает нагрузку."],
 	"shadows": ["Тени солнца", ["Выкл.", "Средние", "Высокие"], [0, 1, 2], "Меняет качество и число каскадов теней."],
 	"shadow_distance": ["Дальность теней", ["22 м", "45 м", "100 м"], [22, 45, 100], "Влияет на тени солнца, когда они включены."],
 	"decor": ["Дальний декор", ["24 м", "43 м", "Без ограничения"], [24, 43, 0], "Ограничивает дальность крон в городе. Стволы и препятствия остаются."],
 	"crowd": ["Дальние прохожие", ["Мало", "Средне", "Все"], [0, 10, 64], "Меняет число дальних моделей. Жители рядом, диалоги и жизнь города сохраняются."],
 	"weather": ["Дождь", ["Выкл.", "Облегчённый", "Полный"], [0, 180, 560], "Меняет только число частиц дождя, а не погоду."],
+	"textures": ["Материалы", ["Упрощённые", "С текстурами", "Чёткие под углом"], [0, 1, 2], "Детализация новых покрытий города и интерьера."],
+	"lighting": ["Освещение", ["Облегчённое", "Сбалансированное", "Расширенное"], [0, 1, 2], "Бюджет ночных фонарей; освещённые окна остаются."],
+	"atmosphere": ["Атмосфера", ["Плоское небо", "Небо и дымка", "Небо, дымка и облака"], [0, 1, 2], "Меняет дальнее освещение и визуальный слой неба, не погоду мира."],
+	"distance": ["Дальность камеры", ["98 м", "124 м", "145 м", "165 м"], [98, 124, 145, 165], "Не меняет препятствия, маршруты и постоянных жителей."],
+	"adaptive": ["Адаптивное разрешение", ["Выкл.", "Вкл."], [0, 1], "На улице снижает разрешение 3D при долгих просадках, интерфейс не масштабируется."],
 }
 const PRESETS = {
-	"low": {"fps": 30, "scale": 70, "msaa": 0, "shadows": 0, "shadow_distance": 22, "decor": 24, "crowd": 0, "weather": 0},
-	"medium": {"fps": 60, "scale": 85, "msaa": 0, "shadows": 1, "shadow_distance": 45, "decor": 43, "crowd": 10, "weather": 180},
-	"high": {"fps": 60, "scale": 100, "msaa": 1, "shadows": 2, "shadow_distance": 100, "decor": 0, "crowd": 64, "weather": 560},
+	"minimum": {"fps": 30, "scale": 60, "msaa": 0, "shadows": 0, "shadow_distance": 22, "decor": 24, "crowd": 0, "weather": 0, "textures": 0, "lighting": 0, "atmosphere": 0, "distance": 98, "adaptive": 1},
+	"ultra": {"fps": 60, "scale": 100, "msaa": 2, "shadows": 2, "shadow_distance": 100, "decor": 0, "crowd": 64, "weather": 560, "textures": 2, "lighting": 2, "atmosphere": 2, "distance": 165, "adaptive": 0},
+	"low": {"fps": 30, "scale": 70, "msaa": 0, "shadows": 0, "shadow_distance": 22, "decor": 24, "crowd": 0, "weather": 0, "textures": 1, "lighting": 0, "atmosphere": 0, "distance": 124, "adaptive": 0},
+	"medium": {"fps": 60, "scale": 85, "msaa": 0, "shadows": 1, "shadow_distance": 45, "decor": 43, "crowd": 10, "weather": 180, "textures": 1, "lighting": 1, "atmosphere": 1, "distance": 145, "adaptive": 0},
+	"high": {"fps": 60, "scale": 100, "msaa": 1, "shadows": 2, "shadow_distance": 100, "decor": 0, "crowd": 64, "weather": 560, "textures": 2, "lighting": 2, "atmosphere": 2, "distance": 165, "adaptive": 0},
 }
 var mode := "medium"
 var values: Dictionary = PRESETS.medium.duplicate()
@@ -58,7 +65,7 @@ func choose(preset: String):
 	save()
 
 func set_custom(key: String, value: int):
-	if not key in FIELDS or not value in FIELDS[key][2]:
+	if not key in FIELDS or not value in FIELDS[key][2] or (key == "fps" and not supports_fps(value)):
 		return
 	mode = "custom"
 	values[key] = value
@@ -71,3 +78,10 @@ func save():
 		data.set_value("graphics", key, values[key])
 	last_error = data.save(PATH)
 	changed.emit()
+
+func supports_fps(cap: int) -> bool:
+	if cap in [30, 60]: return true
+	return cap in [90, 120] and DisplayServer.get_name() != "headless" and DisplayServer.screen_get_refresh_rate() >= cap - 0.5
+
+func effective_fps() -> int:
+	return int(values.fps) if supports_fps(int(values.fps)) else 60

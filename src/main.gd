@@ -112,6 +112,10 @@ var domestic = preload("res://domestic.gd").new()
 var apartment = []
 var tutorial = true
 const StaticVisuals = preload("res://static_visual_batch.gd")
+const SkyLight = preload("res://visual_lighting_048.gd")
+const Surfaces = preload("res://surface_library_048.gd")
+const RenderScale = preload("res://render_scale_048.gd")
+var render_scale := RenderScale.new()
 var box_geometry := BoxMesh.new()
 var cylinder_geometry := CylinderMesh.new()
 
@@ -256,6 +260,7 @@ func street():
 	light.shadow_enabled = true
 	add_child(light)
 	var env = Environment.new()
+	SkyLight.configure_exterior(env)
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("aedbe2")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -263,7 +268,7 @@ func street():
 	env.ambient_light_energy = 0.65
 	camera.environment = env
 	block(self, Vector3(0, - 0.22, 0), Vector3(60, 0.3, 31), "73955f")
-	block(self, Vector3(0, - 0.06, 0), Vector3(23, 0.1, 12), "d6c4a9")
+	block(self, Vector3(0, - 0.06, 0), Vector3(23, 0.1, 12), "d6c4a9", false, Surfaces.surface("stone", Color("b2aca0"), "concrete"))
 	for x in range(-11, 12):
 		block(self, Vector3(x, - 0.009, 2.98), Vector3(0.018, 0.004, 6), "c2af94")
 	for z in range(1, 7):
@@ -271,7 +276,7 @@ func street():
 	for x in [-6, 6]:
 		var wall = "ce7156" if x < 0 else "699798"
 		var floor_tile = block(self, Vector3(x, 0.04, -2), Vector3(8, 0.1, 6), "bb916e")
-		var rear = block(self, Vector3(x, 2, -5), Vector3(8, 4, 0.25), wall)
+		var rear = block(self, Vector3(x, 2, -5), Vector3(8, 4, 0.25), wall, false, Surfaces.surface("brick", Color("b18470"), "brick") if x < 0 else null)
 		if x > 0: apartment = [floor_tile, rear]
 		block(self, Vector3(x, 4, -5), Vector3(8.4, 0.25, 0.65), "fff0cb")
 		for s in [-1, 1]:
@@ -300,7 +305,7 @@ func street():
 			canopy.scale.y = 0.98
 	block(self, Vector3(0, 0.45, -2), Vector3(3, 0.9, 3), "fff5df", true)
 	block(self, Vector3(0, 0.91, -2), Vector3(2.7, 0.08, 2.7), "49aebd", true)
-	block(self, Vector3(0, 0.38, 4), Vector3(3, 0.75, 0.65), "945538")
+	block(self, Vector3(0, 0.38, 4), Vector3(3, 0.75, 0.65), "945538", false, Surfaces.surface("wood", Color("9f795a"), "wood"))
 
 func button(parent, txt, fn):
 	var b = Button.new()
@@ -768,6 +773,10 @@ func sync_apartment():
 
 func _process(dt):
 	if is_processing(): sync_apartment()
+	if graphics_settings.values.adaptive and running and not is_instance_valid(home_view):
+		var target := render_scale.observe(dt)
+		if not is_equal_approx(get_viewport().scaling_3d_scale, target):
+			get_viewport().scaling_3d_scale = target
 	var actor = people.get(me.get("id", -1))
 	if actor and tracking:
 		var pos = actor.position
@@ -1710,12 +1719,16 @@ func apply_graphics():
 	sun.shadow_enabled = quality.shadows > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality.shadows == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = quality.shadow_distance
-	get_viewport().scaling_3d_scale = quality.scale / 100.0
+	render_scale.configure(quality.scale / 100.0, graphics_settings.effective_fps(), 0.6 if quality.scale > 60 else 0.5)
+	get_viewport().scaling_3d_scale = render_scale.scale
+	camera.far = quality.distance
+	Surfaces.quality(quality.textures)
 	get_viewport().msaa_3d = quality.msaa
-	Engine.max_fps = quality.fps
+	Engine.max_fps = graphics_settings.effective_fps()
 	for node in distant_decor:
 		node.visibility_range_end = quality.decor
 	district.rain_count = quality.weather
+	district.clock = -1
 	district.update(self, int(latest.get("minutes", 480)), me.get("place", ""))
 
 func setup_life(theme):

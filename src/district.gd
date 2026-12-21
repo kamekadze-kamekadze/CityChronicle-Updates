@@ -18,6 +18,8 @@ var sign_label
 
 var clock = -1
 var street_decor := []
+const SkyLight = preload("res://visual_lighting_048.gd")
+const Surfaces = preload("res://surface_library_048.gd")
 const StaticVisuals = preload("res://static_visual_batch.gd")
 
 func build(g):
@@ -25,9 +27,10 @@ func build(g):
 	var b = g.block
 	# Balcony rails are static; keep windows/emission and interior materials separate.
 	var rails = StandardMaterial3D.new()
-	rails.albedo_color = Color("29434a")
-	b.call(g, Vector3(0, - 0.025, 8.8), Vector3(60, 0.04, 4.5), "525b64")
-	b.call(g, Vector3(0, 0, 6.25), Vector3(45, 0.1, 0.45), "eee0c9")
+	rails.albedo_color = Color("40505a")
+	Surfaces.configure(rails, "metal")
+	b.call(g, Vector3(0, - 0.025, 8.8), Vector3(60, 0.04, 4.5), "525b64", false, Surfaces.surface("asphalt", Color("59606a"), "asphalt"))
+	b.call(g, Vector3(0, 0, 6.25), Vector3(45, 0.1, 0.45), "eee0c9", false, Surfaces.surface("concrete", Color("bcb4a4"), "concrete"))
 	for i in range(-9, 10):
 		b.call(g, Vector3(i * 2, 0, 8.8), Vector3(1.2, 0.02, 0.08), "fff6cf")
 	for i in range(7):
@@ -47,6 +50,13 @@ func build(g):
 		g.add_child(roof)
 		roofs["home" if x > 0 else "cafe"] = roof
 		b.call(roof, Vector3(x, 3.02, -2), Vector3(8.35, 0.24, 6.45), "40596b" if x > 0 else "ac5141")
+		if x < 0:
+			var metal := Surfaces.surface("metal", Color("404d50"))
+			var wood := Surfaces.surface("wood", Color("a58167"))
+			# Existing cafe's upper lintel: above pedestrian/nav contact height.
+			b.call(roof, Vector3(x, 2.76, 0.97), Vector3(8.1, 0.16, 0.76), "404d50", false, metal)
+			for side in [-1, 1]:
+				b.call(roof, Vector3(x + side * 2.7, 2.63, 1.17), Vector3(1.72, 0.08, 0.62), "a58167", false, wood)
 		if x > 0:
 			for level in range(1, 5):
 				var y = 3.1 + level * 3 - 1.5
@@ -55,6 +65,7 @@ func build(g):
 				for face in [-1, 1]:
 					for dx in [-2.6, 0, 2.6]:
 						var pane = b.call(roof, Vector3(x + dx, y, -2 + face * 3.04), Vector3(1.58, 1.72, 0.11), "355972")
+						Surfaces.configure(pane.material_override, "glass")
 						glow.append(pane.material_override)
 						b.call(roof, Vector3(x + dx, y, -2 + face * 3.12), Vector3(0.08, 1.73, 0.08), "f4e4c6")
 					var bx = x + (-2.6 if level % 2 else 2.6)
@@ -178,23 +189,21 @@ func update(g, m, place):
 		clock = -1
 	if clock == m: return
 	clock = m
-	var hour = fmod(m, 1440) / 60.0
-	var day = smoothstep( - 0.2, 0.32, sin((hour - 6) * PI / 12))
-	var dusk = 1 - absf(2 * day - 1)
-	var state = [0, 1, 0, 2, 1, 0, 2, 0, 0, 1, 2][int(m / 240) % 11]
+	var schedule := [0, 1, 0, 2, 1, 0, 2, 0, 0, 1, 2]
+	var slot := int(m / 240)
+	var state: int = schedule[posmod(slot, schedule.size())]
+	var prior: int = schedule[posmod(slot - 1, schedule.size())]
+	var visual_cloud := lerpf(prior, state, smoothstep(0.0, 12.0, float(posmod(m, 240))))
 	weather = ["Ясно", "Облачно", "Дождь"][state]
-	var sun = g.get_node("Sun")
-	sun.rotation_degrees = Vector3(-15 - 55 * day, hour * 15 - 180, 0)
-	sun.light_energy = day * (0.57 - 0.13 * state)
-	sun.light_color = Color("fff4df").lerp(Color("ff9955"), dusk)
-	var env = g.camera.environment
-	env.ambient_light_energy = 0.45 + 0.04 * day
-	env.ambient_light_color = Color("93afef").lerp(Color("fff7ec"), day)
-	env.background_color = Color("19274d").lerp(Color("a9ddea"), day).lerp(Color("f39473"), dusk * 0.7)
-	for l in lamps:
-		l.visible = day < 0.95
-		l.light_energy = 2.3 * (1 - day)
+	var quality: Dictionary = g.graphics_settings.values
+	var lighting := SkyLight.sample(m, visual_cloud)
+	SkyLight.exterior(g.get_node("Sun"), g.camera.environment, lighting, quality)
+	var budget: int = [0, 2, 4][quality.lighting]
+	for i in range(lamps.size()):
+		var night: float = lighting.night
+		lamps[i].visible = i < budget and night > 0.06
+		lamps[i].light_energy = 1.8 * night
 	for mat in glow:
 		mat.emission_enabled = true
-		mat.emission = Color("ffbf64") * (1 - day)
+		mat.emission = Color("ffd4a1") * lighting.night * 0.57
 	rain.emitting = state == 2 and rain_count > 0

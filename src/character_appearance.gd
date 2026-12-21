@@ -49,8 +49,8 @@ static func decode(look, raw, palette: Array = DEFAULT_PALETTE, age: int = 24) -
 
 static func level(mode: String, distance: float, shadows: int = 1) -> int:
 	var quality: String = mode if mode != "custom" else ["low", "medium", "high"][clampi(shadows, 0, 2)]
-	if quality == "low": return 1 if distance < 8.0 else 2
-	if quality == "high": return 0 if distance < 14.0 else (1 if distance < 24.0 else 2)
+	if quality in ["minimum", "low"]: return 1 if distance < 8.0 else 2
+	if quality in ["high", "ultra"]: return 0 if distance < 14.0 else (1 if distance < 24.0 else 2)
 	return 0 if distance < 9.0 else (1 if distance < 17.0 else 2)
 
 ## Uniform is cosmetic and never written over style or purchased wardrobe.

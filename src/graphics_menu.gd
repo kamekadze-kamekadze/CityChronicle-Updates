@@ -1,17 +1,18 @@
 extends VBoxContainer
 const Graphics = preload("res://graphics_settings.gd")
-const MODES = ["low", "medium", "high", "custom"]
+const MODES = ["minimum", "low", "medium", "high", "ultra", "custom"]
 var settings: Graphics
 var preset := OptionButton.new()
 var details := VBoxContainer.new()
 var fields := {}
+var options := {}
 var feedback := Label.new()
 var scroll := ScrollContainer.new()
 var measurement := Button.new()
 
 func build(profile: Graphics):
 	settings = profile
-	for title in ["Низкий", "Средний", "Высокий", "Пользовательский"]: preset.add_item(title)
+	for title in ["Минимальный", "Низкий", "Средний", "Высокий", "Ультра", "Пользовательский"]: preset.add_item(title)
 	preset.custom_minimum_size.y = 46
 	add_child(preset)
 	preset.item_selected.connect(func(i): settings.choose(MODES[i]))
@@ -31,11 +32,17 @@ func build(profile: Graphics):
 		label.text = field[0]
 		details.add_child(label)
 		var option := OptionButton.new()
-		for title in field[1]: option.add_item(title)
+		var offered := []
+		for i in range(field[1].size()):
+			var value: int = field[2][i]
+			if key == "fps" and not settings.supports_fps(value): continue
+			offered.append(value)
+			option.add_item(field[1][i])
+		options[key] = offered
 		option.custom_minimum_size.y = 45
 		details.add_child(option)
 		fields[key] = option
-		option.item_selected.connect(func(i): settings.set_custom(key, field[2][i]))
+		option.item_selected.connect(func(i): settings.set_custom(key, offered[i]))
 		var hint := Label.new()
 		hint.text = field[3]
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -58,7 +65,7 @@ func sync():
 	preset.select(MODES.find(settings.mode))
 	scroll.visible = settings.mode == "custom"
 	for key in fields:
-		fields[key].select(Graphics.FIELDS[key][2].find(settings.values[key]))
+		fields[key].select(options[key].find(settings.effective_fps() if key == "fps" else settings.values[key]))
 	feedback.text = "Не удалось записать настройки." if settings.last_error != OK else ""
 
 func estimate():
