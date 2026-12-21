@@ -31,13 +31,16 @@ while read -r script name; do
 done <<'TESTS'
 company_account_0463 CityChronicle-QA-Company-Account
 company_host_0463 CityChronicle-QA-Company-0463
+business_app_0463 CityChronicle-QA-Business-Phone-0463
+coffee_shift_visual_0463 CityChronicle-QA-Coffee-Shift-0463
+stair_grid_0463 CityChronicle-QA-Stair-Grid-0463
 workforce_0463 CityChronicle-QA-Workforce-0463
 business_pilot_045 CityChronicle-QA-Business-045
 commercial_host_0461 CityChronicle-QA-Commercial-0461
 commercial_ui_0461 CityChronicle-QA-Commercial-UI-0461
 network_lan_039 CityChronicle-QA-039
 phone_043 CityChronicle-QA-Phone-043
-phone_economy_045 CityChronicle-QA-Phone-Economy-045
+phone_economy_045 CityChronicle-QA-Economy-Phone-045
 stairs_builder_0462 CityChronicle-QA-Stairs-0462
 property_preview_render_0462 CityChronicle-QA-Property-Preview-0462
 TESTS
