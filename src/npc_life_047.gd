@@ -468,7 +468,7 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 		if retries.has(key) or (closed(context,goal) and task not in HOME_TASKS): continue
 		# Completing a discretionary action must not masquerade as a fresh choice
 		# at the same location. A real next destination may still be nearby.
-		if task in DISCRETIONARY and task == a.task and goal == a.place: continue
+		if task in DISCRETIONARY and goal == a.place and (task == a.task or a.task == "wait"): continue
 		var is_private := private_shift(a,goal)
 		var pool := Capacity.pool(task,goal,is_private)
 		var available := 1
