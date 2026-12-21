@@ -62,4 +62,5 @@ func _initialize() -> void:
 		print(id + " instances=" + str(meshes.size()) + " indexed-triangles=" + str(tris) + " artificial-lights=" + str(lamps.get_child_count()))
 		n.queue_free()
 	await process_frame
+	if invalid == 0: print("PASS apartment, café, house and street geometry, materials, cutaway and fixtures")
 	quit(0 if invalid == 0 else 1)
