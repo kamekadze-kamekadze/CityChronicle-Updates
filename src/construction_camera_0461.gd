@@ -23,7 +23,6 @@ var inspecting := false
 var camera := Camera3D.new()
 var viewport := SubViewport.new()
 var blocks := MultiMeshInstance3D.new()
-var grid_surfaces := MultiMeshInstance3D.new()
 var fingers: Dictionary = {}
 var pointer_drag := false
 var ground_mask := ""
@@ -61,28 +60,18 @@ func _ready() -> void:
 	camera.near = 0.2
 	camera.far = 85.0
 	camera.current = true
+	blocks.name = "GridAndStructure"
 	viewport.add_child(blocks)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = true
 	var box := BoxMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	box.material = mat
+	var material := ShaderMaterial.new()
+	material.shader = GRID_SHADER
+	box.material = material
 	mm.mesh = box
 	blocks.multimesh = mm
-	grid_surfaces.name = "GridSurfaces"
-	viewport.add_child(grid_surfaces)
-	var grid_mesh := MultiMesh.new()
-	grid_mesh.transform_format = MultiMesh.TRANSFORM_3D
-	grid_mesh.use_colors = true
-	var cell_mesh := BoxMesh.new()
-	var cell_material := ShaderMaterial.new()
-	cell_material.shader = GRID_SHADER
-	cell_mesh.material = cell_material
-	grid_mesh.mesh = cell_mesh
-	grid_surfaces.multimesh = grid_mesh
 	viewport.add_child(stair_overlay)
 	var overlay := MultiMesh.new()
 	overlay.transform_format = MultiMesh.TRANSFORM_3D
@@ -246,9 +235,7 @@ func set_context(plan: Dictionary, layout: Dictionary) -> void:
 func set_stair_tint(color: Color) -> void:
 	if stair_color == color: return
 	stair_color = color
-	_update_grid()
-	_update_stairs()
-	_request_frame()
+	_rebuild()
 
 func set_plan(ground: String, upper: String = "", stairs: Array = [], allowed: bool = true, tint: Color = Color.TRANSPARENT) -> void:
 	var color := stair_color if tint.a == 0.0 else tint
@@ -298,13 +285,15 @@ func _rebuild() -> void:
 		for box in context_items:
 			var point := box.get_center()
 			_box(items, Vector3(point.x, 0.25, point.y), Vector3(box.size.x, 0.5, box.size.y), Color("a57259"))
+	items.append_array(_grid_draw_items())
 	_apply_mesh(blocks.multimesh, items)
-	_update_grid()
 	_update_stairs()
 	_request_frame()
 
 func _grid_tile(items: Array, cell: Vector2i, height: float, thickness: float, tint: Color) -> void:
-	_box(items, Vector3(cell.x + 0.5, height - thickness * 0.5, cell.y + 0.5), Vector3(0.998, thickness, 0.998), tint)
+	var shape := Transform3D(Basis.from_scale(Vector3(0.998, thickness, 0.998)),
+		Vector3(cell.x + 0.5, height - thickness * 0.5, cell.y + 0.5))
+	items.append([shape, Color(tint, 1.0), 0.5 if tint.a >= 0.5 else 1.0])
 
 
 func _grid_draw_items() -> Array:
@@ -339,16 +328,14 @@ func _grid_draw_items() -> Array:
 	return items
 
 
-func _update_grid() -> void:
-	if grid_surfaces.multimesh == null: return
-	_apply_mesh(grid_surfaces.multimesh, _grid_draw_items())
-
-
 func _apply_mesh(mesh: MultiMesh, items: Array) -> void:
 	mesh.instance_count = items.size()
 	for i in items.size():
 		mesh.set_instance_transform(i, items[i][0])
 		mesh.set_instance_color(i, items[i][1])
+		if mesh.use_custom_data:
+			var kind: float = items[i][2] if items[i].size() > 2 else 0.0
+			mesh.set_instance_custom_data(i, Color(kind, 0.0, 0.0, 0.0))
 
 func _beam(items: Array, a: Vector3, b: Vector3, thickness: float, tint: Color) -> void:
 	var delta := b - a

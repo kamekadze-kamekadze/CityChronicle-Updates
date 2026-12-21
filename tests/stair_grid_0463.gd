@@ -25,8 +25,8 @@ func run() -> void:
 	var a = camera_view.viewport.get_instance_id()
 	check(camera_view.viewport.size == Vector2i(480, 300), "phone-sized grid renders without forced half-resolution")
 	check(camera_view.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR, "no nearest-neighbor upsampling")
-	var floor_grid: MultiMeshInstance3D = camera_view.viewport.get_node_or_null("GridSurfaces")
-	check(is_instance_valid(floor_grid), "separate depth-tested procedural cell surfaces")
+	var floor_grid: MultiMeshInstance3D = camera_view.viewport.get_node_or_null("GridAndStructure")
+	check(is_instance_valid(floor_grid), "depth-tested procedural cells use the existing batched geometry")
 	var points: Array[Vector2i] = []
 	camera_view.cell_selected.connect(func(cell: Vector2i): points.append(cell))
 	camera_view.placement_enabled = true
@@ -50,7 +50,7 @@ func run() -> void:
 	check(camera_view.viewport.size == Vector2i(480, 300), "back to native resolution at phone size")
 	if is_instance_valid(floor_grid):
 		var mm := floor_grid.multimesh
-		check(mm.use_colors and mm.mesh.surface_get_material(0) is ShaderMaterial, "cells share one procedural batch")
+		check(mm.use_colors and mm.use_custom_data and mm.mesh.surface_get_material(0) is ShaderMaterial, "cells share one procedural batch")
 		for status in [Color("66e7ac"), Color("ff716c"), Color("ffcf71")]:
 			camera_view.set_stair_tint(status)
 			var count := 0
