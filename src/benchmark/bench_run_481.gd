@@ -11,6 +11,7 @@ static func statistics(data: PackedFloat64Array) -> Dictionary:
 		"fps": 1000.0 * data.size() / maxf(0.001, sum),
 		"p95_ms": sorted[ceili(data.size() * 0.95) - 1]}
 	if data.size() >= 100:
+		result.p99_ms = sorted[ceili(data.size() * 0.99) - 1]
 		var k := maxi(1, ceili(sorted.size() / 100.0))
 		var tail := 0.0
 		for i in range(sorted.size() - k, sorted.size()): tail += sorted[i]
@@ -47,11 +48,16 @@ static func device() -> Dictionary:
 
 static func render_counters(view: Viewport) -> Dictionary:
 	var video := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
+	var memory := int(OS.get_static_memory_usage())
+	var cpu := float(RenderingServer.viewport_get_measured_render_time_cpu(view.get_viewport_rid()))
+	var gpu := float(RenderingServer.viewport_get_measured_render_time_gpu(view.get_viewport_rid()))
 	return {
 		"draws": view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		"objects": view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
 		"primitives": view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
-		"godot_static_bytes": OS.get_static_memory_usage(),
+		"godot_static_bytes": memory if memory > 0 else null,
+		"render_cpu_ms": cpu if cpu > 0.0 else null,
+		"render_gpu_ms": gpu if gpu > 0.0 else null,
 		"gpu_bytes": video if video > 0 else null,
 	}
 

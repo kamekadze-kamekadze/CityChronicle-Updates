@@ -1,18 +1,19 @@
 extends Node3D
 const Bench = preload("res://benchmark/bench_run_481.gd")
-const NativeMetrics = preload("res://benchmark/android_metrics_481.gd")
+const Inspection = preload("res://benchmark/inspection_482.gd")
+const LabLight = preload("res://benchmark/lighting_482.gd")
 const Profile = preload("res://benchmark/render_profiles_481.gd")
 const Interface = preload("res://interface_theme.gd")
 const Lighting = preload("res://visual_lighting_048.gd")
 const ASSET_DIR := "res://benchmark/"
-const TARGETS := ["street", "house", "cafe", "cafe_inner", "bus", "bus_inner", "taxi", "taxi_inner", "actor", "face", "apartment", "living", "kitchen", "bedroom", "bathroom"]
-const TITLES := ["Улица", "Жилой дом", "Кофейня", "В кафе", "Автобус", "Салон автобуса", "Такси", "Салон такси", "Персонаж", "Лицо", "Квартира", "Гостиная", "Кухня", "Спальня", "Ванная"]
+const TARGETS := ["street", "house", "cafe", "cafe_inner", "bus", "bus_inner", "taxi", "taxi_inner", "actor", "face", "apartment", "living", "kitchen", "bedroom", "bathroom"] + Inspection.IDS
+const TITLES := ["Улица", "Жилой дом", "Кофейня", "В кафе", "Автобус", "Салон автобуса", "Такси", "Салон такси", "Персонаж", "Лицо", "Квартира", "Гостиная", "Кухня", "Спальня", "Ванная"] + Inspection.LABELS
 const HOURS := [325, 450, 720, 965, 1095, 1350]
 const TIME_NAMES := ["Рассвет", "Утро", "День", "Вечер", "Закат", "Ночь"]
 const TEST_TARGETS := ["house", "cafe", "bus", "taxi", "actor", "apartment"]
 const COMPLEX := ["street", "house", "cafe_inner", "bus", "taxi", "actor", "apartment", "living", "street", "street"]
 const POS := {"house": Vector3(-10,0,-7), "cafe": Vector3(6,0,-7), "bus": Vector3(-5,0,5.0), "taxi": Vector3(4,0,7.8), "actor": Vector3(2,0,0.6), "apartment": Vector3(0,0,-58)}
-const REPORT_PATH := "user://cc_graphics_lab_481_latest.json"
+const REPORT_PATH := "user://cc_graphics_lab_482_latest.json"
 var assets := {}
 var originals := {}
 var lights: Array[Light3D] = []
@@ -84,11 +85,29 @@ var actor_full: Node3D
 var actor_low: Node3D
 var active_actor: Node3D
 var capture_id := 0
+var old_model: Node3D
+var comparison_id := ""
+var legacy_script: Script
+var comparison_button: Button
+var elapsed_load_ms := {}
+var is_limits := false
+var stage_data := {}
+var stage_results := {}
+var previous_profile := 2
+var previous_settings := {}
+var was_timing := false
+var render_id: RID
+var probe_indoor := false
+var probe_dark := false
 
 func _ready():
 	renderer = str(RenderingServer.get_current_rendering_method())
 	diag = Bench.device()
 	var vp := get_viewport()
+	render_id = vp.get_viewport_rid()
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.viewport_set_measure_render_time(render_id,true)
+		was_timing = true
 	previous_view = {"scale":vp.scaling_3d_scale, "aa":vp.msaa_3d, "fps":Engine.max_fps}
 	baseline_atlas = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",4096))
 	add_child(camera)
@@ -116,6 +135,7 @@ func _ready():
 
 func _exit_tree():
 	if previous_view.is_empty(): return
+	if was_timing: RenderingServer.viewport_set_measure_render_time(render_id,false)
 	var vp := get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = previous_view.scale
@@ -125,7 +145,8 @@ func _exit_tree():
 	if is_instance_valid(reflections) and reflections.get_parent() == null: reflections.free()
 
 func _asset(script_name: String, method: String, id: String):
-	var path := ASSET_DIR + script_name + "_481.gd"
+	var path := _generation_path(script_name)
+	var since := Time.get_ticks_usec()
 	if not ResourceLoader.exists(path): return
 	var script = load(path)
 	if script == null or not script.has_method(method): return
@@ -137,6 +158,11 @@ func _asset(script_name: String, method: String, id: String):
 	model.position = POS.get(id,Vector3.ZERO)
 	originals[id] = model.position
 	_scan(model)
+	elapsed_load_ms[id] = float(Time.get_ticks_usec() - since) / 1000.0
+
+func _generation_path(kind: String) -> String:
+	var new := ASSET_DIR + kind + "_482.gd"
+	return new if ResourceLoader.exists(new) else ASSET_DIR + kind + "_481.gd"
 
 func _scan(node: Node):
 	if node is Light3D: lights.append(node)
@@ -152,9 +178,9 @@ func _load_scene():
 	_asset("vehicles","build_bus","bus")
 	_asset("vehicles","build_taxi","taxi")
 	_asset("character","build","actor")
-	mode_flags.vehicles = load(ASSET_DIR + "vehicles_481.gd") if assets.has("bus") else null
-	mode_flags.actor = load(ASSET_DIR + "character_481.gd") if assets.has("actor") else null
-	mode_flags.arch = load(ASSET_DIR + "architecture_481.gd") if assets.has("house") else null
+	mode_flags.vehicles = load(_generation_path("vehicles")) if assets.has("bus") else null
+	mode_flags.actor = load(_generation_path("character")) if assets.has("actor") else null
+	mode_flags.arch = load(_generation_path("architecture")) if assets.has("house") else null
 	if mode_flags.actor != null:
 		actor_full = assets.actor
 		actor_low = mode_flags.actor.build(false)
@@ -230,6 +256,7 @@ func _make_ui():
 	_select(top,pick_preset,Profile.LABELS,preset,_preset_selected)
 	_select(top,pick_time,TIME_NAMES,selected_clock,func(i): if not is_benchmark_running(): _time(i))
 	_button(top,"Графика",func(): panel.visible = not panel.visible)
+	comparison_button = _button(top,"Сравнить 0.4.8.1",func(): _use_legacy(not is_instance_valid(old_model)))
 	_button(top,"Фото",_photo)
 	_button(top,"Кадр",func(): _screenshot(false))
 	_button(top,"Свет в квартире",func(): if not is_benchmark_running(): interior_lamps = not interior_lamps; _lights())
@@ -255,6 +282,7 @@ func _make_ui():
 	_select(actions,pick_duration,["1 мин","5 мин","15 мин","30 мин"],0,func(_i): pass)
 	_button(actions,"Пуск",func(): start_benchmark(pick_run.selected == 0,Bench.DURATIONS[pick_duration.selected]))
 	_button(actions,"Стоп",stop_benchmark)
+	_button(actions,"Максимальный потенциал GPU",func(): _confirm_load(_start_limit))
 	_button(actions,"Данные телефона",_show_device)
 	_button(actions,"Копировать JSON",_copy_report)
 	_button(actions,"Метрики",func(): monitor.visible = not monitor.visible)
@@ -379,6 +407,7 @@ func _set_value(key: String, value: int):
 
 func _safe():
 	stop_benchmark()
+	_use_legacy(false)
 	for key in load_counts: load_counts[key] = 1
 	_clear_extras()
 	_set_preset(2)
@@ -404,7 +433,7 @@ func _rebuild_extras():
 	_clear_extras()
 	for category in load_counts:
 		if not assets.has(category): continue
-		for i in range(1,load_counts[category]):
+		for i in range(2 if category in ["house","bus"] else 1,load_counts[category]):
 			var template: Node3D = assets[category]
 			if category == "house" and i % 2 == 1 and assets.has("cafe"): template = assets.cafe
 			if category == "bus" and i % 2 == 1 and assets.has("taxi"): template = assets.taxi
@@ -456,13 +485,16 @@ func _apply():
 	var want_normal: bool = quality.detail > 0
 	if road_texture != tex or road_mat.normal_enabled != want_normal:
 		var color_path := ASSET_DIR + "ground/color_%d.jpg" % tex
-		var norm_path := ASSET_DIR + "ground/normal_%d.jpg" % tex
+		var norm_path := ASSET_DIR + "ground/normal_%d.jpg" % mini(tex,2048)
 		road_mat.albedo_texture = load(color_path) if ResourceLoader.exists(color_path) else null
 		road_mat.normal_enabled = want_normal and ResourceLoader.exists(norm_path)
 		road_mat.normal_texture = load(norm_path) if road_mat.normal_enabled else null
 		road_mat.normal_scale = 0.37
 		road_texture = tex
-	for obj in marked_details: obj.visible = quality.detail >= int(obj.get_meta("lod_detail",1))
+	for obj in marked_details:
+		if is_instance_valid(obj): obj.visible = quality.detail >= int(obj.get_meta("lod_detail",1))
+	_visibility()
+	_refresh_legacy(true)
 	_time(selected_clock)
 	_sync_knobs()
 
@@ -481,33 +513,46 @@ func _time(idx: int):
 		environment.ambient_light_color = Color("aebbd3").lerp(Color("e2eaf0"), 1.0 - state.night)
 		sun.light_energy = state.direct * 0.50
 		sun.visible = sun.light_energy > 0.01
+	LabLight.room(environment,sun,state,inside,interior_lamps)
+	if is_instance_valid(reflections) and quality.reflection > 0:
+		var indoor := _in_apartment()
+		var dark: bool = state.night > 0.65
+		reflections.intensity = 0.50 if dark else 0.72
+		if indoor != probe_indoor or dark != probe_dark:
+			reflections.position = Vector3(0,1.7,-58.0) if indoor else Vector3(0,2.2,5.5)
+			reflections.size = Vector3(13,5,10) if indoor else Vector3(35,13,21)
+			probe_indoor = indoor
+			probe_dark = dark
 	if mode_flags.arch != null:
 		if assets.has("house"): mode_flags.arch.tint_windows(assets.house,state.night)
 		if assets.has("cafe"): mode_flags.arch.tint_windows(assets.cafe,state.night)
+	_refresh_legacy(false)
 	_lights()
 
 func _in_apartment() -> bool:
-	return scene_name in ["apartment","living","kitchen","bedroom","bathroom"]
+	return _target_asset(scene_name) == "apartment"
 
 func _lights():
 	var night: bool = HOURS[selected_clock] > 1100 or HOURS[selected_clock] < 380
 	var chosen := 0
+	var shadow_budget := 1 if quality.detail >= 2 and _in_apartment() else (1 if preset==5 and night else 0)
 	if mode_flags.arch != null and assets.has("apartment"):
 		var day: float = 1.0 - Lighting.sample(HOURS[selected_clock],0.23).night
 		mode_flags.arch.set_lighting(assets.apartment,_in_apartment() and interior_lamps, day if _in_apartment() else 0.0)
-	for light in lights:
+	for light in LabLight.fixture_order(lights,target):
 		if not is_instance_valid(light): continue
 		var inside := light.global_position.z < -38
 		var in_cafe: bool = light.is_in_group("benchmark_cafe_light") or assets.has("cafe") and assets.cafe.is_ancestor_of(light)
-		if "Window" in str(light.name) or str(light.name).begins_with("HeadlampBeam") or str(light.name).begins_with("BusInteriorLight"):
+		if "Window" in str(light.name) or LabLight.is_vehicle(light):
 			continue
 		var live: bool = ((inside and _in_apartment() and interior_lamps) or (not inside and not _in_apartment() and (night or (in_cafe and scene_name == "cafe_inner")))) and chosen < int(quality.lights)
 		light.visible = live
 		if live:
 			chosen += 1
-			light.shadow_enabled = quality.detail >= 2 and chosen <= 2
+			light.shadow_enabled = chosen <= shadow_budget
 
 func _target_asset(name: String) -> String:
+	if Inspection.CAMERAS.has(name): return Inspection.CAMERAS[name][0]
 	if name == "face": return "actor"
 	if name in ["living","kitchen","bedroom","bathroom"]: return "apartment"
 	return name.get_slice("_",0)
@@ -516,16 +561,20 @@ func _has_target(name: String) -> bool:
 	return name == "street" or assets.has(_target_asset(name))
 
 func _visibility():
-	var only := _target_asset(scene_name) if isolated_run and scene_name != "street" else ""
+	var only := _target_asset(scene_name) if (isolated_run or is_instance_valid(old_model)) and scene_name != "street" else ""
 	for id in assets:
-		assets[id].visible = (only.is_empty() or id == only) and (_in_apartment() == (id == "apartment"))
+		assets[id].visible = (only.is_empty() or id == only) and (_in_apartment() == (id == "apartment")) and not (is_instance_valid(old_model) and id == comparison_id)
 	for x in extras: x.visible = scene_name == "street" and only.is_empty()
+	if scene_name == "street" and (load_counts.house > 1 or load_counts.bus > 1 or load_counts.actor > 1):
+		if assets.has("cafe") and load_counts.house == 1: assets.cafe.hide()
+		if assets.has("taxi") and load_counts.bus == 1: assets.taxi.hide()
 	if active_actor != null:
-		actor_full.visible = active_actor == actor_full and not _in_apartment() and (only.is_empty() or only=="actor")
-		actor_low.visible = active_actor == actor_low and not _in_apartment() and (only.is_empty() or only=="actor")
+		actor_full.visible = active_actor == actor_full and comparison_id != "actor" and not _in_apartment() and (only.is_empty() or only=="actor")
+		actor_low.visible = active_actor == actor_low and comparison_id != "actor" and not _in_apartment() and (only.is_empty() or only=="actor")
 
 func set_target(name: String) -> bool:
 	if not TARGETS.has(name) or not _has_target(name): return false
+	if is_instance_valid(old_model) and _target_asset(name) != comparison_id: _drop_legacy()
 	scene_name = name
 	pick_target.select(TARGETS.find(name))
 	for key in assets:
@@ -561,7 +610,7 @@ func set_target(name: String) -> bool:
 		"actor":
 			target = POS.actor + Vector3(0,0.95,0); view_axis = Vector3(0.36,0.22,3.2)
 		"face":
-			target = POS.actor + Vector3(0,1.63,0.028); view_axis = Vector3(0.045,0.03,0.46)
+			target = POS.actor + Vector3(0,1.61,0.028); view_axis = Vector3(0.045,0.03,0.52)
 		"apartment":
 			target = POS.apartment + Vector3(0,0.85,0); view_axis = Vector3(8,13,11)
 		"living":
@@ -572,6 +621,10 @@ func set_target(name: String) -> bool:
 			target = POS.apartment + Vector3(-4.25,0.92,-2.65); view_axis = Vector3(1.6,2.3,3.6)
 		"bathroom":
 			target = POS.apartment + Vector3(4.35,0.89,-2.75); view_axis = Vector3(0.5,1.6,3.1)
+	if Inspection.CAMERAS.has(name):
+		var pose: Array = Inspection.CAMERAS[name]
+		target = POS[pose[0]] + pose[1]
+		view_axis = pose[2]
 	orbit_range = view_axis.length()
 	orbit_azimuth = atan2(view_axis.x,view_axis.z)
 	orbit_elevation = asin(view_axis.normalized().y)
@@ -660,7 +713,14 @@ func _screenshot(preserve_hidden: bool):
 	note.text = "Кадр сохранён: " + path.get_file() if okay else "Не удалось сохранить кадр."
 
 func _poll_android():
-	device_metrics = NativeMetrics.sample()
+	var metrics = load(_generation_path("android_metrics"))
+	var previous := device_metrics
+	device_metrics = metrics.sample()
+	if metrics.has_method("process_cpu_one_core_pct"):
+		device_metrics.cpu_pct_one_core = metrics.process_cpu_one_core_pct(previous,device_metrics)
+	diag["process_cpu_pct_one_core"] = device_metrics.get("cpu_pct_one_core")
+	diag["gpu_utilization_pct"] = device_metrics.get("gpu_utilization_pct")
+	diag["temperature_c"] = device_metrics.get("temperature_c")
 	if device_metrics.get("vulkan_supported") != null and diag.driver != "vulkan":
 		diag.vulkan = "поддерживается" if device_metrics.vulkan_supported else "не заявлен устройством"
 	if device_metrics.get("total_memory_bytes") != null: diag.physical_memory_bytes = device_metrics.total_memory_bytes
@@ -703,7 +763,8 @@ func start_benchmark(complex: bool, minutes: int):
 	last_measure_second = -1
 	measured.clear()
 	snapshots.clear()
-	run_initial = {"start_scene":scene_name,"start_time":selected_clock, "lamp":interior_lamps, "quality":quality.duplicate(),"load":load_counts.duplicate(),"preset":preset}
+	stage_results.clear()
+	run_initial = {"asset_load_ms":elapsed_load_ms.duplicate(),"version":"0.4.8.1" if is_instance_valid(old_model) else "0.4.8.2","start_scene":scene_name,"start_time":selected_clock, "lamp":interior_lamps, "quality":quality.duplicate(),"load":load_counts.duplicate(),"preset":preset}
 	note.text = "Тест запущен. Нажмите «Стоп», чтобы прервать."
 
 func stop_benchmark():
@@ -713,12 +774,20 @@ func stop_benchmark():
 func _finish(status: String):
 	var plan := run_initial
 	var results := Bench.statistics(measured)
-	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.1","state":status,
+	_flush_stage()
+	var limit_run := is_limits
+	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.2","per_stage":stage_results.duplicate(true),"stepped_gpu":limit_run,"state":status,
 		"duration_sec":lab_clock-run_started,"plan":plan,"route":stages.duplicate(), "render":diag.duplicate(),
 		"measures":results,"series":snapshots.duplicate(),"sample_limit":Bench.MAX_SAMPLES}
 	run_started = -1.0
 	run_stage = -1
+	is_limits = false
 	isolated_run = false
+	if limit_run:
+		preset = previous_profile if previous_profile < 5 else 2
+		quality = previous_settings.duplicate() if previous_profile < 5 else Profile.defaults(2)
+		pick_preset.select(preset)
+		_apply()
 	_visibility()
 	var error := Bench.save_report(REPORT_PATH,last_report)
 	if plan.has("lamp"): interior_lamps = plan.lamp
@@ -739,11 +808,14 @@ func _animate(seconds: float, stage_time: float):
 		if mode_flags.vehicles != null and mode_flags.vehicles.has_method("pose"):
 			mode_flags.vehicles.pose(vehicle,seconds,moving,doors or is_benchmark_running() and fmod(stage_time,4.0) > 2.5,night)
 	if active_actor != null and mode_flags.actor != null and mode_flags.actor.has_method("pose"):
-		var mode := actor_move if animation and scene_name != "face" else "idle"
+		var mode := actor_move if animation and scene_name in ["street","actor"] else "idle"
 		if scene_name=="street" and mode in ["walk","run"]:
 			active_actor.position.x = originals.actor.x + sin(seconds*0.42)*3.6
 			active_actor.rotation.y = PI*0.5 if cos(seconds*0.42) > 0.0 else -PI*0.5
 		mode_flags.actor.pose(active_actor,seconds,mode)
+	if is_instance_valid(old_model):
+		if comparison_id == "actor": legacy_script.pose(old_model,seconds,"idle")
+		elif comparison_id in ["bus","taxi"]: legacy_script.pose(old_model,seconds,false,doors,night)
 
 func _process(dt: float):
 	var now := Time.get_ticks_usec()
@@ -764,7 +836,10 @@ func _process(dt: float):
 			var stage := mini(stages.size()-1,int(age / interval))
 			stage_time = fmod(age,interval)
 			if stage != run_stage:
+				_flush_stage()
 				run_stage = stage
+				if is_limits and not _limit_stage(stage): return
+				stage_data = {"name":stages[stage],"profile":preset,"model":"0.4.8.1" if is_instance_valid(old_model) else "0.4.8.2","frames":PackedFloat64Array(),"quality":quality.duplicate()}
 				var desired: String = stages[stage]
 				if not set_target(desired): set_target("street")
 				base_azimuth = orbit_azimuth
@@ -777,7 +852,9 @@ func _process(dt: float):
 			if stage_time > 0.75:
 				orbit_azimuth = base_azimuth + sin(stage_time * 0.30) * 0.42
 				_place_camera()
-				if elapsed_ms>0.0 and measured.size()<Bench.MAX_SAMPLES: measured.append(elapsed_ms)
+				if elapsed_ms>0.0 and measured.size()<Bench.MAX_SAMPLES:
+					measured.append(elapsed_ms)
+					if stage_data.has("frames"): stage_data.frames.append(elapsed_ms)
 			var second := floori(age)
 			if last_measure_second != second:
 				last_measure_second = second
@@ -790,7 +867,7 @@ func _process(dt: float):
 						_set_preset(0)
 						return
 				var point := Bench.render_counters(get_viewport())
-				point.merge({"second":second,"stage":stage,"target":scene_name,"scale":get_viewport().scaling_3d_scale, "frame_ms":elapsed_ms, "pss_bytes":device_metrics.get("pss_bytes"), "thermal_status":device_metrics.get("thermal_status")})
+				point.merge({"second":second,"stage":stage,"target":scene_name,"scale":get_viewport().scaling_3d_scale, "frame_ms":elapsed_ms, "pss_bytes":device_metrics.get("pss_bytes"), "rss_bytes":device_metrics.get("rss_bytes"), "thermal_status":device_metrics.get("thermal_status"),"fps_cap":Engine.max_fps, "vsync":DisplayServer.window_get_vsync_mode(), "profile":preset})
 				snapshots.append(point)
 	_animate(animation_clock,stage_time)
 	if lab_clock-last_monitor < 0.45: return
@@ -800,10 +877,104 @@ func _process(dt: float):
 	var counters := Bench.render_counters(get_viewport())
 	var fps := Engine.get_frames_per_second()
 	var suffix := "  ·  Тест %d/%d с" % [int(lab_clock-run_started),int(run_seconds)] if is_benchmark_running() else ""
-	monitor.text = "%s · %d FPS · ср %s · 1%% Low %s · кадр %.1f мс · P95 %s мс\nDraw %d · объектов %d · примитивов %d · Godot %.1f МиБ · VRAM %s МиБ%s%s" % [
-		renderer, fps, Bench.format_value(stats.get("fps")), Bench.format_value(stats.get("one_pct_low")),elapsed_ms,Bench.format_value(stats.get("p95_ms")),
-		counters.draws,counters.objects,counters.primitives, float(counters.godot_static_bytes)/1048576.0,
-		Bench.format_value(float(counters.gpu_bytes)/1048576.0 if counters.gpu_bytes != null else null),suffix, " · PSS %s МиБ · Thermal %s" % [Bench.format_value(float(device_metrics.pss_bytes)/1048576.0 if device_metrics.get("pss_bytes") != null else null), str(device_metrics.get("thermal_status","н/д"))] if OS.get_name()=="Android" else ""]
+	var memory = counters.godot_static_bytes
+	var video = counters.gpu_bytes
+	var pss = device_metrics.get("pss_bytes")
+	var rss = device_metrics.get("rss_bytes")
+	var thermal = device_metrics.get("thermal_status")
+	monitor.text = "%s · %d FPS · ср %s · 1%% Low %s · P95 %s · P99 %s мс%s\nDraw %d · примитивов %d · CPU/GPU рендера %s/%s мс · учёт GPU %s МиБ\nGodot %s · PSS %s · RSS %s МиБ · Термальный статус %s" % [
+		renderer,fps,Bench.format_value(stats.get("fps")),Bench.format_value(stats.get("one_pct_low")),
+		Bench.format_value(stats.get("p95_ms")), Bench.format_value(stats.get("p99_ms")),suffix,
+		counters.draws,counters.primitives,Bench.format_value(counters.render_cpu_ms),Bench.format_value(counters.render_gpu_ms),
+		Bench.format_value(float(video)/1048576.0 if video != null else null),Bench.format_value(float(memory)/1048576.0 if memory != null else null),
+		Bench.format_value(float(pss)/1048576.0 if pss != null else null),Bench.format_value(float(rss)/1048576.0 if rss != null else null),
+		str(thermal) if thermal != null else "н/д"]
+
+func _drop_legacy():
+	if is_instance_valid(old_model):
+		old_model.hide()
+		old_model.free()
+	old_model = null
+	legacy_script = null
+	comparison_id = ""
+	lights = lights.filter(func(l): return is_instance_valid(l))
+	marked_details = marked_details.filter(func(o): return is_instance_valid(o))
+	if is_instance_valid(comparison_button): comparison_button.text = "Сравнить 0.4.8.1"
+
+func _use_legacy(enable: bool) -> bool:
+	if is_benchmark_running(): return false
+	_drop_legacy()
+	var id := _target_asset(scene_name)
+	if enable:
+		if not id in ["house","cafe","bus","taxi","actor","apartment"]:
+			note.text = "Для сравнения выберите один из шести объектов."
+			return false
+		var asset_script = load(ASSET_DIR + ("character" if id == "actor" else "vehicles" if id in ["bus","taxi"] else "architecture") + "_481.gd")
+		var started := Time.get_ticks_usec()
+		var scene: Node3D = asset_script.build(quality.detail > 0) if id=="actor" else asset_script.call("build_"+id)
+		if scene == null: return false
+		old_model = scene
+		add_child(scene)
+		scene.position = POS[id]
+		comparison_id = id
+		elapsed_load_ms["legacy_"+id] = float(Time.get_ticks_usec()-started)/1000.0
+		_scan(scene)
+		legacy_script = asset_script
+		_refresh_legacy(true)
+		comparison_button.text = "Вернуть 0.4.8.2"
+	note.text = "Сравнение: " + ("0.4.8.1" if enable else "0.4.8.2") + " · камера и профиль не изменены."
+	_visibility()
+	_lights()
+	return true
+
+func _refresh_legacy(materials: bool):
+	if not is_instance_valid(old_model) or legacy_script == null or not comparison_id in ["house","cafe","apartment"]: return
+	if materials:
+		legacy_script.set_material_quality(old_model,mini(4,maxi(0,preset-1)),int(quality.textures))
+	if comparison_id == "cafe":
+		legacy_script.set_cafe_cutaway(old_model,scene_name=="cafe_inner")
+		if scene_name=="cafe_inner":
+			for node in old_model.get_children():
+				if node is Node3D and str(node.name).begins_with("Roof"): node.show()
+	var day := Lighting.sample(HOURS[selected_clock],0.23)
+	if comparison_id in ["house","cafe"]: legacy_script.tint_windows(old_model,day.night)
+	if comparison_id=="apartment": legacy_script.set_lighting(old_model,interior_lamps,1.0-day.night)
+
+func _flush_stage():
+	if not stage_data.has("frames"): return
+	var data := stage_data.duplicate()
+	data.erase("frames")
+	data.stats = Bench.statistics(stage_data.frames)
+	stage_results[str(run_stage)] = data
+	stage_data.clear()
+
+func _start_limit():
+	if is_benchmark_running(): return
+	_poll_android()
+	if not _headroom(): return
+	_use_legacy(false)
+	set_target("street")
+	previous_profile = preset
+	previous_settings = quality.duplicate()
+	start_benchmark(false,1)
+	if not is_benchmark_running(): return
+	is_limits = true
+	isolated_run = false
+	stages = ["street","street","street"]
+	run_seconds = 42.0
+	note.text = "Проверка GPU: три ступени по 14 секунд. «Стоп» прерывает тест."
+
+func _limit_stage(stage: int) -> bool:
+	_poll_android()
+	if not _headroom():
+		_finish("прерван перед следующей ступенью")
+		return false
+	_set_preset(3 + clampi(stage,0,2))
+	var refresh = diag.get("refresh_hz")
+	if refresh != null and float(refresh) >= 89.5:
+		quality.cap = 120 if float(refresh) >= 119.5 else 90
+		_apply()
+	return true
 
 func _notification(what: int):
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_benchmark_running():
