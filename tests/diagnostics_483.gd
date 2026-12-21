@@ -29,7 +29,7 @@ func _initialize() -> void:
 		_check(result.pss_bytes == null and result.rss_bytes == null and result.thermal_status == null and result.gpu_utilization_pct == null, "no simulated Android values")
 	_check(Metrics.sample_viewport_timing(null) == {"render_cpu_ms": null, "render_gpu_ms": null}, "missing viewport is safe")
 	if failures == 0:
-		print("diagnostics_482 PASS")
+		print("PASS 483 diagnostics")
 	quit(1 if failures else 0)
 
 func _check(condition: bool, message: String) -> void:

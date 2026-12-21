@@ -17,5 +17,5 @@ for t in "${tests[@]}"; do
   mkdir -p "$XDG_DATA_HOME"
   timeout 120 "$engine" --headless --audio-driver Dummy --path "$temp/src" --script "res://qa/$t.gd" >"$temp/$t.log" 2>&1 || { cat "$temp/$t.log"; exit 1; }
   if grep -Eq '^SCRIPT ERROR|^ERROR:|^FAIL' "$temp/$t.log"; then cat "$temp/$t.log"; exit 1; fi
-  grep '^PASS' "$temp/$t.log"
+  grep -E '^PASS| PASS$' "$temp/$t.log"
 done
