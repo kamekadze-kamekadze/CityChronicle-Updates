@@ -72,7 +72,9 @@ func set_floor(value: int) -> void:
 	_sync()
 
 func set_top(value: bool) -> void:
+	if top == value: return
 	top = value
+	_rebuild()
 	_sync()
 
 func set_inspection(value: bool) -> void:

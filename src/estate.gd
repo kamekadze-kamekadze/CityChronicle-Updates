@@ -232,7 +232,7 @@ func offer_price(num: int, record: Dictionary) -> int:
 	return 0
 
 func sale_area(num: int, record: Dictionary) -> int:
-	if record.has("tiles"): return record.tiles.count("1") * (2 if record.get("upper", false) else 1)
+	if record.has("tiles"): return area_of(record)
 	return 0 if num >= 30 else 1
 
 func sale_matches(num: int, record: Dictionary) -> bool:
@@ -630,6 +630,35 @@ func submit(op, quote = -1, offer_revision := 0, address := 0):
 	g.command(cmd)
 
 const Lots = preload("res://lots.gd")
+const ConstructionEditor = preload("res://construction_editor_0461.gd")
+const ConstructionCamera = preload("res://construction_camera_0461.gd")
+const FloorPlan = preload("res://construction_0461.gd")
+
+func area_of(record: Dictionary) -> int:
+	var ground: int = record.get("tiles", "").count("1")
+	return ground + (record.get("upper_tiles", "").count("1") if record.has("upper_tiles") else ground if record.get("upper", false) else 0)
+
+func upper_editor():
+	if n < 30 or not mine(n) or awaiting >= 0: return
+	var record: Dictionary = g.latest.estate.get(str(n), {})
+	if record.get("upper", false) or not record.has("tiles") or record.has("lease") or record.get("listed", false): return
+	var ground: Dictionary = g.me.get("plans", {}).get(str(n), Lots.plan(record.tiles))
+	var layout: Dictionary = g.me.get("layouts", {}).get(str(n), {})
+	plot_active = false
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	var editor := ConstructionEditor.new()
+	body.add_child(editor)
+	editor.back.connect(refresh)
+	editor.requested.connect(order_upper.bind(n, int(record.get("construction_revision", 0))))
+	editor.configure(ground, layout, int(g.me.cash))
+
+func order_upper(mask: String, staircase: String, address: int, revision: int):
+	if n != address or not mine(address) or awaiting >= 0 or g.moving() or not g.queue.is_empty(): return
+	awaiting = int(g.me.seq) + 1
+	g.command("estate:upper_checked:%d:%d:%s:%s" % [address, revision, mask, staircase])
+
 var bits = ""
 var prior = ""
 var plot_revision := 0
@@ -642,6 +671,7 @@ var grid_skins: Dictionary = {}
 var squares = []
 var amount_label
 var lot_buy
+var plot_camera: Control
 var warning
 var plot_active = false
 func plot():
@@ -660,9 +690,9 @@ func plot():
 	label(head, Housing.unit(n) + "    •    1 м² = 1 000 ₽", 21)
 	head.add_spacer(false)
 	btn(head, "Назад", refresh)
-	var row = HBoxContainer.new()
+	var row = HFlowContainer.new()
 	body.add_child(row)
-	row.add_theme_constant_override("separation", 24)
+	row.add_theme_constant_override("h_separation", 12)
 	var grid = GridContainer.new()
 	grid.columns = Lots.W
 	grid.add_theme_constant_override("h_separation", 3)
@@ -671,7 +701,7 @@ func plot():
 	squares.clear()
 	for i in range(Lots.W * Lots.D):
 		var b = Button.new()
-		b.custom_minimum_size = Vector2(39, 39)
+		b.custom_minimum_size = Vector2(26, 27)
 		b.pressed.connect(toggle_cell.bind(i))
 		grid.add_child(b)
 		squares.append(b)
@@ -679,6 +709,22 @@ func plot():
 	row.add_child(tools)
 	label(tools, "Расширение" if prior != "" else ("План дома" if n >= 30 else "Квартира без отделки"), 21)
 	label(tools, "Касайтесь клеток на плане.\nЗолотая клетка — вход.", 16)
+	plot_camera = ConstructionCamera.new()
+	row.add_child(plot_camera)
+	row.move_child(plot_camera, 0)
+	plot_camera.hide()
+	var camera_actions := HFlowContainer.new()
+	tools.add_child(camera_actions)
+	camera_actions.hide()
+	btn(camera_actions, "Вид сверху", plot_camera.set_top.bind(true))
+	btn(camera_actions, "Перспектива", plot_camera.set_top.bind(false))
+	btn(camera_actions, "Центр", plot_camera.reset_view)
+	btn(camera_actions, "Осмотр", func(): plot_camera.set_inspection(not plot_camera.inspecting))
+	var view_button = btn(tools, "3D-вид", func():
+		plot_camera.visible = not plot_camera.visible
+		grid.visible = not plot_camera.visible
+		camera_actions.visible = plot_camera.visible)
+	view_button.name = "DraftCamera"
 	var presets = HBoxContainer.new()
 	tools.add_child(presets)
 	for v in [Vector2i(2, 5), Vector2i(5, 5), Vector2i(10, 10)]:
@@ -756,6 +802,7 @@ func paint_grid():
 	if warning.text == "" and g.me.cash < cost: warning.text = "Не хватает %d ₽" % (cost - g.me.cash)
 	lot_buy.disabled = warning.text != ""
 	lot_buy.text = "Купить за %d ₽" % cost
+	if is_instance_valid(plot_camera): plot_camera.set_plan(bits, "", [], placement_error.is_empty())
 
 func confirm_plot():
 	if lot_buy.disabled: return
@@ -801,10 +848,11 @@ func open_mortgage():
 	if n >= 30:
 		var area: int = record.get("tiles", "").count("1") if record.has("tiles") else 25
 		price = Market.LAND + area * Lots.UNIT
-		if record.get("upper", false): price += area * Lots.UNIT
+		if record.get("upper", false):
+			price += FloorPlan.price(record.upper_tiles) if record.has("upper_tiles") else area * Lots.UNIT
 		for extra in record.get("extras", {}):
 			price += int(Market.PRICES.get(extra, 0))
-		description += " • смета земли и строительства (%d м²/этаж)" % area
+		description += " • смета земли и строительства (%d м²)" % (area_of(record) if record.has("tiles") else area)
 	else:
 		var area: int = record.get("tiles", "").count("1") if record.has("tiles") else 10
 		price = maxi(area, 1) * Lots.UNIT
@@ -839,7 +887,7 @@ func draw_property(main, center, rec):
 	var area = rec.get("tiles", "").count("1")
 	var floors = 2 if rec.get("upper", false) else 1
 	var title = "Свободный участок" if not rec else ("Ваша земля" if mine_here else "Частный участок")
-	if built: title = "%d м² • %d эт. • " % [area * floors, floors] + ("Ваш дом" if mine_here else "Дом")
+	if built: title = "%d м² • %d эт. • " % [area_of(rec), floors] + ("Ваш дом" if mine_here else "Дом")
 	label(center, Housing.address(n - 21) + "    /    " + title, 18)
 	var frame = SubViewportContainer.new()
 	frame.custom_minimum_size = Vector2(clampi(size.x - 465, 280, 490), 282)
@@ -933,7 +981,7 @@ func draw_property(main, center, rec):
 		if not busy: btn(controls, "Переехать сюда", ask.bind("move"))
 		if floors == 1:
 			btn(controls, "Расширить", plot)
-			btn(controls, "Второй этаж", inspect_part.bind("upper"))
+			btn(controls, "Второй этаж", upper_editor)
 		btn(controls, "Двор и крыша", garden_page.bind(true))
 		if not busy:
 			btn(controls, "Сдать жителю", ask.bind("npc"))
