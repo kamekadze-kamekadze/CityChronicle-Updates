@@ -45,6 +45,24 @@ static func active_lease(rec: Dictionary, now: int) -> Dictionary:
 	var lease: Dictionary = rec.get("commercial_lease", {})
 	return lease if int(lease.get("until", 0)) > now else {}
 
+static func offer(rec: Dictionary, unit: int, player_id: int, now: int) -> Dictionary:
+	var row: Array = UNITS[unit]
+	var mine := int(rec.get("owner", -1)) == player_id
+	var lease := active_lease(rec, now)
+	var leased := not lease.is_empty()
+	var city := not rec.has("owner")
+	var sale := rec.has("sale_asking")
+	return {
+		"buy": not mine and not leased and (city or sale),
+		"rent": not mine and not leased and not sale and (city or bool(rec.get("rent_listed", false))),
+		"price": int(rec.get("sale_asking", row[5])),
+		"fee": int(row[6]) * TERM,
+		"status": "Ваша аренда" if int(lease.get("tenant", -2)) == player_id else (
+			"Сдано в аренду" if leased else ("Ваш объект" if mine else (
+				"Городское предложение" if city else ("Выставлено на продажу" if sale else (
+					"Доступно для аренды" if rec.get("rent_listed", false) else "Владелец не разместил объявление"))))),
+	}
+
 static func operator(estate: Dictionary, unit: int, player_id: int, now: int) -> bool:
 	var rec := record(estate, unit)
 	var lease := active_lease(rec, now)
@@ -122,13 +140,14 @@ static func apply(p: Dictionary, action: String, world: Dictionary) -> String:
 		p.erase("tx")
 		p.erase("tz")
 		return "Вы у объекта • " + row[0]
-	var fee: int = row[6] * TERM
+	var terms := offer(rec, unit, id, now)
+	var fee: int = terms.fee
 	var sale: int = row[5]
 	match op:
 		"buy":
-			if mine or not lease.is_empty() or (owner_id > 0 and not rec.has("sale_asking")): return "Покупка недоступна"
+			if not terms.buy: return "Покупка недоступна"
 			var owner := person(world, owner_id)
-			var price := int(rec.get("sale_asking", sale))
+			var price: int = terms.price
 			if price < 1 or not wallet(p, -price): return "Недостаточно денег"
 			if owner_id > 0 and (owner.is_empty() or not wallet(owner, price)): return "Не удалось зачислить оплату"
 			p.cash -= price
@@ -152,7 +171,7 @@ static func apply(p: Dictionary, action: String, world: Dictionary) -> String:
 			if not mine or not lease.is_empty() or rec.has("sale_asking") or rec.get("rent_listed", false) == (op == "rent_list"): return "Арендное объявление недоступно"
 			rec.rent_listed = op == "rent_list"
 		"rent":
-			if mine or not lease.is_empty() or rec.has("sale_asking") or (owner_id > 0 and not rec.get("rent_listed", false)): return "Аренда недоступна"
+			if not terms.rent: return "Аренда недоступна"
 			var owner := person(world, owner_id)
 			if not wallet(p, -fee): return "Недостаточно денег"
 			if owner_id > 0 and (owner.is_empty() or not wallet(owner, fee)): return "Не удалось зачислить аренду"

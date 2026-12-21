@@ -9,9 +9,8 @@ func render_room(unit: int, finish: int) -> void:
 	stretch = true
 	stretch_shrink = 2
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vp)
-	vp.own_world_3d = true
 	vp.world_3d = World3D.new()
+	add_child(vp)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.add_child(scene)
 	var camera := Camera3D.new()

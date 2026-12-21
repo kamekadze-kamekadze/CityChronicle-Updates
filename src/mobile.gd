@@ -1533,7 +1533,7 @@ func business_screen():
 		if entitled: key(body, "Возобновить работу в помещении", business_send.bind("bind"))
 	else:
 		if cafe.has("commercial_unit"): line("Помещение: кофейная точка «Липа»")
-		elif entitled: key(body, "Привязать действующую лицензию к помещению", business_send.bind("bind"))
+		elif entitled: key(body, "Открыть кофейную точку с действующей лицензией", business_send.bind("bind"))
 		else: line("Действующая лицензия прежней версии", 14)
 		key(body, "Закрыть стойку (лицензия сохранится)", business_send.bind("close"))
 		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)

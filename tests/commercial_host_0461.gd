@@ -24,6 +24,9 @@ func property(key: String, op: String, unit := Commercial.COFFEE, arg := -1) -> 
 	var rev: int = int(h.world.estate.get(str(unit), {}).get("commercial_revision", 0))
 	return action(key, "commercial:%s:%d:%d" % [op, unit, rev] + (":%d" % arg if arg >= 0 else ""))
 
+func building_business_available(player: Dictionary) -> bool:
+	return Business.book(player).get("commercial_unit", -1) == Commercial.COFFEE and not Business.book(player).get("closed", false)
+
 func _initialize() -> void:
 	if ProjectSettings.get_setting("application/config/name") != "CityChronicle-QA-Commercial-0461" or FileAccess.file_exists(Host.PATH):
 		quit(2)
@@ -87,7 +90,25 @@ func _initialize() -> void:
 	var old_stock: bool = Business.book(h.world.players[OWNER]).stock
 	action(OWNER, "business:stock")
 	check(Business.book(h.world.players[OWNER]).stock == old_stock, "previous owner cannot operate after title transfer")
+	var building_cash: int = int(h.world.players[THIRD].cash)
+	action(THIRD, "business:open")
+	var paid_seq: int = int(h.world.players[THIRD].seq)
+	action(THIRD, "business:open", paid_seq)
+	check(building_business_available(h.world.players[THIRD]) and h.world.players[THIRD].cash == building_cash - Business.LICENSE, "commercial phone opens coffee exactly once from outside café")
+	action(THIRD, "business:stock")
+	check(not Business.book(h.world.players[THIRD]).get("stock", false), "physical supply actions still require presence")
+	var original_guest_cash: int = int(h.world.players[GUEST].cash)
+	h.world.players[GUEST].cash = 100
+	property(GUEST, "buy", 40)
+	property(GUEST, "rent", 40)
+	check(h.world.players[GUEST].cash == 100 and not h.world.estate.has("40"), "insufficient funds preserve the city offer and wallet")
+	h.world.players[GUEST].cash = original_guest_cash
+	var rent_seq := int(h.world.players[GUEST].seq) + 1
+	action(GUEST, "commercial:rent:40:0", rent_seq)
+	action(GUEST, "commercial:rent:40:0", rent_seq)
+	check(h.world.players[GUEST].cash == original_guest_cash - 1400, "same lease sequence never charges twice")
 	var reloaded = Host.new()
 	check(reloaded.start(OWNER, false).is_empty() and reloaded.world.estate["41"].owner == 3 and reloaded.world.estate["41"].finish == 1, "commercial ownership and decoration survive restart")
-	if failures == 0: print("PASS commercial market, rights, atomic sales, leases and coffee 0.4.6.1")
+	check(reloaded.world.estate.get("40", {}).get("commercial_lease", {}).get("tenant") == 2, "active lease survives restart")
+	if failures == 0: print("PASS commercial market, rights, atomic sales, leases and coffee 0.4.6.2")
 	quit(failures)

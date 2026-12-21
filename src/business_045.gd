@@ -51,7 +51,7 @@ static func apply(p: Dictionary, action: String, m: int, players: Dictionary, mo
 	if parts.size() < 2: return "Нет действия"
 	var op := parts[1]
 	if parts.size() != (3 if op in ["hire","work"] else 2): return "Неверное действие"
-	if p.get("place") != "cafe": return "Подойдите к кафе «Липа»"
+	if p.get("place") != "cafe" and (not estate is Dictionary or op not in ["open", "bind", "close"]): return "Подойдите к кафе «Липа»"
 	var day := int(m / 1440.0)
 	var b := book(p)
 	if op == "close":
