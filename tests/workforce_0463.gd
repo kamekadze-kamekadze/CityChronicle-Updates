@@ -17,10 +17,10 @@ func _initialize() -> void:
 	var api = load("res://workforce_0463.gd")
 	var company: Dictionary = {"staffing":api.initial()}
 	var other: Dictionary = {"staffing":api.initial()}
-	var owner := {"id":1,"name":"Аня","business_045":{"company":company}}
+	var owner := {"id":1,"name":"Аня","business_045":{"company":company,"commercial_unit":41}}
 	var guest := {"id":2,"name":"Юрий"}
-	var owner2 := {"id":3,"name":"Ира","business_045":{"company":other}}
-	var world := {"players":{"owner":owner,"guest":guest,"third":owner2},"estate":{}}
+	var owner2 := {"id":3,"name":"Ира","business_045":{"company":other,"commercial_unit":41}}
+	var world := {"players":{"owner":owner,"guest":guest,"third":owner2},"estate":{"41":{"owner":1}}}
 	var roster: Array = api.candidates()
 	check(roster.size() >= 3 and roster.size() <= 6, "candidate count")
 	check(roster[0].wage < roster.back().wage and roster[0].skills != roster.back().skills, "distinct qualified wage tiers")
@@ -38,9 +38,11 @@ func _initialize() -> void:
 	check(not company.staffing.contract.is_empty(), "cannot manage other business")
 	command(api, owner, company, "business3:fire", world)
 	check(company.staffing.former.size() == 1 and company.staffing.former[0].paid == contract.wage, "former staff payments retained")
+	world.estate["41"].owner = 3
 	command(api, owner2, other, "business3:hire_npc:1", world)
 	check(other.staffing.contract.get("xp", 0) == contract.xp, "NPC experience follows employee")
 	command(api, owner2, other, "business3:fire", world)
+	world.estate["41"].owner = 1
 	command(api, owner, company, "business3:offer:2:250", world)
 	var visible: Dictionary = api.view(world, 2, 500)
 	check(visible.offers.size() == 1 and api.view(world, 3, 500).offers.is_empty(), "private offer projection")
@@ -69,5 +71,12 @@ func _initialize() -> void:
 	command(api, guest, {}, "business3:accept:1:%d" % result.id, world)
 	check(api.valid(company.staffing), "saved contract schema")
 	check(api.view(world, 2, 500).get("employment", []).size() == 1, "worker sees active employer")
+	world.estate["41"].owner = 3
+	command(api, guest, {}, "business3:resign:1", world)
+	check(company.staffing.contract.is_empty(), "employee can resign after operation right ends")
+	command(api, owner2, other, "business3:hire_npc:1", world)
+	world.estate["41"].owner = 1
+	command(api, owner, company, "business3:hire_npc:1", world)
+	check(other.staffing.contract.is_empty() and company.staffing.contract.get("id") == 1, "displaced NPC can rejoin labour market without two active employers")
 	print("PASS workforce: qualified candidates, schedules, consistent consent, private projection, and exclusive contracts")
 	quit(0)

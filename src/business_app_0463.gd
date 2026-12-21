@@ -395,9 +395,12 @@ func manage(col, company: Dictionary, data: Dictionary):
 	if not offer.get("premises", false) and offer.get("rent", false) and company.get("tenure") in ["owned", "rented"]:
 		var price := int(offer.get("rent_price", 0))
 		button(box, "Продлить аренду · %d ₽" % price, confirm.bind("Продление аренды", "Оплатить 7 игровых дней со счёта бизнеса за %d ₽?" % price, "renew:%d" % int(offer.get("revision", 0))), true)
-	if not offer.get("premises", false) and offer.get("buy", false):
+	if (not offer.get("premises",false) or not offer.get("bound",false)) and offer.get("buy", false):
 		var price := int(offer.get("buy_price", 0))
 		button(box, "Купить предприятие · %d ₽" % price, confirm.bind("Покупка предприятия", "Стоимость по предложению: %d ₽. Оплатить из личных денег?" % price, "buy:%d" % int(offer.get("revision", 0))))
+	if not offer.get("bound",false) and offer.get("rent",false):
+		var price := int(offer.get("rent_price",0))
+		button(box,"Привязать аренду «Липы» · %d ₽" % price,confirm.bind("Аренда помещения","Оплатить из личных средств: %d ₽. Лицензия и запасы сохранятся." % price,"rent:%d" % int(offer.revision)))
 	button(box, "Права на помещение", phone.business_property)
 	var tax_box := card(col)
 	label(tax_box, "Налоги", 16, Mint)
@@ -606,8 +609,8 @@ func employee_updates(col, data: Dictionary):
 		label(box, "%s • %d ₽ за смену" % [str(job.get("name", "Кофейная точка «Липа»")), int(contract.get("wage", 0))])
 		label(box, "%s – %s • %s" % [clock(int(contract.get("start", 480))), clock(int(contract.get("end", 1080))), days_string(int(contract.get("days", 31)))], 13)
 		label(box, "%s · выплачено %d ₽" % [staff_status(contract), int(contract.get("paid", 0))], 13)
+		button(box,"Расторгнуть договор",confirm.bind("Завершение работы","Договор и право на новые смены у этого работодателя будут прекращены.","resign:%d" % employer))
 		if phone.game.me.get("place", "") == "cafe":
-			button(box,"Расторгнуть договор",confirm.bind("Завершение работы","Договор и право на новые смены у этого работодателя будут прекращены.","resign:%d" % employer))
 			var run_btn := button(box, "Обслужить партию по договору", phone.company_shift.bind(employer), true)
 			run_btn.disabled = not job.get("available", false)
 		else: button(box, "Отправиться в кафе", phone.send.bind("cafe"))

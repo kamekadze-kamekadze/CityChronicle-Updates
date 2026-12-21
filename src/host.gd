@@ -572,6 +572,7 @@ const Household = preload("res://household.gd")
 const Messages = preload("res://messages.gd")
 func act(p, a):
 	var result = apply_action(p, a)
+	if p.get("place") != "cafe": p.erase("company_pickup_0463")
 	if p.has("commercial_inside"):
 		var unit := int(p.commercial_inside)
 		if not Commercial.UNITS.has(unit) or p.place != Commercial.UNITS[unit][3] or not Commercial.may_visit(world.get("estate", {}), unit, int(p.id), Commercial.minute(world)):

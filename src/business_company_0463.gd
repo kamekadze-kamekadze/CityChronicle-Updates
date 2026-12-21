@@ -4,6 +4,7 @@ const Legacy = preload("res://business_045.gd")
 const Commercial = preload("res://commercial_0461.gd")
 const Residents = preload("res://residents.gd")
 const Workforce = preload("res://workforce_0463.gd")
+const Career = preload("res://career_045.gd")
 const CAP := 1000000000
 const HISTORY := 64
 const PERIODS := 365
@@ -84,7 +85,7 @@ static func market(p: Dictionary, world: Dictionary, m: int) -> Dictionary:
 	var lease := Commercial.active_lease(rec, m)
 	var mine := int(rec.get("owner", -1)) == id and lease.is_empty()
 	var permitted: bool = b.is_empty() or b.get("closed",false) or not premises or not b.has("commercial_unit") or (mine and read_company(b).get("tenure") == "rented")
-	return {"buy":permitted and (offer.buy or mine), "rent":permitted and (offer.rent or (not mine and premises)), "premises":premises, "buy_price":(0 if mine else int(offer.price)) + (0 if owns_license else Legacy.LICENSE),
+	return {"buy":permitted and (offer.buy or mine), "rent":permitted and (offer.rent or (not mine and premises)), "premises":premises, "bound":b.has("commercial_unit"), "buy_price":(0 if mine else int(offer.price)) + (0 if owns_license else Legacy.LICENSE),
 		"rent_price":0 if premises and not mine else int(offer.fee), "status":offer.status,
 		"revision":int(rec.get("commercial_revision",0)), "lease_until":int(lease.get("until",0)) if int(lease.get("tenant",-1)) == id else 0}
 
@@ -135,7 +136,9 @@ static func acquire(p: Dictionary, b: Dictionary, fields: PackedStringArray, m: 
 			Legacy.log_event(b, day, "Лицензия", -license)
 	elif not existed:
 		c.tenure = "rented"
-	if choice == "rent" and changed_premises:
+	if choice == "rent" and not existed and not changed_premises:
+		property_price = int(Commercial.active_lease(Commercial.record(world.estate,UNIT),m).get("paid",0))
+	if choice == "rent" and property_price > 0:
 		ledger(c, day, "rent", -property_price, "Первый период аренды оплачен владельцем")
 		Legacy.log_event(b, day, "Аренда помещения", -property_price)
 	notify(c, "Кофейная точка готова к работе")
@@ -205,7 +208,8 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 		return w.apply(p,c,fields,m,world) if w else "Найм недоступен"
 	if op in ["pickup","work"]:
 		if fields.size() != 3 or not Commercial.safe_id(fields[2]): return "Укажите предприятие"
-		if p.get("place") != "cafe" or p.get("shift",false): return "Завершите другую смену и придите в кафе"
+		var regular: Dictionary = Career.profile(p).active
+		if p.get("place") != "cafe" or p.get("shift",false) or int(regular.get("day",-1)) == day: return "Завершите другую смену и придите в кафе"
 		if int(p.get("cafe_staff_day_045",-1)) >= day: return "Сегодня вы уже обслуживали партию"
 		var employer := Commercial.person(world,int(fields[2]))
 		if employer.is_empty() or int(employer.id) == int(p.id): return "Предприятие не найдено"
@@ -222,7 +226,7 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 			return "Заказ принят у стойки"
 		if here.distance_to(Vector2(-16,-2)) > 2.0: return "Сначала доставьте заказ на столик кафе"
 		var receipt: Dictionary = p.get("company_pickup_0463",{})
-		if int(receipt.get("employer",0)) != int(employer.id) or int(receipt.get("hired",-1)) != int(contract.hired) or m - int(receipt.get("minute",-1)) not in range(0,91) or int(int(receipt.minute) / 1440) != day:
+		if int(receipt.get("employer",0)) != int(employer.id) or int(receipt.get("hired",-1)) != int(contract.hired) or not Commercial.integer(m - int(receipt.get("minute",-1)),0,90) or int(int(receipt.minute) / 1440) != day:
 			return "Сначала получите заказ у стойки"
 		var result := sell(employer,eb,ec,world,m,modifier,contract,p)
 		if int(eb.sale_day) == day: p.erase("company_pickup_0463")

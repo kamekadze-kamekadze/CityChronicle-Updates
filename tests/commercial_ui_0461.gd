@@ -78,55 +78,26 @@ func run() -> void:
 		print("FAIL UI rental did not complete through the actual host")
 		quit(1)
 		return
-	var coffee := find_button(view.detail, "Открыть кофейную точку")
+	var coffee := find_button(view.detail, "Открыть приложение «Бизнес»")
 	if coffee == null or coffee.disabled:
-		print("FAIL no commercial coffee opening flow")
+		print("FAIL commercial link to Business app absent")
+		quit(1)
+		return
+	if view.room_preview.get_instance_id() != preview_id:
+		print("FAIL ordinary commercial acknowledgements recreated the 3D viewport")
 		quit(1)
 		return
 	coffee.pressed.emit()
-	if view.confirmed != "business:open" or not game.queue.is_empty() or game.me.cash != 8810:
-		print("FAIL opening coffee did not defer payment until confirmation")
-		quit(1)
-		return
-	find_button(view.detail, "Подтвердить").pressed.emit()
 	for i in 240:
 		await process_frame
-		if view.pending < 0: break
-	if view.pending >= 0 or game.me.cash != 4810 or find_button(view.detail, "Управлять кофейной точкой") == null:
-		print("FAIL confirmed coffee licence did not open real management flow")
+		if game.latest.has("company_0463"): break
+	if game.mobile.page != "Бизнес" or not game.latest.has("company_0463") or game.me.cash != 8810 or game.me.has("business_045"):
+		print("FAIL commercial handoff shows correct account without charging a license")
 		quit(1)
 		return
-	if view.room_preview.get_instance_id() != preview_id:
-		print("FAIL ordinary commercial acknowledgements recreated the 3D viewport")
+	if not game.latest.company_0463.market.rent or game.latest.company_0463.market.rent_price != 0:
+		print("FAIL lease owned via Realty is available for Business with no repeated fees")
 		quit(1)
 		return
-	find_button(view.detail, "Управлять кофейной точкой").pressed.emit()
-	await process_frame
-	var remote_summary := false
-	for label in game.mobile.body.find_children("*", "Label", true, false):
-		if label.text.begins_with("Выручка"): remote_summary = true
-	if not remote_summary or find_button(game.mobile.body, "К кафе «Липа»") == null or find_button(game.mobile.body, "Продать партию") != null:
-		print("FAIL coffee management outside café hides status or permits local-only operation")
-		quit(1)
-		return
-	game.mobile.hide()
-	view = CommercialScreen.new()
-	view.launch(game)
-	view.select_unit(41)
-	await process_frame
-	preview_id = view.room_preview.get_instance_id()
-	find_button(view.detail, "Закрыть кофейную точку").pressed.emit()
-	find_button(view.detail, "Подтвердить").pressed.emit()
-	for i in 240:
-		await process_frame
-		if view.pending < 0: break
-	if view.pending >= 0 or not game.me.business_045.get("closed", false) or game.me.cash != 4810:
-		print("FAIL coffee close did not preserve the wallet and licence")
-		quit(1)
-		return
-	if view.room_preview.get_instance_id() != preview_id:
-		print("FAIL ordinary commercial acknowledgements recreated the 3D viewport")
-		quit(1)
-		return
-	print("PASS commercial mobile entry, offer filters, real rent/open/close, retained preview 0.4.6.2")
+	print("PASS commercial mobile entry, offer filters, real rent and independent Business app 0.4.6.3")
 	quit(0)

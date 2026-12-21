@@ -141,6 +141,13 @@ static func available(player: Dictionary, world: Dictionary, minute: int) -> boo
 		return estate is Dictionary and Commercial.operator(estate, Commercial.COFFEE, player_id(player), minute)
 	return false
 
+static func free_displaced_npc(world: Dictionary, id: int, minute: int) -> void:
+	for p in world.players.values():
+		var state := state_for(company_for(p))
+		var old: Dictionary = state.get("contract",{})
+		if old.get("kind") == "npc" and int(old.id) == id and not Commercial.operator(world.estate,Commercial.COFFEE,player_id(p),minute):
+			end_contract(state,minute)
+
 static func busy(world: Dictionary, kind: String, id: int) -> bool:
 	for owner in world.get("players", {}).values():
 		if not owner is Dictionary: continue
@@ -243,6 +250,7 @@ static func apply(p: Dictionary, company: Dictionary, parts: PackedStringArray, 
 			if parts.size() != 3 or not int_arg(parts[2], 1, PROFILES.size()): return "Кандидат не найден"
 			var candidate := int(parts[2])
 			if not s.contract.is_empty(): return "Сначала завершите действующий договор"
+			free_displaced_npc(world,candidate,minute)
 			if busy(world, "npc", candidate): return "Кандидат уже трудоустроен"
 			var profile: Dictionary = candidates()[candidate - 1]
 			var hired := contract("npc", candidate, profile.name, profile, minute)
@@ -301,7 +309,7 @@ static func view(world: Dictionary, target: int, minute: int) -> Dictionary:
 		var name := player_name(owner)
 		var c := state_for(company_for(owner))
 		var active: Dictionary = c.get("contract", {})
-		if active.get("kind") == "npc": result.busy_npcs.append(int(active.id))
+		if active.get("kind") == "npc" and Commercial.operator(world.estate,Commercial.COFFEE,id,minute): result.busy_npcs.append(int(active.id))
 		if id == target: continue
 		if result.players.size() < 64: result.players.append({"id": id, "name": name})
 		if active.get("kind") == "player" and int(active.id) == target and result.employment.size() < 4:

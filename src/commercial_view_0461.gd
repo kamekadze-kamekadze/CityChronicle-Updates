@@ -264,25 +264,9 @@ func cafe_details(id: int, now: int, rec: Dictionary, lease: Dictionary) -> void
 	add_line(detail, "Открыта" if active else ("Закрыта • лицензия и запасы сохранены" if book.get("closed", false) else "Не открыта в этом помещении"))
 	if not book.is_empty():
 		add_line(detail, "Выручка %d ₽ • расходы %d ₽ • прибыль %+d ₽" % [book.income, book.expenses, book.income - book.expenses])
-	if entitled and not active:
-		var fee := Business.LICENSE if book.is_empty() else 0
-		var offer_caption := "Открыть кофейную точку • %d ₽" % fee if fee > 0 else "Открыть кофейную точку • лицензия уже есть"
-		var condition := "%s. Лицензия не возвращается; закупка партии стоит %d ₽" % [offer_caption, Business.STOCK_COST] if fee > 0 else offer_caption
-		var opening := action(detail, offer_caption, ask_coffee.bind("open" if fee > 0 else "bind", condition))
-		opening.disabled = game.me.get("cash", 0) < fee
-		if opening.disabled: add_line(detail, "Недостаточно денег на лицензию")
-	elif not entitled:
-		add_line(detail, "Для открытия купите помещение или оформите действующую аренду.")
-	if active:
-		action(detail, "Управлять кофейной точкой", open_business)
-	if linked and not book.get("closed", false):
-		action(detail, "Закрыть кофейную точку", ask_coffee.bind("close", "Закрыть кофейную точку? Лицензия и запасы сохранятся."))
-
-func ask_coffee(op: String, label: String) -> void:
-	if pending >= 0: return
-	confirmed = "business:" + op
-	confirm_label = label
-	rebuild()
+	if not entitled:
+		add_line(detail, "Для работы точки нужны права на помещение.")
+	action(detail, "Открыть приложение «Бизнес»", open_business)
 
 func add_preview(parent: Control, unit: int, finish: int, compact := false) -> void:
 	# Cheap schematic for list cards; the selected occupied room has one event-rendered 3D view.

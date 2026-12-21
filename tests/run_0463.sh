@@ -30,6 +30,7 @@ while read -r script name; do
   else cat "$root/$script.log"; echo "FAIL $script"; exit 1; fi
 done <<'TESTS'
 company_account_0463 CityChronicle-QA-Company-Account
+company_profile_0463 CityChronicle-QA-Company-Profile
 company_host_0463 CityChronicle-QA-Company-0463
 business_app_0463 CityChronicle-QA-Business-Phone-0463
 coffee_shift_visual_0463 CityChronicle-QA-Coffee-Shift-0463
