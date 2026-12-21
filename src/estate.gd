@@ -641,7 +641,7 @@ func area_of(record: Dictionary) -> int:
 func upper_editor():
 	if n < 30 or not mine(n) or awaiting >= 0: return
 	var record: Dictionary = g.latest.estate.get(str(n), {})
-	if record.get("upper", false) or not record.has("tiles") or record.has("lease") or record.get("listed", false): return
+	if (record.get("upper", false) and not record.has("upper_tiles")) or not record.has("tiles") or record.has("lease") or record.get("listed", false): return
 	var ground: Dictionary = g.me.get("plans", {}).get(str(n), Lots.plan(record.tiles))
 	var layout: Dictionary = g.me.get("layouts", {}).get(str(n), {})
 	plot_active = false
@@ -652,7 +652,7 @@ func upper_editor():
 	body.add_child(editor)
 	editor.back.connect(refresh)
 	editor.requested.connect(order_upper.bind(n, int(record.get("construction_revision", 0))))
-	editor.configure(ground, layout, int(g.me.cash))
+	editor.configure(ground, layout, int(g.me.cash), record.get("upper_tiles", ""), record.get("stair", ""))
 
 func order_upper(mask: String, staircase: String, address: int, revision: int):
 	if n != address or not mine(address) or awaiting >= 0 or g.moving() or not g.queue.is_empty(): return
@@ -982,6 +982,8 @@ func draw_property(main, center, rec):
 		if floors == 1:
 			btn(controls, "Расширить", plot)
 			btn(controls, "Второй этаж", upper_editor)
+		elif rec.has("upper_tiles"):
+			btn(controls, "Расширить второй этаж", upper_editor)
 		btn(controls, "Двор и крыша", garden_page.bind(true))
 		if not busy:
 			btn(controls, "Сдать жителю", ask.bind("npc"))

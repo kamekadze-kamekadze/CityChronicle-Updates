@@ -14,6 +14,8 @@ var lower: Dictionary = {}
 var lower_objects: Dictionary = {}
 var cash := 0
 var mask := ""
+var paid_mask := ""
+var stair_locked := false
 var route: Array[int] = []
 var stairs_mode := true
 var undo_states: Array = []
@@ -31,11 +33,16 @@ var preview: Control
 var camera_row: HFlowContainer
 var switching: Button
 
-func configure(lower_plan: Dictionary, layout: Dictionary, budget: int) -> void:
+func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: String = "", staircase: String = "") -> void:
 	lower = lower_plan.duplicate(true)
 	lower_objects = layout.duplicate(true)
 	cash = budget
-	mask = "0".repeat(CELL_COUNT)
+	paid_mask = paid if Build.mask_valid(paid) else ""
+	stair_locked = not paid_mask.is_empty()
+	mask = paid_mask if stair_locked else "0".repeat(CELL_COUNT)
+	if stair_locked:
+		stairs_mode = false
+		for point in Build.route(staircase): route.append(Lots.index(point.x, point.y))
 	add_theme_constant_override("separation", 6)
 	var header := HFlowContainer.new()
 	add_child(header)
@@ -61,6 +68,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int) -> void:
 	preview = Preview.new()
 	add_child(preview)
 	preview.hide()
+	preview.set_floor(0 if stairs_mode else 1)
 	camera_row = HFlowContainer.new()
 	add_child(camera_row)
 	camera_row.hide()
@@ -74,7 +82,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int) -> void:
 	add_child(history)
 	undo_button = _action(history, "Отменить", undo)
 	redo_button = _action(history, "Повторить", redo)
-	_action(history, "Сбросить лестницу", reset_stair)
+	_action(history, "Сбросить лестницу", reset_stair).disabled = stair_locked
 	project_cost = _line(18)
 	status = _line(15)
 	commit_button = _action(self, "Подтвердить проект", confirm)
@@ -111,7 +119,7 @@ func choose(index: int) -> void:
 	else: toggle(index)
 
 func reset_stair() -> void:
-	if route.is_empty(): return
+	if stair_locked or route.is_empty(): return
 	_snapshot()
 	route.clear()
 	mask = "0".repeat(CELL_COUNT)
@@ -119,7 +127,7 @@ func reset_stair() -> void:
 
 func step(index: int) -> void:
 	var ground: String = lower.get("tiles", "")
-	if index < 0 or index >= CELL_COUNT or ground.length() != CELL_COUNT or ground[index] != "1" or index in route or route.size() >= Build.STEPS: return
+	if stair_locked or index < 0 or index >= CELL_COUNT or index == Lots.GATE or ground.length() != CELL_COUNT or ground[index] != "1" or index in route or route.size() >= Build.STEPS: return
 	if not route.is_empty():
 		var delta: Vector2i = Lots.cell(index) - Lots.cell(route[-1])
 		if abs(delta.x) + abs(delta.y) != 1: return
@@ -142,7 +150,7 @@ func step(index: int) -> void:
 func toggle(index: int) -> void:
 	var ground: String = lower.get("tiles", "")
 	if index < 0 or index >= CELL_COUNT or route.size() != Build.STEPS or ground.length() != CELL_COUNT or ground[index] != "1": return
-	if index in route.slice(1): return
+	if index in route.slice(1) or (stair_locked and paid_mask[index] == "1"): return
 	_snapshot()
 	mask[index] = "0" if mask[index] == "1" else "1"
 	repaint()
@@ -185,7 +193,8 @@ func repaint() -> void:
 	var ground: String = lower.get("tiles", "")
 	var error: String = Build.check(lower, mask, csv(), lower_objects, {})
 	var geometry_valid := error.is_empty()
-	var amount: int = Build.price(mask) if route.size() == Build.STEPS else 0
+	var amount: int = Build.price(mask, paid_mask) if route.size() == Build.STEPS else 0
+	if geometry_valid and stair_locked and mask == paid_mask: error = "Добавьте площадь"
 	var path_cells: Array = []
 	for cell in route: path_cells.append(Lots.cell(cell))
 	for i in cells.size():
@@ -195,10 +204,11 @@ func repaint() -> void:
 		var selected := mask[i] == "1"
 		var label_text := str(pos + 1) if pos >= 0 else ""
 		button.text = label_text
-		button.disabled = not support or (not stairs_mode and (route.size() != Build.STEPS or pos > 0))
+		button.disabled = not support or (stairs_mode and (stair_locked or i == Lots.GATE)) or (not stairs_mode and (route.size() != Build.STEPS or pos > 0 or (stair_locked and paid_mask[i] == "1")))
 		var tint := "1c333e"
 		if support: tint = "466479"
-		if not stairs_mode and selected: tint = "319d82" if geometry_valid else "a55d58"
+		if not stairs_mode and selected:
+			tint = "547a99" if stair_locked and paid_mask[i] == "1" else ("319d82" if geometry_valid else "a55d58")
 		if pos >= 0: tint = "996b43" if pos > 0 and pos < route.size() - 1 else "a67d47"
 		for style in ["normal", "hover", "focus", "pressed", "disabled"]:
 			button.add_theme_stylebox_override(style, _skin(tint))
@@ -220,7 +230,8 @@ func confirm() -> void:
 	var dialog := ConfirmationDialog.new()
 	add_child(dialog)
 	dialog.title = "Второй этаж"
-	dialog.dialog_text = "Построить %d м² и лестницу за %d ₽?" % [checked_mask.count("1"), Build.price(checked_mask)]
+	dialog.dialog_text = ("Расширить второй этаж на %d м² за %d ₽?" % [checked_mask.count("1") - paid_mask.count("1"), Build.price(checked_mask, paid_mask)] if stair_locked
+		else "Построить %d м² и лестницу за %d ₽?" % [checked_mask.count("1"), Build.price(checked_mask)])
 	dialog.ok_button_text = "Построить"
 	dialog.cancel_button_text = "Отмена"
 	dialog.confirmed.connect(func(): requested.emit(checked_mask, checked_route); dialog.queue_free())
