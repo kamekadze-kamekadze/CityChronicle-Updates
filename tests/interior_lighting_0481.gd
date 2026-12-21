@@ -9,6 +9,11 @@ func check(ok: bool, label: String):
 		errors += 1
 		print("FAIL ", label)
 
+func visible_builtin(flat) -> int:
+	var count := 0
+	for lamp in flat.built_in_lights: count += int(lamp[0].visible)
+	return count
+
 func run():
 	if not OS.get_environment("XDG_DATA_HOME").contains("cc-048") or FileAccess.file_exists("user://quarter.json"):
 		quit(2)
@@ -70,6 +75,13 @@ func run():
 	game.show_world(host.request({"key":owner,"seq":int(host.world.players[owner].seq)+1,"action":"home_light"}))
 	apartment._process(0.0)
 	check(apartment.geometry_inputs() == geometry_state, "wall lights do not invalidate geometry")
+	check(visible_builtin(flat) == 2, "wall control enables two actual sconces")
+	game.show_world(host.request({"key":owner,"seq":int(host.world.players[owner].seq)+1,"action":"home_light"}))
+	apartment._process(0.0)
+	check(visible_builtin(flat) == 4, "wall control adds two actual ceiling lights")
+	game.show_world(host.request({"key":owner,"seq":int(host.world.players[owner].seq)+1,"action":"home_light"}))
+	apartment._process(0.0)
+	check(visible_builtin(flat) == 0, "wall control switches off all built-in emitters")
 	check(flat.camera.get_instance_id() == camera and flat.view.get_instance_id() == viewport, "camera and viewport continuous")
 	game.graphics_settings.choose("high")
 	var world_sun := game.get_node("Sun") as DirectionalLight3D

@@ -293,7 +293,7 @@ func add_built_in(shade: MeshInstance3D, pos: Vector3, radius: float, energy: fl
 func update_bulb(shade: MeshInstance3D, energy: float):
 	var mat := shade.material_override as StandardMaterial3D
 	if mat == null: return
-	mat.emission_enabled = energy > 0.0
+	mat.emission_enabled = true # Keep one shader variant across on/off.
 	mat.emission = Color("ffe4b6")
 	mat.emission_energy_multiplier = energy
 
