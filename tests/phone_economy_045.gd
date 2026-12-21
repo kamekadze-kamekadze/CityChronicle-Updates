@@ -30,6 +30,6 @@ func run():
 	phone.bank_send("deposit_open", ":100")
 	check(g.queue.count("finance:deposit_open:100") == 1, "double tap commits one intent")
 	phone.business_screen()
-	check(phone.page == "Кофейная стойка", "pilot cafe route displayed")
+	check(phone.page == "Бизнес", "pilot cafe route displayed")
 	if errors == 0: print("PASS economy phone 0.4.5")
 	quit(errors)

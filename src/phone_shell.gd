@@ -71,6 +71,7 @@ func setup(p):
 	apps.append(["Одежда", p.boutique, "ff89aa", "943ebb", "M8 3L3 6L1 11L6 13V21H18V13L23 11L21 6L16 3Q12 9 8 3Z"])
 	if p.game.me.has("household"):
 		apps.append(["Семья", p.house, "ff9969", "ef337b", "M12 21L4 13C-2 5 7 1 12 7C17 1 26 5 20 13Z"])
+	apps.append(["Бизнес", p.business_screen, "a879ed", "5843a5", "M4 20H21M5 19V11H9V19M11 19V7H15V19M17 19V3H21V19"])
 	for a in apps:
 		if app_icons.has(a[0]):
 			textures.append(app_icons[a[0]])
@@ -156,7 +157,7 @@ func desktop():
 	for id in phone.Mail.ids(phone.game.me): unread += phone.Mail.contact(phone.game.me, id).get("unread", 0)
 	for i in range(4):
 		tile(i, i * 72, 424)
-	var favourites := [9, 8, 5, 7, 4, 6, 14, 15 if apps.size() > 15 else 10]
+	var favourites := [9, apps.size() - 1, 5, 7, 4, 6, 14, 15 if apps.size() > 16 else 8]
 	for i in range(favourites.size()):
 		tile(favourites[i], i % 4 * 72, 155 + (i / 4) * 79)
 	var pill = hit(grid, 10, 103, 268, 45, drawer)
@@ -186,7 +187,7 @@ func filter_apps(q):
 	var n = 0
 	var list = recent if mode == "recent" else range(apps.size())
 	for i in list:
-		var alias = {0: "телефон звонки", 5: "недвижимость аренда дома", 6: "строймагазин материалы", 9: "учёба учеба", 13: "семейный"}.get(i, "")
+		var alias = "кофейная точка предпринимательство" if apps[i][0] == "Бизнес" else {0: "телефон звонки", 5: "недвижимость аренда дома", 6: "строймагазин материалы", 9: "учёба учеба", 13: "семейный"}.get(i, "")
 		if q.strip_edges() != "" and not (apps[i][0] + " " + alias).to_lower().contains(q.strip_edges().to_lower()): continue
 		tile(i, n % 4 * 72, 66 + n / 4 * 87)
 		n += 1

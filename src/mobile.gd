@@ -121,6 +121,7 @@ func back_in_app():
 	if back_action.is_valid(): back_action.call()
 
 func home():
+	company_app.dialog = false
 	screen("Телефон")
 	shell.desktop()
 
@@ -613,6 +614,7 @@ func update_shop():
 
 func _process(_dt):
 	if not visible or game == null or game.me.is_empty(): return
+	if page == "Бизнес": company_app.sync(_dt)
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
 	if social_seq >= 0 and game.me.seq >= social_seq:
@@ -623,7 +625,11 @@ func _process(_dt):
 			social_result = ""
 			hub(community_page)
 		elif social_target == -8: bank()
-		elif social_target == -7: business_screen()
+		elif social_target == -11:
+			if page == "Бизнес" or company_app.dialog:
+				company_app.open(self, false)
+			else:
+				social_result = ""
 		elif social_target == -6: bank_products()
 		elif social_target == -5: career_screen(career_detail_id)
 		elif social_target == -4: boutique()
@@ -1036,7 +1042,6 @@ func select_child(index):
 	house(7)
 
 const Community = preload("res://community.gd")
-const Business = preload("res://business_045.gd")
 const FinanceCharts = preload("res://finance_charts_045.gd")
 const Bank = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
@@ -1489,7 +1494,7 @@ func update_mail():
 var work_status
 func work_board():
 	key(body, "Вакансии и карьера", career_screen.bind(""), "116c63")
-	key(body, "Кофейная стойка", business_screen)
+	key(body, "Бизнес и вакансии предприятий", business_screen)
 	var p = game.me
 	line("%d ₽   •   Энергия %d/100" % [p.cash, p.energy], 16)
 	work_status = line("Выполнено заказов • %d" % p.get("deliveries", 0), 15)
@@ -1505,74 +1510,30 @@ func work_board():
 	key(body, "Отдых на площади • 0 ₽", work_rest)
 	key(body, "Учёба и ежедневная смена", hub.bind(1))
 
+const BusinessApp = preload("res://business_app_0463.gd")
+var company_app = BusinessApp.new()
+
 func business_screen():
-	screen("Кофейная стойка")
-	back_to(hub.bind(7))
-	if social_result:
-		line(social_result, 14)
-		social_result = ""
-	line("Кафе «Липа» • одна партия в игровой день", 15)
-	var cafe := Business.book(game.me)
-	var estate: Dictionary = game.latest.get("estate", {})
-	var minute := int(game.latest.get("minutes", 480))
-	if game.me.place != "cafe":
-		if not cafe.is_empty():
-			line("Кофейная точка открыта" if Business.can_operate(game.me, estate, minute) else "Кофейная точка закрыта или доступ завершился")
-			line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
-		key(body, "К кафе «Липа» • закупка и продажа", send.bind("cafe"), "315e97")
-		key(body, "Коммерческая недвижимость", business_property)
-		for row in cafe.get("history", []).slice(0, 8):
-			if row is Dictionary: line("День %d • %s • %+d ₽" % [int(row.day) + 1, row.label, row.amount], 14)
-		scroll_content()
-		return
-	var commercial = preload("res://commercial_0461.gd")
-	var entitled: bool = commercial.operator(estate, commercial.COFFEE, int(game.me.id), minute)
-	if not entitled:
-		key(body, "Купить или арендовать помещение", business_property)
-	if cafe.is_empty():
-		line("Лицензия • 4 000 ₽ · закупка • 500 ₽", 15)
-		var btn = key(body, "Открыть стойку • подтвердить 4 000 ₽", business_confirm)
-		btn.disabled = not entitled or game.me.cash < Business.LICENSE
-	elif not Business.can_operate(game.me, estate, minute):
-		line("Стойка закрыта или право на помещение закончилось. История и запасы сохранены.", 14)
-		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
-		if entitled: key(body, "Возобновить работу в помещении", business_send.bind("bind"))
-	else:
-		if cafe.has("commercial_unit"): line("Помещение: кофейная точка «Липа»")
-		elif entitled: key(body, "Открыть кофейную точку с действующей лицензией", business_send.bind("bind"))
-		else: line("Действующая лицензия прежней версии", 14)
-		key(body, "Закрыть стойку (лицензия сохранится)", business_send.bind("close"))
-		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
-		line("Партия готова" if cafe.stock else "Запас не закуплен")
-		if cafe.stock:
-			key(body, "Продать партию • %d ₽" % Business.price(false, int(game.latest.get("cafe_modifier", 0))), business_send.bind("run"), "116c63")
-		else:
-			key(body, "Закупить на одну партию • 500 ₽", business_send.bind("stock"))
-		if int(cafe.staff) > 0: key(body, "Снять предложение о работе", business_send.bind("hire:0"))
-		for player in game.latest.players:
-			if int(player.id) != int(game.me.id) and player.place == "cafe":
-				key(body, "Предложить смену: %s · 250 ₽" % player.name, business_send.bind("hire:%d" % int(player.id)))
-		for row in cafe.history.slice(0, 8):
-			if row is Dictionary: line("День %d • %s • %+d ₽" % [int(row.day) + 1, row.label, row.amount], 14)
-	for offer in game.latest.get("business_offers", []):
-		key(body, "Помочь: %s • +250 ₽" % offer.name, business_send.bind("work:%d" % int(offer.id)), "116c63")
-	scroll_content()
+	company_app.open(self)
 
 func business_property():
 	hide()
 	preload("res://commercial_view_0461.gd").new().launch(game)
 
-func business_confirm():
-	screen("Лицензия")
-	back_to(business_screen)
-	line("Открыть кофейную стойку за 4 000 ₽? Стоимость лицензии не возвращается.")
-	key(body, "Подтвердить покупку", business_send.bind("open"), "116c63")
-
-func business_send(action: String):
+func company_shift(employer: int):
 	if social_seq >= 0 or game.moving() or not game.queue.is_empty(): return
-	social_target = -7
+	hide()
+	game.business_shift(employer)
+
+func company_send(action: String):
+	if social_seq >= 0: return
+	if game.moving() or not game.queue.is_empty():
+		social_result = "Завершите текущее действие, затем повторите."
+		company_app.open(self, false)
+		return
+	social_target = -11
 	social_seq = int(game.me.seq) + 1
-	game.command("business:" + action)
+	game.command("business3:" + action)
 
 func career_send(action: String):
 	if social_seq >= 0 or game.moving() or not game.queue.is_empty(): return
