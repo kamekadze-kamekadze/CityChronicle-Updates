@@ -46,6 +46,9 @@ func run():
 	var face := Art._find_blink_mesh(full)
 	expect(is_instance_valid(face) and not is_instance_valid(Art._find_blink_mesh(lod)), "full-resolution facial morph exists independently of LOD")
 	if is_instance_valid(face):
+		var material := face.get_active_material(0) as StandardMaterial3D
+		expect(material != null and material.albedo_color.r > material.albedo_color.b + 0.07 and material.albedo_color.r < 0.9, "face retains non-white material base color in Godot")
+		expect(full.find_child("*Contiguous*neck*", true, false) != null, "head has anatomical collar connection")
 		var blink := face.find_blend_shape_by_name(&"Blink")
 		Art.pose(full, 4.175, "idle")
 		expect(face.get_blend_shape_value(blink) > 0.9, "blink closes on cue")

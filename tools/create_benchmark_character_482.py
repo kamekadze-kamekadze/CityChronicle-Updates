@@ -194,7 +194,7 @@ def tube(n,pts,rads,m,w,sides=8):
  return around(n,out,sides,lambda r,a:tuple(r[0]+r[1]*r[3]*cos(a)+r[2]*r[4]*sin(a)),m,w)
 def G(v,x,width):return exp(-((v-x)/width)**2)
 def native_surface(name,source,uv,vs,predicate,convert,weight,material=skin,winding=True):
-    fs=[f for g,f in source if (g in ('body','helper-l-eyelashes-1','helper-r-eyelashes-1','HighPolyEyes','') or source is not mh_f) and all(predicate(vs[i]) for i,_ in f)]
+    fs=[f for g,f in source if (g in ('body',) or source is not mh_f) and all(predicate(vs[i]) for i,_ in f)]
     # Remap positions independently of loop UVs: vertices are welded, islands are not.
     ids=sorted(set(i for f in fs for i,_ in f)); idx={j:i for i,j in enumerate(ids)}
     ob=mesh(name,[convert(vs[i]) for i in ids],[tuple(idx[i] for i,_ in f) for f in fs],material,weight)
@@ -222,18 +222,21 @@ for j,idx in enumerate(indices):
     falloff=(1-smooth(max(0,min(1,(d-.008)/.009))))*G(y,ey+.004,.010)
     falloff*=smooth(max(0,min(1,(z-ez-.006)/.004)))
     lid.data[j].co.z-=(.0078 if y>ey-.001 else -.0016)*falloff
-# Original face pigmentation exported as vertex colors; a separate detail-normal provides pores.
-colors=head.data.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
-for j,idx in enumerate(indices):
-    x,y,z=head_map(mh_v[idx])
-    face=smooth(max(0,min(1,(z-.024)/.031)))
-    flush=face*G(abs(x),.044,.023)*G(y,1.54,.028)
-    lipcolor=face*G(x,0,.025)*G(y,1.503,.004)*G(z,.076,.013)
-    nostril=face*G(abs(x),.010,.006)*G(y,1.525,.005)*G(z,.079,.011)
-    grain=.008*sin(900*x+250*y)*cos(320*z-940*y)
-    colors.data[j].color=(max(.046,.40+.12*flush+.09*lipcolor-.13*nostril+grain),max(.025,.202-.033*flush-.06*lipcolor-.08*nostril+grain),max(.02,.124-.03*flush-.017*lipcolor-.053*nostril+grain),1)
-skin.diffuse_color=(1,1,1,1)
-skin.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(1,1,1,1)
+# Stable glTF base color; Godot is not required to read the optional vertex
+# color overlay in order to get a natural skin tone on either renderer.
+skin.diffuse_color=(.326,.157,.098,1)
+skin.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.326,.157,.098,1)
+skin.node_tree.nodes.get('Principled BSDF').inputs['Specular IOR Level'].default_value=.26
+skin.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.65
+# Connect the truncated anatomical neckline to the tailored collar.
+loft('Contiguous neck under collar',[
+ (1.355,0,-.027,.070,.041),
+ (1.414,0,-.026,.052,.045),
+ (1.448,0,-.023,.044,.044),
+ (1.475,0,-.021,.039,.040),
+ (1.505,0,-.014,.042,.035),
+ (1.532,0,-.009,.048,.025),
+],skin,headweight,40,24)
 # Solid-color hand skin shares the pore map but does not need the facial color field.
 hand_skin=skin.copy();hand_skin.name='Skin • hands';hand_skin.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.4,.202,.124,1)
 # Fit professional eye shells with the canonical MakeHuman weighted mappings.
@@ -284,7 +287,7 @@ for side,key in [(1,'L'),(-1,'R')]:
     t=i/16
     pos=(x+side*(-.015+.034*t),y+.028+.004*sin(pi*t)-.002*t,z+.013-.006*t)
     tube('Individual eyebrow hair '+key+str(i),[pos,(pos[0]+side*.003,pos[1]+.003*(1-.6*t),pos[2]+.0002),(pos[0]+side*.006,pos[1]+.003,pos[2]-.0002)],[.00049,.00036,.0001],brow,'Head',5)
- ball('Brass stud '+key,(side*.071,1.507,-.006),(.003,.003,.003),pin,'Head',12,8)
+
 # Tailored jacket with ripple variation, knit front and sewn edges.
 def upperw(p):
  t=smooth(max(0,min(1,(p[1]-1.03)/.19)))
