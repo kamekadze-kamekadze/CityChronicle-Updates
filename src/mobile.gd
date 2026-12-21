@@ -1494,7 +1494,7 @@ func update_mail():
 var work_status
 func work_board():
 	key(body, "Вакансии и карьера", career_screen.bind(""), "116c63")
-	key(body, "Бизнес и вакансии предприятий", business_screen)
+	key(body, "Вакансии предприятий", company_jobs)
 	var p = game.me
 	line("%d ₽   •   Энергия %d/100" % [p.cash, p.energy], 16)
 	work_status = line("Выполнено заказов • %d" % p.get("deliveries", 0), 15)
@@ -1515,6 +1515,10 @@ var company_app = BusinessApp.new()
 
 func business_screen():
 	company_app.open(self)
+
+func company_jobs():
+	company_app.phone = self
+	company_app.select(5)
 
 func business_property():
 	hide()

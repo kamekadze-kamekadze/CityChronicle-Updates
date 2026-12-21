@@ -40,6 +40,14 @@ func show():
 		label(col, "Данные предприятия ещё не получены.", 15, Warm)
 		button(col, "Обновить", show)
 		return
+	if tab == 5:
+		phone.back_to(phone.hub.bind(7))
+		label(col, "Работа у игроков", 18, Mint)
+		if data.get("offers", []).is_empty() and data.get("vacancies", []).is_empty() and data.get("employment", []).is_empty():
+			label(card(col), "Вакансий и предложений пока нет.")
+		employee_updates(col, data)
+		button(col, "Открыть приложение «Бизнес»", select.bind(0))
+		return
 	if company.is_empty():
 		market(col, data.get("market", {}))
 		employee_updates(col, data)
@@ -70,7 +78,7 @@ func sync(dt: float):
 	sync_seconds += dt
 	if sync_seconds < 0.75: return
 	sync_seconds = 0.0
-	if tab == 0 and shown_signature != view_signature(view()): show()
+	if tab in [0, 5] and shown_signature != view_signature(view()): show()
 
 func navigation(parent):
 	var nav := VBoxContainer.new()
@@ -569,14 +577,24 @@ func offer_player(player: Dictionary):
 	label(col, "Кофейная точка «Липа» • Бариста")
 	label(col, "Кандидат: %s" % str(player.get("name", "")))
 	var company: Dictionary = view().get("company", {})
-	label(col, "График предприятия: %s — %s • %s" % [clock(int(company.get("opening", 480))), clock(int(company.get("closing", 1080))), days_string(int(company.get("days", 31)))], 13)
-	label(col, "Укажите оплату за выполненную смену. Игрок сможет изучить и принять условия.")
+	label(col, "Укажите оплату и время рабочего дня. Игрок сможет изучить и принять договор.")
 	var wage := SpinBox.new()
 	wage.min_value = 180
 	wage.max_value = 340
 	wage.value = 250
+	label(col, "Оплата за смену, ₽")
 	col.add_child(wage)
-	button(col, "Отправить предложение", func(): phone.company_send("offer:%d:%d" % [int(player.get("id", 0)), int(wage.value)]), true)
+	label(col, "08:00 = 480 минут, 18:00 = 1080 минут.", 13)
+	var start := time_picker(col, "Начало смены", mini(1410, int(company.get("opening", 480))), 1410)
+	var finish := time_picker(col, "Конец смены", maxi(int(start.value) + 30, int(company.get("closing", 1080))), 1440)
+	var days := int(company.get("days", 31))
+	label(col, "Рабочие дни по графику предприятия: " + days_string(days), 13)
+	var warning := label(col, "", 14, Warm)
+	button(col, "Отправить предложение", func():
+		if finish.value - start.value < 30:
+			warning.text = "Смена должна длиться не менее 30 игровых минут."
+			return
+		phone.company_send("offer:%d:%d:%d:%d:%d" % [int(player.get("id", 0)), int(wage.value), int(start.value), int(finish.value), days]), true)
 
 func employee_updates(col, data: Dictionary):
 	for job in data.get("employment", []):
