@@ -119,7 +119,7 @@ static func invitation(p, m):
 			if schedule(int(id), m)[1] != "На работе": return id
 	return ""
 
-static func act(p, cmd, m):
+static func act(p, cmd, m, authoritative_state: Array = []):
 	var parts = cmd.split(":")
 	if parts.size() != 3 or not parts[1].is_valid_int(): return "Нет адресата"
 	var id = parts[1]
@@ -136,7 +136,7 @@ static func act(p, cmd, m):
 			p.invitation_day = int(m / 1440)
 			return "Может быть, в другой раз!"
 		op = "garden"
-	var state = status(p, i, m)
+	var state = status(p, i, m) if authoritative_state.is_empty() or meeting(p, i, m) else authoritative_state
 	var near = close_by(p, state)
 	var book = p.get("friends", {})
 	var r = book.get(id, {}).duplicate(true)

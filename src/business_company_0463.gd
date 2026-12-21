@@ -5,6 +5,7 @@ const Commercial = preload("res://commercial_0461.gd")
 const Residents = preload("res://residents.gd")
 const Workforce = preload("res://workforce_0463.gd")
 const Money = preload("res://company_money_0464.gd")
+const Buyers = preload("res://npc_business_047.gd")
 const Career = preload("res://career_045.gd")
 const CAP := 1000000000
 const HISTORY := 64
@@ -38,6 +39,7 @@ static func read_company(b: Dictionary) -> Dictionary:
 static func valid(c, b: Dictionary, owner_id := 0) -> bool:
 	if not c is Dictionary or c.get("version") != 1 or c.get("tenure") not in ["owned","rented","legacy"]: return false
 	if not Money.valid(c,owner_id): return false
+	if c.has("customer_047") and not Buyers.valid_analytics(c.customer_047): return false
 	for field in ["balance"]:
 		if not Commercial.integer(c.get(field), 0, CAP): return false
 	if not Commercial.integer(c.get("serial"),0,9007199254740000): return false
@@ -120,6 +122,9 @@ static func materialize(p: Dictionary, b: Dictionary) -> Dictionary:
 	if not old.is_empty(): return old
 	var c := initial(b, "owned" if b.has("commercial_unit") else "legacy")
 	b.company = c
+	if b.has("customer_047") and Buyers.valid_analytics(b.customer_047):
+		c.customer_047 = b.customer_047
+	b.erase("customer_047")
 	# Prior one-shot offers are not silently promoted to persistent agreements.
 	b.staff = 0
 	return c
@@ -188,6 +193,64 @@ static func customers(m: int, cap := 2) -> int:
 			if count == cap: break
 	return count
 
+static func demand_count(world: Dictionary, m: int, cap := 2) -> int:
+	return mini(cap,Buyers.candidates(world,m).size()) if Buyers.enabled(world) else customers(m,cap)
+
+## Project only today's actionable offer to the utility evaluator; no money or
+## staffing contract data leaves the authoritative simulation.
+static func npc_context(world: Dictionary, m: int, online_ids: Array = []) -> Dictionary:
+	var unavailable := {"cafe_available":false,"cafe_owner":0,"cafe_price":350,"cafe_reason":"closed"}
+	for operator in world.get("players",{}).values():
+		var b := Legacy.book(operator)
+		if b.is_empty(): continue
+		var c := read_company(b)
+		var ow := int(operator.id)
+		if not Buyers.may_sell(world,ow,m): continue
+		var owner_at_shop: bool = operator.get("place") == "cafe" and ow in online_ids
+		if not Legacy.can_operate(operator,world.estate,m) or (not c.is_empty() and not is_open(c,m)):
+			if unavailable.cafe_owner == 0: unavailable.cafe_owner = ow
+			continue
+		unavailable.cafe_owner = ow
+		if not b.get("stock",false) or int(b.sale_day) >= int(m / 1440):
+			unavailable.cafe_reason = "stockout"
+			continue
+		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
+		var working := false
+		if Workforce.on_shift(contract,m) and int(c.get("balance",0)) >= int(contract.get("wage",CAP)):
+			if contract.get("kind") == "npc":
+				var attendance := int(Workforce.skills_effects(contract).attendance)
+				var local_start := maxi(int(contract.start),int(c.opening)) + Workforce.clock_in_delay(contract,int(m/1440),attendance)
+				working = int(m % 1440) >= local_start
+			elif contract.get("kind") == "resident":
+				working = Workforce.resident_present(world,ow,contract)
+			elif contract.get("kind") == "player":
+				var employee := Commercial.person(world,int(contract.id))
+				working = employee.get("place") == "cafe" and int(contract.id) in online_ids
+		if not (working or owner_at_shop):
+			unavailable.cafe_reason = "no_staff"
+			continue
+		return {"cafe_available":true,"cafe_owner":ow,"cafe_price":350 if working else 275,"cafe_reason":""}
+	return unavailable
+
+## Earlier licenses can retain personal cash accounting. A real order still
+## funds all such sales; old command strings have no synthetic-income bypass.
+static func legacy_checkout(p: Dictionary, action: String, world: Dictionary, minute: int, modifier: int) -> String:
+	var op := action.get_slice(":",1)
+	if op not in ["run","work"] or not Buyers.enabled(world):
+		return Legacy.apply(p,action,minute,world.players,modifier,world.estate)
+	var operator := Legacy.find_player(world.players,action.get_slice(":",2)) if op == "work" else p
+	var b := Legacy.book(operator)
+	if b.is_empty(): return "Кофейная точка недоступна"
+	var previous := int(b.sale_day)
+	var price := Legacy.price(op=="work",modifier)
+	if not Buyers.may_sell(world,int(operator.id),minute): return "Кофейную точку обслуживает другой оператор"
+	var orders := Buyers.quote(world,minute,price,int(operator.id))
+	if orders.is_empty(): return "Нет ожидающих покупателей, готовых оплатить заказ"
+	var result := Legacy.apply(p,action,minute,world.players,modifier,world.estate)
+	if int(b.sale_day) != previous:
+		Buyers.complete(world,int(operator.id),b,minute,orders,55)
+	return result
+
 static func status(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary, m: int) -> String:
 	if b.is_empty(): return "У вас пока нет бизнеса"
 	if b.get("closed",false): return "Предприятие закрыто"
@@ -211,7 +274,9 @@ static func reserve(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictiona
 static func view(p: Dictionary, world: Dictionary, m: int, online_players: Array) -> Dictionary:
 	var b := Legacy.book(p)
 	var c := read_company(b)
-	if c.is_empty() and not b.is_empty(): c = initial(b, "owned" if b.has("commercial_unit") else "legacy")
+	if c.is_empty() and not b.is_empty():
+		c = initial(b, "owned" if b.has("commercial_unit") else "legacy")
+		if b.has("customer_047") and Buyers.valid_analytics(b.customer_047): c.customer_047 = b.customer_047
 	var w = Workforce
 	var people: Dictionary = w.view(world, int(p.id), m) if w else {}
 	if not c.is_empty():
@@ -223,6 +288,11 @@ static func view(p: Dictionary, world: Dictionary, m: int, online_players: Array
 		c.reserved = reserve(p,b,c,world,m)
 		c.available = int(c.balance) - int(c.reserved)
 		c.account_status = "inactive" if b.get("closed",false) else "active"
+		c.customer_analytics_047 = Buyers.analytics(c)
+		c.resident_applications_047 = Workforce.resident_applications(world,c)
+		c.staffing = c.staffing.duplicate()
+		c.staffing.erase("resident_applicants")
+		c.erase("customer_047")
 		var lease_until := int(market(p, world, m).lease_until)
 		if lease_until > m and lease_until - m <= 1440: c.notifications.push_front("Аренда заканчивается в течение игровых суток")
 	return {"market":market(p, world, m),"company":c,"personal_bank":p.get("savings",0),"status":status(p,b,c,world,m),"candidates":w.candidates() if w else [],
@@ -285,6 +355,7 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 		if op == "pickup":
 			if here.distance_to(Vector2(-22,-6)) > 2.0: return "Подойдите к стойке за заказом"
 			if int(eb.sale_day) >= day or int(ec.units) < 1 or int(ec.balance) < int(contract.wage): return "Нет заказа, пригодного для выдачи"
+			if Buyers.enabled(world) and Buyers.quote(world,m,Legacy.price(true,modifier),int(employer.id)).is_empty(): return "Нет ожидающих покупателей, готовых оплатить заказ"
 			p.company_pickup_0463 = {"employer":int(employer.id),"hired":int(contract.hired),"minute":m}
 			return "Заказ принят у стойки"
 		if here.distance_to(Vector2(-16,-2)) > 2.0: return "Сначала доставьте заказ на столик кафе"
@@ -296,10 +367,10 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 		return result
 	if b.is_empty(): return "Купите или арендуйте кофейную точку"
 	if c.is_empty(): c = materialize(p,b)
-	if op in ["hire_npc","fire","staff_schedule","offer","vacancy","accept_applicant","reject_applicant"]:
+	if op in ["hire_npc","fire","staff_schedule","offer","vacancy","accept_applicant","reject_applicant","offer_resident","reject_resident"]:
 		if not w: return "Найм недоступен"
 		if op == "offer" and (fields.size() < 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) not in online_ids): return "Игрок сейчас недоступен"
-		if op in ["hire_npc","offer","vacancy","accept_applicant"] and not Workforce.available(p,world,m): return "Сначала возобновите работу точки"
+		if op in ["hire_npc","offer","vacancy","accept_applicant","offer_resident"] and not Workforce.available(p,world,m): return "Сначала возобновите работу точки"
 		return w.apply(p,c,fields,m,world)
 	if op == "sale_destination":
 		if fields.size() != 3 or fields[2] not in Money.MODES: return "Неизвестный способ оплаты"
@@ -378,20 +449,29 @@ static func sell(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary,
 	if not is_open(c,m): return "Вне рабочего времени"
 	if int(b.sale_day) >= day: return "Сегодня партия уже обслужена"
 	if int(c.units) < 1: return "Закончились ингредиенты"
-	if known_clients < 0: known_clients = customers(m)
-	if known_clients <= 0: return "Сейчас нет клиентов"
+	var living_city := Buyers.enabled(world)
+	if not living_city:
+		if known_clients < 0: known_clients = customers(m)
+		if known_clients <= 0: return "Сейчас нет клиентов"
 	var wage := int(contract.get("wage",0))
 	if wage < 0 or int(c.balance) < wage or (not employee.is_empty() and not Commercial.wallet(employee,wage)): return "Недостаточно средств для зарплаты"
 	var effects := Workforce.skills_effects(contract)
-	var quality_mod := clampi(int(effects.quality_pct) - 100, -3, 3) if contract.get("kind") == "npc" else 0
+	var quality_mod := clampi(int(effects.quality_pct) - 100, -3, 3) if contract.get("kind") in ["npc","resident"] else 0
 	var revenue := Legacy.price(not contract.is_empty(), modifier + quality_mod)
 	var destination := str(c.get("sale_destination","account"))
 	var receiver := int(Money.value(p,c,destination))
 	if receiver + revenue > CAP: return "Лимит выбранного счёта"
+	var orders := Buyers.quote(world,m,revenue,int(p.id)) if living_city else []
+	if living_city and orders.is_empty(): return "Нет ожидающих покупателей, готовых оплатить заказ"
+	var npc_wage: bool = living_city and wage > 0 and contract.get("kind") == "npc" and employee.is_empty()
+	if npc_wage and not Buyers.worker_can_receive(world,int(contract.id),wage): return "Счёт сотрудника недоступен"
+	var city_worker := Workforce.city_resident(world,int(contract.get("id",0))) if contract.get("kind") == "resident" else {}
+	if contract.get("kind") == "resident" and (not Workforce.resident_present(world,int(p.id),contract) or not Commercial.integer(city_worker.get("cash"),0,1000000000-wage)): return "Сотрудник ещё не начал смену или счёт недоступен"
 	c.units = 0
 	b.stock = false
 	b.sale_day = day
 	Money.set_value(p,c,destination,receiver + revenue)
+	if living_city: Buyers.complete(world,int(p.id),c,m,orders,int(effects.satisfaction))
 	ledger(c,day,"sales",revenue,"Обслужена партия",Legacy.STOCK_COST,false,m,"customers",destination)
 	Legacy.log_event(b,day,"Выручка за партию",revenue)
 	if wage > 0:
@@ -401,30 +481,47 @@ static func sell(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary,
 		if not employee.is_empty():
 			employee.cash += wage
 			employee.cafe_staff_day_045 = day
+		elif npc_wage:
+			Buyers.pay_worker(world,int(contract.id),wage)
+		elif not city_worker.is_empty():
+			city_worker.cash = int(city_worker.cash)+wage
+			city_worker.skills.craft = mini(100,int(city_worker.skills.craft)+1)
+			city_worker.skills.service = mini(100,int(city_worker.skills.service)+1)
 		var w = Workforce
 		w.record_work(contract,int(effects.service_minutes),1,wage,day)
+		if not city_worker.is_empty(): city_worker.cafe_xp = int(contract.xp)
 		notify(c,"Партия обслужена, зарплата выплачена")
 	else:
 		notify(c,"Партия обслужена")
 	return "Партия продана • %d ₽ %s" % [revenue,"в кассу" if destination == "cashbox" else "на расчётный счёт"]
 
 static func npc_ready(b: Dictionary, c: Dictionary, contract: Dictionary, m: int) -> bool:
-	if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m): return false
+	if c.is_empty() or contract.get("kind") not in ["npc","resident"] or not Workforce.on_shift(contract,m) or not is_open(c,m): return false
 	return int(c.units) > 0 and int(b.sale_day) < int(m / 1440) and int(c.balance) >= int(contract.wage)
 
-static func ready_operator(world: Dictionary, m: int) -> Dictionary:
+static func ready_operator(world: Dictionary, m: int, modifier := 0) -> Dictionary:
 	var clients := -1
 	for p in world.players.values():
 		var b := Legacy.book(p)
 		var c := read_company(b)
 		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
 		if not npc_ready(b,c,contract,m) or not Workforce.available(p,world,m): continue
+		if contract.get("kind") == "resident" and not Workforce.resident_present(world,int(p.id),contract): continue
 		var effects := Workforce.skills_effects(contract)
 		var now := m % 1440
 		var start := maxi(int(c.opening),int(contract.start))
 		var day := int(m / 1440)
 		var clock_in_delay := Workforce.clock_in_delay(contract, day, int(effects.attendance))
 		if now < start + clock_in_delay + int(effects.service_minutes): continue
+		if Buyers.enabled(world):
+			var quality_mod := clampi(int(effects.quality_pct) - 100,-3,3)
+			var orders := Buyers.quote(world,m,Legacy.price(true,modifier + quality_mod),int(p.id))
+			if not orders.is_empty():
+				# The automatic worker must do real work after arrival, not a sale at the first frame.
+				var first: Dictionary = Buyers.roster(world)[orders[0].id]
+				if m >= int(first.eta) + mini(15,int(effects.service_minutes)):
+					return {"player":p,"clients":orders.size()}
+			continue
 		if clients < 0: clients = customers(m, 5)
 		var needed := 3 - mini(1,int(effects.demand_bonus)/2) - int(int(effects.satisfaction) >= 72)
 		if clients >= needed: return {"player":p,"clients":clients}
@@ -435,13 +532,14 @@ static func visible_worker(world: Dictionary, m: int) -> Dictionary:
 		var b := Legacy.book(p)
 		var c := read_company(b)
 		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
-		if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m) or not Workforce.available(p,world,m): continue
-		var profile: Dictionary = Workforce.candidates()[int(contract.id) - 1]
+		if c.is_empty() or contract.get("kind") not in ["npc","resident"] or not Workforce.on_shift(contract,m) or not is_open(c,m) or not Workforce.available(p,world,m): continue
+		var profile := Workforce.city_resident(world,int(contract.id)) if contract.kind == "resident" else Workforce.candidate(int(contract.id))
+		if profile.is_empty() or (contract.kind == "resident" and not Workforce.resident_present(world,int(p.id),contract)): continue
 		return {"id":int(contract.id),"name":str(contract.name),"look":profile.look,"style":profile.style,"age":profile.age,"stage":"serving" if npc_ready(b,c,contract,m) else "waiting"}
 	return {}
 
 static func tick(world: Dictionary, m: int, modifier: int, ready := {}) -> bool:
-	if ready.is_empty(): ready = ready_operator(world,m)
+	if ready.is_empty(): ready = ready_operator(world,m,modifier)
 	if ready.is_empty(): return false
 	var p: Dictionary = ready.player
 	var b := Legacy.book(p)

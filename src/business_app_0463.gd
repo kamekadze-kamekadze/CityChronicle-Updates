@@ -77,7 +77,7 @@ func view_signature(data: Dictionary, include_day := false) -> Array:
 	var contract: Dictionary = c.get("staffing", {}).get("contract", {})
 	var offers: Array = data.get("offers", [])
 	var vacancies: Array = data.get("vacancies", [])
-	return [data.is_empty(), data.get("status", ""), c.get("serial", -1), c.get("units", -1),
+	return [data.is_empty(), data.get("status", ""), c.get("serial", -1), c.get("units", -1), c.get("resident_applications_047",[]), c.get("staffing",{}).get("resident_offer",{}).get("minute",-1),
 		contract.get("id", -1), contract.get("tasks", -1), m.get("revision", -1),
 		m.get("status", ""), m.get("buy", false), m.get("rent", false), m.get("buy_price", 0), m.get("rent_price", 0),
 		offers.size(), offers.front().get("id", -1) if not offers.is_empty() else -1, vacancies.size(),
@@ -90,7 +90,7 @@ func sync(dt: float):
 	sync_seconds += dt
 	if sync_seconds < 0.75: return
 	sync_seconds = 0.0
-	if (tab in [0, 1, 5, 6] or not market_flow.mode.is_empty()) and shown_signature != view_signature(view(), tab == 1): show()
+	if (tab in [0, 1, 2, 5, 6] or not market_flow.mode.is_empty()) and shown_signature != view_signature(view(), tab == 1): show()
 
 func navigation(parent):
 	var nav := VBoxContainer.new()
@@ -179,8 +179,22 @@ func overview(col, data: Dictionary, company: Dictionary, day: int):
 	for item in company.get("notifications", []).slice(0, 4):
 		var note := str(item.get("label", item.get("text", ""))) if item is Dictionary else str(item)
 		if not note.is_empty(): label(col, note, 13, Warm)
+	customer_stats(col,company.get("customer_analytics_047",{}))
 	employee_updates(col, data)
 	button(col, "Обновить данные", show)
+
+func customer_stats(col, metrics: Dictionary):
+	if metrics.is_empty(): return
+	var box := card(col)
+	label(box, "Покупатели «Липы»", 18, Mint)
+	label(box, "Оплаченные заказы: %d • Повторные посещения: %d" % [int(metrics.count),int(metrics.repeat)])
+	label(box, "Средний чек: %d ₽ • Удовлетворённость: %d%%" % [int(metrics.average),int(metrics.satisfaction)])
+	label(box, "Популярное время: %02d:00–%02d:00" % [int(metrics.peak),(int(metrics.peak)+1)%24])
+	label(box, "Последние отзывы покупателей", 14, Warm)
+	for review in metrics.reviews.slice(0,4):
+		var score := int(review.score)
+		var result := "Долгое ожидание" if int(review.wait) > 27 else ("Хорошее качество" if score >= 75 else ("Быстрое обслуживание" if int(review.wait) <= 15 else "Заказ обслужен"))
+		label(box, "%s: %d/100 • заказ %d ₽" % [result,score,int(review.amount)],13)
 
 func tenure_label(value: String) -> String:
 	return {"owned":"Собственное предприятие", "rented":"Арендованное предприятие", "legacy":"Ранее оформленная лицензия"}.get(value, "Лицензия")
@@ -367,12 +381,22 @@ func staff(col, data: Dictionary, company: Dictionary):
 	for candidate in data.get("candidates", []):
 		if candidate is Dictionary: candidate_card(col, candidate, not employee.is_empty(), int(candidate.get("id", 0)) not in data.get("busy_npcs", []))
 	var jobs := card(col)
-	label(jobs, "Вакансия для игрока", 17, Mint)
+	label(jobs, "Вакансия для игроков и жителей", 17, Mint)
 	var listed := bool(s.get("vacancy", false))
 	button(jobs, "Снять вакансию" if listed else "Опубликовать вакансию", phone.company_send.bind("vacancy:0" if listed else "vacancy:1"), not listed)
 	for player in data.get("players", []):
 		if player is Dictionary and int(player.get("id", 0)) != int(phone.game.me.id):
 			button(jobs, "Предложить: %s" % str(player.get("name", "")), offer_player.bind(player))
+	var waiting: Dictionary = s.get("resident_offer",{})
+	if not waiting.is_empty(): label(jobs,"Предложение отправлено жителю. Ожидаем ответ.",13,Warm)
+	for resident in company.get("resident_applications_047",[]):
+		if not resident is Dictionary: continue
+		label(jobs,"Отклик жителя: %s" % str(resident.name),15,Mint)
+		label(jobs,"Навыки: %d / %d · %d ₽ · %s–%s" % [int(resident.craft),int(resident.service),int(resident.wage),clock(int(resident.start)),clock(int(resident.end))],13)
+		var token := "%d:%d" % [int(resident.id),int(resident.minute)]
+		var offer_button := button(jobs,"Предложить договор",confirm.bind("Предложение для жителя","%s · %d ₽ за выполненную смену. Житель отдельно примет подходящие условия." % [str(resident.name),int(resident.wage)],"offer_resident:"+token),true)
+		offer_button.disabled = not waiting.is_empty()
+		button(jobs,"Отклонить отклик жителя",phone.company_send.bind("reject_resident:"+token))
 	var applicants = s.get("applicants", {})
 	for key in applicants:
 		var person = applicants[key] if applicants is Dictionary else key

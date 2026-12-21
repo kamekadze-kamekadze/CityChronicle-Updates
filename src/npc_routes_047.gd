@@ -1,0 +1,227 @@
+extends RefCounted
+## Authority supplies the existing city navigation grid. Cached routes are never saved
+## or sent to peers, and an unreachable entrance never produces a straight-line trip.
+const City = preload("res://city.gd")
+const Posture = preload("res://npc_posture_047.gd")
+const NpcHousing = preload("res://npc_housing_047.gd")
+const CACHE_LIMIT := 128
+const MAX_ROWS := 32
+const VISIBLE_RADIUS := 30.0
+const GAME_MINUTES_PER_SECOND := 0.8
+const METERS_PER_MINUTE := 1.9
+const ENTRANCES := {
+	"cafe":Vector2(-6,0.25),"home":Vector2(6,2.1),"market":Vector2(-24,15.75),
+	"bakery":Vector2(-14,15.75),"bank":Vector2(14,15.75),"clinic":Vector2(24,15.75),
+	"atelier":Vector2(23,-28),"yard":Vector2(-23,-28),"square":Vector2(2.3,2.7),
+	"park":Vector2(-1.0,14.1)
+}
+const TASKS := {
+	"sleep":"Спит","meal_home":"Дома","eat_cafe":"Обедает","hygiene":"Дома","rest_home":"Отдыхает дома","household":"Дома",
+	"work":"На работе","food":"Ищет еду","eat":"Ест","meal":"Обедает",
+	"drink":"Пьёт","buy":"Покупки","shop":"Покупки","cafe":"Посетитель кафе",
+	"order":"Ждёт заказ","coffee":"Посетитель кафе","social":"Общается",
+	"rest":"Отдыхает","leisure":"Гуляет","culture":"На прогулке","idle":"Отдыхает"
+}
+var cache: Dictionary = {}
+var lru: Array[String] = []
+var entrances: Dictionary = {}
+var active_grid: AStarGrid2D
+
+func reset_for(roads) -> void:
+	if active_grid == roads.grid: return
+	active_grid = roads.grid
+	cache.clear()
+	lru.clear()
+	entrances.clear()
+
+static func accommodation(place: String, room: int) -> Vector2:
+	if room < 1 or room > NpcHousing.MAX_UNIT or NpcHousing.home_alias(room) != place: return Vector2.INF
+	return NpcHousing.home_anchor(room)
+
+static func endpoint_key(place: String, room: int) -> String:
+	var point := accommodation(place,room)
+	return "%s@%d,%d" % [place,roundi(point.x*4),roundi(point.y*4)] if point.is_finite() else place
+
+func entrance(place: String, roads, id := 0, room := 0) -> Variant:
+	reset_for(roads)
+	if not City.PLACES.has(place): return null
+	var slot := posmod(id, 4)
+	var key := "%s/%d" % [endpoint_key(place,room),slot]
+	if entrances.has(key): return entrances[key]
+	var porch := accommodation(place,room)
+	var base: Vector2 = porch if porch.is_finite() else ENTRANCES.get(place, City.PLACES[place][1])
+	var offset := Vector2([-0.45,0.0,0.45,0.0][slot], [0.0,0.50,0.0,-0.45][slot])
+	var origin := Vector2i(((Posture.park_approach(slot) if place == "park" and not porch.is_finite() else base+offset)*4.0).round())
+	# Most entrance cells are walkable. A short neighborhood search avoids O(city)
+	# nearest scans when a scenario introduces an unavailable entrance.
+	var cell: Variant = null
+	var distance := INF
+	for ring in range(0,13):
+		for x in range(-ring,ring+1):
+			for z in range(-ring,ring+1):
+				if maxi(absi(x),absi(z)) != ring: continue
+				var pt := origin + Vector2i(x,z)
+				if not active_grid.region.has_point(pt) or active_grid.is_point_solid(pt): continue
+				var d := pt.distance_squared_to(origin)
+				if d < distance:
+					distance = d
+					cell = pt
+		if cell != null: break
+	entrances[key] = cell
+	return cell
+
+func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0) -> Dictionary:
+	reset_for(roads)
+	if not City.PLACES.has(from) or not City.PLACES.has(target): return {}
+	var slot := posmod(id,4)
+	var key := "%d:%s>%s" % [slot,endpoint_key(from,from_room),endpoint_key(target,to_room)]
+	if cache.has(key):
+		lru.erase(key)
+		lru.append(key)
+		return cache[key]
+	var a = entrance(from,roads,id,from_room)
+	var b = entrance(target,roads,id,to_room)
+	var result := {}
+	if a != null and b != null:
+		var cells: Array[Vector2i] = active_grid.get_id_path(a,b)
+		if not cells.is_empty():
+			var corners := PackedVector2Array([Vector2(cells.front())/4.0])
+			var lengths := PackedFloat32Array([0.0])
+			var total := 0.0
+			for i in range(1,cells.size()):
+				if i < cells.size()-1 and cells[i]-cells[i-1] == cells[i+1]-cells[i]: continue
+				var point := Vector2(cells[i])/4.0
+				total += corners[-1].distance_to(point)
+				corners.append(point)
+				lengths.append(total)
+			result = {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
+	cache[key] = result
+	lru.append(key)
+	if lru.size() > CACHE_LIMIT: cache.erase(lru.pop_front())
+	return result
+
+func duration(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0) -> int:
+	var info := route(from,target,roads,id,from_room,to_room)
+	if info.is_empty(): return -1
+	return maxi(1,ceili(float(info.distance)/METERS_PER_MINUTE))
+
+func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dictionary:
+	var place := str(agent.get("place","square"))
+	var from := str(agent.get("from",place))
+	var target := str(agent.get("target",place))
+	var id := int(agent.get("id",0))
+	var start := float(agent.get("start",minute))
+	var eta := float(agent.get("eta",minute))
+	if agent.get("phase") == "travel" and eta > start:
+		var info := route(from,target,roads,id,int(agent.get("from_home_id",0)),int(agent.get("target_home_id",0)))
+		if not info.is_empty():
+			var fraction := clampf((minute-start)/(eta-start),0.0,1.0)
+			var corners: PackedVector2Array = info.corners
+			var lengths: PackedFloat32Array = info.lengths
+			if corners.size() == 1 or fraction >= 1.0:
+				return {"p":corners[-1],"fraction":fraction,"walking":false,"next":[]}
+			var meter := fraction*float(info.distance)
+			var idx := clampi(lengths.bsearch(meter,false),1,lengths.size()-1)
+			var pos := corners[idx-1].lerp(corners[idx],inverse_lerp(lengths[idx-1],lengths[idx],meter))
+			var motion := []
+			var pace := float(info.distance)/(eta-start)*GAME_MINUTES_PER_SECOND
+			if look_ahead and pace > 0.001:
+				for j in range(idx,mini(idx+4,corners.size())):
+					var seconds := (lengths[j]-meter)/pace
+					motion.append([corners[j].x,corners[j].y,seconds])
+					if seconds >= 1.3: break
+			return {"p":pos,"fraction":fraction,"walking":fraction < 1.0 and pace > 0.01,"next":motion}
+	var arrived_room := int(agent.get("place_home_id",0))
+	# Pre-field worlds still resume an invisible legally assigned home.
+	if arrived_room == 0 and bool(agent.get("is_inside",false)) and agent.get("task") in NpcHousing.HOME_TASKS and str(agent.get("home","")) == place:
+		arrived_room = int(agent.get("home_id",0))
+	var stopped = entrance(place,roads,id,arrived_room)
+	if stopped == null: return {"p":Vector2.INF,"fraction":1.0,"walking":false,"next":[]}
+	return {"p":Vector2(stopped)/4.0,"fraction":1.0,"walking":false,"next":[]}
+
+func position(agent: Dictionary, minute: float, roads) -> Vector2:
+	return sample(agent,minute,roads).p
+
+func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Dictionary:
+	var population: Dictionary = world.get("npc_047",{}).get("agents",{})
+	var here: Vector2 = City.PLACES.get(player.get("place","square"),City.PLACES.square)[1]
+	if player.has("tx") and player.has("tz"): here = Vector2(float(player.tx),float(player.tz))/4.0
+	var limit_sq := VISIBLE_RADIUS*VISIBLE_RADIUS
+	var nearby: Array = []
+	var family := {}
+	for p in world.get("players",{}).values():
+		family[str(p.get("household",{}).get("id",""))] = true
+		for member in p.get("lineage",[]):
+			if member is Dictionary: family[str(member.get("id",""))] = true
+	if player.get("place") == "home" and int(player.get("room",0)) > 0:
+		return {} # Player is already in an instanced home, not in the street viewport.
+	for token in population:
+		var a: Dictionary = population[token]
+		if family.has(token) or (a.get("is_inside",false) and a.get("phase") != "travel"): continue
+		var x := sample(a,minute,roads)
+		var pos: Vector2 = x.p
+		if not pos.is_finite(): continue
+		var d := pos.distance_squared_to(here)
+		if d < limit_sq: nearby.append([d,token,x])
+	nearby.sort_custom(func(a,b): return a[0] < b[0] if a[0] != b[0] else int(a[1]) < int(b[1]))
+	var view := {}
+	var reserved_seats := {}
+	for item in nearby.slice(0,MAX_ROWS):
+		var a: Dictionary = population[item[1]]
+		var x: Dictionary = item[2]
+		# Only retained on-screen routes need a short client interpolation forecast.
+		if x.walking: x = sample(a,minute,roads,true)
+		var pos: Vector2 = x.p
+		var traveling: bool = a.get("phase") == "travel"
+		var goal := str(a.get("target",a.get("place","square"))) if traveling else str(a.get("place","square"))
+		var move: Array = x.next
+		var task := str(a.get("task","idle"))
+		var label := "В пути" if x.walking else "У входа" if traveling else str(TASKS.get(task,"В городе"))
+		var slot := posmod(int(a.get("id",0)),4)
+		var seat := not traveling and goal == "park" and task == "rest" and pos.distance_squared_to(Posture.park_approach(slot)) <= 1.0 and not reserved_seats.has(slot)
+		if seat: reserved_seats[slot] = true
+		var action := Posture.choose(task,goal,seat) if not traveling else "idle"
+		var uniform := ""
+		if not x.walking and task == "work":
+			uniform = {"Бариста":"barista","Курьер":"courier","Продавец":"clerk","Экономист":"office","Бухгалтер":"office","Уборщик":"cleaner"}.get(a.get("job",""),"")
+		view[item[1]] = [goal,label,str(a.get("from",goal)),x.fraction,[pos.x,pos.y],x.walking,false,
+			move[0].slice(0,2) if not move.is_empty() else [pos.x,pos.y],float(move[0][2]) if not move.is_empty() else 0.0,
+			("%s %s" % [a.get("name",""),a.get("surname","")]).strip_edges(),int(a.get("look",0)),a.get("style",[]),int(a.get("age",24)),uniform,move,action]
+	return view
+
+static func bounded(value: Variant, low: float, high: float) -> bool:
+	return (value is float or value is int) and is_finite(float(value)) and float(value) >= low and float(value) <= high
+
+static func valid_public_row(row: Variant) -> bool:
+	if not row is Array or row.size() < 14: return false
+	if not City.PLACES.has(row[0]) or not City.PLACES.has(row[2]) or not row[1] is String: return false
+	if not row[4] is Array or row[4].size()!=2 or not bounded(row[4][0],-64.0,98.0) or not bounded(row[4][1],-44.0,70.0): return false
+	if not row[5] is bool or not row[6] is bool or not row[7] is Array or row[7].size()!=2: return false
+	if not bounded(row[7][0],-64,98) or not bounded(row[7][1],-44,70) or not bounded(row[8],0,3600.0): return false
+	if not row[9] is String or row[9].length()>161 or not bounded(row[10],0,2) or not row[11] is Array or row[11].size()>8 or not bounded(row[12],0,125) or not row[13] is String: return false
+	for index in row[11]:
+		if not bounded(index,0,255): return false
+	if row.size() > 14:
+		if not row[14] is Array or row[14].size()>4: return false
+		var previous := -1.0
+		for trip in row[14]:
+			if not trip is Array or trip.size()!=3 or not bounded(trip[0],-64,98) or not bounded(trip[1],-44,70) or not bounded(trip[2],0,3600.0) or float(trip[2])<previous: return false
+			previous = float(trip[2])
+	if row.size()>15 and row[15] not in Posture.MODES: return false
+	return true
+
+static func motion(row: Array, elapsed: float) -> Array:
+	var origin := Vector2(float(row[4][0]),float(row[4][1]))
+	if not bool(row[5]) or row.size() < 9: return [origin,Vector2.ZERO]
+	var points: Array = row[14] if row.size() > 14 else [[row[7][0],row[7][1],row[8]]]
+	var begin := 0.0
+	var t := maxf(0.0,elapsed)
+	for point in points:
+		var end := float(point[2])
+		var target := Vector2(float(point[0]),float(point[1]))
+		if t <= end and end > begin + 0.001:
+			var speed := (target-origin)/(end-begin)
+			return [origin+speed*(t-begin),speed]
+		origin = target
+		begin = end
+	return [origin,Vector2.ZERO]

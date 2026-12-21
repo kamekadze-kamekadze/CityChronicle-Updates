@@ -46,7 +46,7 @@ static func clock_in_delay(contract: Dictionary, day: int, attendance: int) -> i
 static func skills_effects(contract: Dictionary) -> Dictionary:
 	var id := int(contract.get("id", 0))
 	var xp := clampi(int(contract.get("xp", 0)), 0, 1000)
-	var raw: Array = PROFILES[id - 1][4] if contract.get("kind") == "npc" and id >= 1 and id <= PROFILES.size() else [55, 55, 55, 55, 65, 55]
+	var raw: Array = PROFILES[id - 1][4] if contract.get("kind") == "npc" and id >= 1 and id <= PROFILES.size() else contract.get("resident_skill", [55, 55, 55, 55, 65, 55])
 	var growth := mini(12, floori(xp / 40.0))
 	var craft := mini(100, int(raw[0]) + growth)
 	var speed := mini(100, int(raw[1]) + growth)
@@ -87,8 +87,12 @@ static func on_shift(contract: Dictionary, minute: int) -> bool:
 
 static func valid_contract(c: Dictionary) -> bool:
 	var kind = c.get("kind")
-	if kind != "npc" and kind != "player": return false
-	if not number(c.get("id"), 1, PROFILES.size() if kind == "npc" else LIMIT) or not c.get("name") is String or c.name.length() > 80: return false
+	if kind not in ["npc","player","resident"]: return false
+	if not number(c.get("id"), 1000 if kind == "resident" else 1, PROFILES.size() if kind == "npc" else (1199 if kind == "resident" else LIMIT)) or not c.get("name") is String or c.name.length() > 80: return false
+	if c.has("resident_skill"):
+		if kind != "resident" or not c.resident_skill is Array or c.resident_skill.size() != 6: return false
+		for skill in c.resident_skill:
+			if not number(skill,0,100): return false
 	if not number(c.get("wage"), MIN_WAGE, MAX_WAGE) or not valid_schedule(c.get("start"), c.get("end"), c.get("days")): return false
 	for key in ["hired", "xp", "tasks", "minutes", "paid"]:
 		if not number(c.get(key), 0, 1000 if key == "xp" else LIMIT): return false
@@ -121,6 +125,14 @@ static func valid(state: Dictionary) -> bool:
 		var applicant = state.applicants[key]
 		if not applicant is Dictionary or not number(applicant.get("id"), 1) or str(int(applicant.id)) != key: return false
 		if not applicant.get("name") is String or applicant.name.length() > 80 or not number(applicant.get("minute"), 0): return false
+	var city = state.get("resident_applicants",{})
+	if not city is Dictionary or city.size() > MAX_PENDING: return false
+	for key in city:
+		var entry = city[key]
+		if not key is String or not int_arg(key,1000,1199) or not entry is Dictionary or not number(entry.get("minute"),0): return false
+	var offer = state.get("resident_offer",{})
+	if not offer is Dictionary: return false
+	if not offer.is_empty() and (not number(offer.get("candidate"),1000,1199) or not number(offer.get("minute"),0,LIMIT-OFFER_MINUTES) or not number(offer.get("wage"),MIN_WAGE,MAX_WAGE) or not valid_schedule(offer.get("start"),offer.get("end"),offer.get("days"))): return false
 	return true
 
 static func company_for(player: Dictionary) -> Dictionary:
@@ -193,12 +205,14 @@ static func fill_slot(s: Dictionary, c: Dictionary) -> void:
 	s.vacancy = false
 	s.offers.clear()
 	s.applicants.clear()
+	s.erase("resident_applicants")
+	s.erase("resident_offer")
 
 static func int_arg(value: String, lo: int, hi: int = LIMIT) -> bool:
 	return value.length() <= 16 and value.is_valid_int() and str(int(value)) == value and int(value) >= lo and int(value) <= hi
 
 static func handles(op: String) -> bool:
-	return op in ["resign", "hire_npc", "fire", "staff_schedule", "offer", "accept", "reject", "vacancy", "apply", "accept_applicant", "reject_applicant"]
+	return op in ["resign", "hire_npc", "fire", "staff_schedule", "offer", "accept", "reject", "vacancy", "apply", "accept_applicant", "reject_applicant","offer_resident","reject_resident"]
 
 static func end_contract(state: Dictionary, minute: int) -> void:
 	if not state.has("former"): state.former = []
@@ -293,8 +307,31 @@ static func apply(p: Dictionary, company: Dictionary, parts: PackedStringArray, 
 			if parts.size() != 3 or parts[2] not in ["0", "1"]: return "Проверьте параметры вакансии"
 			if not s.contract.is_empty() and parts[2] == "1": return "Рабочее место занято"
 			s.vacancy = parts[2] == "1"
-			if not s.vacancy: s.applicants.clear()
+			if not s.vacancy:
+				s.applicants.clear()
+				s.erase("resident_applicants")
+				s.erase("resident_offer")
 			return "Вакансия опубликована" if s.vacancy else "Вакансия снята"
+		"offer_resident","reject_resident":
+			if parts.size() != 4 or not int_arg(parts[2],1000,1199) or not int_arg(parts[3],0): return "Отклик не найден"
+			var pending: Dictionary = s.get("resident_applicants",{})
+			var entry: Dictionary = pending.get(parts[2],{})
+			var target := int(parts[2])
+			if int(entry.get("minute",-1)) != int(parts[3]) or minute - int(entry.get("minute",-1)) >= 1440 or not s.vacancy or not s.contract.is_empty(): return "Отклик устарел"
+			var resident := city_resident(world,target)
+			if not city_eligible(world,resident,target): return "Кандидат уже недоступен"
+			if op == "reject_resident":
+				pending.erase(parts[2])
+				resident.cafe_job_retry = minute+1440
+				return "Отклик жителя отклонён"
+			if not s.get("resident_offer",{}).is_empty(): return "Дождитесь ответа на предыдущее предложение"
+			var terms := city_terms(company)
+			if terms.is_empty(): return "Нет подходящей смены"
+			terms.merge({"candidate":target,"minute":minute})
+			s.resident_offer = terms
+			pending.erase(parts[2])
+			return "Предложение отправлено жителю"
+
 		"accept_applicant", "reject_applicant":
 			if parts.size() != 3 or not int_arg(parts[2], 1): return "Отклик не найден"
 			var key := parts[2]
@@ -334,3 +371,106 @@ static func view(world: Dictionary, target: int, minute: int) -> Dictionary:
 			vacancy.merge({"employer": id, "name": name, "applied": applicants.has(str(target))})
 			result.vacancies.append(vacancy)
 	return result
+
+static func city_resident(world: Dictionary, staffing_id: int) -> Dictionary:
+	if staffing_id < 1000 or staffing_id > 1199: return {}
+	return world.get("npc_047",{}).get("agents",{}).get(str(staffing_id-1000),{})
+
+static func city_eligible(world: Dictionary, resident: Dictionary, staffing_id: int) -> bool:
+	return not resident.is_empty() and resident.get("work","") == "" and resident.get("task") != "household" and not busy(world,"resident",staffing_id)
+
+static func city_terms(company: Dictionary) -> Dictionary:
+	var terms := default_terms()
+	terms.start = maxi(terms.start,int(company.get("opening",480)))
+	terms.end = mini(terms.end,int(company.get("closing",1080)))
+	terms.days &= int(company.get("days",127))
+	return terms if valid_schedule(terms.start,terms.end,terms.days) else {}
+
+static func city_score(resident: Dictionary, terms: Dictionary) -> int:
+	var distance: float = preload("res://city.gd").PLACES[resident.home][1].distance_to(Vector2(-6,-0.5))
+	return int(terms.wage)/3 + int(resident.skills.get("craft",0))/2 + int(resident.traits.get("social",0))/3 - int(distance/3.0) - int(resident.get("schedule",{}).get("wake",0) > terms.start)*20 + int(resident.get("interest","") == "food")*9
+
+static func resident_contract(world: Dictionary, resident_id: int, minute: int) -> Dictionary:
+	for player in world.get("players",{}).values():
+		var c := state_for(company_for(player)).get("contract",{}) as Dictionary
+		if c.get("kind") == "resident" and int(c.id) == resident_id+1000 and available(player,world,minute):
+			return {"owner":player,"contract":c}
+	return {}
+
+static func advance_resident_recruitment(world: Dictionary, minute: int) -> bool:
+	var changed := false
+	for player in world.get("players",{}).values():
+		if not available(player,world,minute): continue
+		var company := company_for(player)
+		var state := state_for(company)
+		if state.is_empty() or not state.vacancy or not state.contract.is_empty(): continue
+		var offer: Dictionary = state.get("resident_offer",{})
+		if not offer.is_empty() and minute >= int(offer.minute)+15:
+			var target := int(offer.candidate)
+			var applicant := city_resident(world,target)
+			if city_eligible(world,applicant,target) and minute < int(offer.minute)+OFFER_MINUTES and city_score(applicant,offer) >= 60:
+				var hire := contract("resident",target,"%s %s" % [applicant.name,applicant.surname],offer,minute)
+				hire.xp = clampi(int(applicant.get("cafe_xp",0)),0,1000)
+				hire.resident_skill = [int(applicant.skills.craft),int(applicant.skills.service),int(applicant.skills.craft),int(applicant.traits.social),int(applicant.traits.responsible),int(applicant.traits.curious)]
+				fill_slot(state,hire)
+				changed = true
+				continue
+			state.erase("resident_offer")
+			changed = true
+		var terms := city_terms(company)
+		if terms.is_empty(): continue
+		var pending: Dictionary = state.get("resident_applicants",{})
+		var selected := -1
+		var best := 60
+		for key in pending.keys():
+			var waiting := city_resident(world,int(key))
+			var expired := minute-int(pending[key].minute) >= 1440
+			if not city_eligible(world,waiting,int(key)) or expired:
+				if expired and not waiting.is_empty(): waiting.cafe_job_retry = maxi(int(waiting.get("cafe_job_retry",0)),minute+1440)
+				pending.erase(key)
+				changed = true
+		if pending.size() >= 4: continue
+		for key in world.get("npc_047",{}).get("agents",{}):
+			var id := int(key)+1000
+			var resident := city_resident(world,id)
+			if not city_eligible(world,resident,id) or pending.has(str(id)) or id == int(offer.get("candidate",-1)) or minute < int(resident.get("cafe_job_retry",0)): continue
+			if minute < int(resident.get("since_unemployed",0))+15: continue
+			var score := city_score(resident,terms)
+			if score > best:
+				best = score
+				selected = id
+		if selected < 0: continue
+		pending[str(selected)] = {"minute":minute}
+		state.resident_applicants = pending
+		changed = true
+	return changed
+
+static func resident_applications(world: Dictionary, company: Dictionary) -> Array:
+	var result: Array = []
+	var state := state_for(company)
+	var terms := city_terms(company)
+	if terms.is_empty(): return result
+	for key in state.get("resident_applicants",{}):
+		var citizen := city_resident(world,int(key))
+		if citizen.is_empty(): continue
+		result.append({"id":int(key),"minute":int(state.resident_applicants[key].minute),"name":"%s %s"%[citizen.name,citizen.surname],
+			"craft":int(citizen.skills.get("craft",0)),"service":int(citizen.skills.get("service",0)),"wage":terms.wage,"start":terms.start,"end":terms.end,"days":terms.days})
+	return result
+
+static func resident_present(world: Dictionary, owner_id: int, contract: Dictionary) -> bool:
+	var a := city_resident(world,int(contract.get("id",0)))
+	return not a.is_empty() and int(a.get("employment_owner",0)) == owner_id and a.get("phase") == "active" and a.get("task") == "work" and a.get("place") == "cafe"
+
+## City employment must let an outstanding café decision play out rather than
+## placing an applicant into a competing regular assignment in the same sweep.
+static func resident_pending(world: Dictionary, resident_id: int, minute: int) -> bool:
+	var candidate_id := resident_id + 1000
+	for player in world.get("players",{}).values():
+		if not available(player,world,minute): continue
+		var state := state_for(company_for(player))
+		if not state.get("vacancy", false) or not state.get("contract",{}).is_empty(): continue
+		var offer: Dictionary = state.get("resident_offer",{})
+		if int(offer.get("candidate",0)) == candidate_id and minute-int(offer.get("minute",0)) < OFFER_MINUTES: return true
+		var entry: Dictionary = state.get("resident_applicants",{}).get(str(candidate_id),{})
+		if not entry.is_empty() and minute-int(entry.minute) < 1440: return true
+	return false

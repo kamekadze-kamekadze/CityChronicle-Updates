@@ -10,6 +10,68 @@ const DWELL = 3.0
 var walkers = []
 var crowd = preload("res://crowd.gd").new()
 const R = preload("res://residents.gd")
+const NPCRoutes = preload("res://npc_routes_047.gd")
+const NpcPosture = preload("res://npc_posture_047.gd")
+const Roads = preload("res://paths.gd")
+var live_snapshot: Variant
+var live_elapsed := 0.0
+var living_rows := {}
+
+func sync_living_walkers(rows: Dictionary, dt: float, focus: Vector3) -> void:
+	if not is_same(live_snapshot,rows):
+		live_snapshot = rows
+		live_elapsed = 0.0
+		living_rows.clear()
+		for i in walkers.size():
+			var npc = walkers[i]
+			var row = rows.get(str(i),[])
+			if not NPCRoutes.valid_public_row(row) or bool(row[6]):
+				npc.hide()
+				continue
+			living_rows[str(i)] = row
+			var style: Array = row[11] if row[11] is Array and row[11].size()>=7 else R.style(i)
+			var fashion: Array = game.latest.get("fashion",[])
+			style = preload("res://fashion.gd").dressed(style,int(fashion[i]) if i<fashion.size() else 0)
+			var signature := [str(row[9]),int(row[10]),style,int(row[12]),str(row[13])]
+			if npc.get_meta("living_signature",[]) != signature:
+				npc.hide()
+				npc.queue_free()
+				npc = game.person(signature[0] if not signature[0].is_empty() else R.CAST[i][0],signature[1],style,signature[3],signature[4])
+				npc.set_meta("living_signature",signature)
+				walkers[i] = npc
+	else:
+		live_elapsed += dt * (3.0 if bool(game.latest.get("fast",false)) else 1.0)
+	for i in walkers.size():
+		var npc = walkers[i]
+		var row: Array = living_rows.get(str(i),[])
+		if not game.running or row.is_empty():
+			npc.hide()
+			continue
+		var motion := NPCRoutes.motion(row,live_elapsed)
+		var pt: Vector2 = motion[0]
+		var velocity: Vector2 = motion[1]
+		var pos := Vector3(pt.x,Roads.floor_y(pt.y,pt.x),pt.y)
+		var talking: bool = crowd.talking == -i-1
+		var pose := str(row[15]) if row.size()>15 else "idle"
+		if pose == "sit" and not talking:
+			pos = NpcPosture.park_seat(i,pos.y)
+			npc.rotation.y = NpcPosture.seat_heading(i)
+		if talking:
+			pos = crowd.spot
+			velocity = Vector2.ZERO
+			var dir := focus-pos
+			npc.rotation.y = atan2(dir.x,dir.z)
+		elif velocity.length_squared() > 0.01:
+			npc.rotation.y = atan2(velocity.x,velocity.y)
+		npc.position = pos
+		npc.set_meta("character_talk",talking)
+		npc.visible = pos.distance_squared_to(focus)<420.0
+		if npc.visible:
+			var visual = npc.get_node_or_null("CharacterVisual")
+			if visual:
+				NpcPosture.apply(npc,visual,pose,velocity.length()*(3.0 if game.latest.get("fast",false) else 1.0),time+i*0.37,talking)
+			npc.get_child(-1).visible = game.camera.size < 20
+
 var routes = {}
 var stops_cache = {}
 func destination(i, id):
@@ -24,6 +86,13 @@ var last_minute = -1
 var elapsed = 0.0
 var state_key = ""
 func sync_walkers(dt, focus):
+	var live = game.latest.get("npc_047")
+	if live is Dictionary:
+		sync_living_walkers(live,dt,focus)
+		return
+	if live_snapshot != null:
+		live_snapshot = null
+		state_key = ""
 	var m = int(game.latest.get("minutes", 480))
 	if m != last_minute:
 		last_minute = m

@@ -860,6 +860,9 @@ func _process(dt):
 		elif not host_server and ( not link.ready or link.waiting): return
 	delay -= dt
 	if delay > 0 or http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
+	pending.npc_view_047 = true
+	if is_instance_valid(mobile) and mobile.visible: pending.npc_contacts_047 = true
+	else: pending.erase("npc_contacts_047")
 	if is_instance_valid(mobile) and mobile.visible and mobile.wants_company_snapshot(): pending.company_0463 = true
 	else: pending.erase("company_0463")
 	if not queue.is_empty() and not queue[0] in ["take_cup", "place_cup"] and not pending.has("seq") and not moving() and ((queue[0] != "ride" and not queue[0].begins_with("taxi:")) or ride_from == "arrived"):
@@ -2061,6 +2064,10 @@ func residents(index = -1):
 
 var conversation
 func talk_to(id):
+	var resident_id := -int(id) - 1 if int(id) < 0 else int(id) + 8
+	if latest.get("npc_047",{}).has(str(resident_id)):
+		residents(resident_id)
+		return
 	if is_instance_valid(conversation) and conversation.visible: return
 	conversation = preload("res://street_dialog.gd").new()
 	conversation.launch(self, id)

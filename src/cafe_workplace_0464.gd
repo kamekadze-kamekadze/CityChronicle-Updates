@@ -28,8 +28,9 @@ static func snapshot(world: Dictionary, minute: int, online_players: Array, incl
 				result.player_id = id
 				break
 		return result
-	if not include_npc or contract.get("kind") != "npc": return result
-	var profile := Workforce.candidate(id)
+	if not include_npc or contract.get("kind") not in ["npc","resident"]: return result
+	var profile := Workforce.city_resident(world,id) if contract.kind == "resident" else Workforce.candidate(id)
+	if contract.kind == "resident" and not Workforce.resident_present(world,operator_id,contract): return result
 	if profile.is_empty(): return result
 	var effects := Workforce.skills_effects(contract)
 	var day := int(minute / 1440)
@@ -38,7 +39,7 @@ static func snapshot(world: Dictionary, minute: int, online_players: Array, incl
 	start += Workforce.clock_in_delay(contract, day, int(effects.attendance))
 	var local_time := posmod(minute, 1440)
 	if local_time < start: return result
-	var serving := Company.npc_ready(business, company, contract, minute) and Company.customers(minute) > 0
+	var serving := Company.npc_ready(business, company, contract, minute) and Company.demand_count(world,minute) > 0
 	result.worker = {"id": id, "name": str(contract.name), "look": profile.look, "style": profile.style,
 		"age": profile.age, "stage": "serving" if serving else "waiting", "arriving": local_time < start + 3}
 	return result

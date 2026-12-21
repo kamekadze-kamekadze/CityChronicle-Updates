@@ -5,6 +5,10 @@ const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
 const Commercial = preload("res://commercial_0461.gd")
 const Company = preload("res://business_company_0463.gd")
+const NpcLife = preload("res://npc_life_047.gd")
+const NpcSocial = preload("res://npc_social_047.gd")
+const NpcHousing = preload("res://npc_housing_047.gd")
+const NpcEmployment = preload("res://npc_employment_047.gd")
 const SCHEMA = 2
 const MAX_BYTES = 32 * 1024 * 1024
 const MAX_INT = 9007199254740991
@@ -44,6 +48,10 @@ static func valid(data):
 	if not data.get("players") is Dictionary or not data.get("estate", {}) is Dictionary: return false
 	if not number(data.get("seconds")) or data.seconds < 0 or data.seconds > 100000000000.0: return false
 	if not typed_fields(data, ["post", "chat"], TYPE_ARRAY): return false
+	if data.has("npc_047"):
+		if not NpcLife.valid(data.npc_047) or not NpcSocial.valid(data.npc_047) or not NpcHousing.valid(data.npc_047): return false
+		for actor in data.npc_047.agents.values():
+			if not NpcEmployment.valid_agent(actor): return false
 	if data.has("fashion") or data.has("fashion_day") or data.has("boutique"):
 		if not data.get("fashion") is Array or not data.get("boutique") is Array: return false
 		if data.fashion.size() < Residents.COUNT or data.boutique.size() < Residents.COUNT: return false

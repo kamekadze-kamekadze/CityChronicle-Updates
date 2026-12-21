@@ -1,4 +1,5 @@
 extends RefCounted
+const Banking = preload("res://bank_045.gd")
 const Lots = preload("res://lots.gd")
 const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
@@ -59,14 +60,25 @@ static func lease(p, rec, op, fee, m):
 	rec.lease = {"next": m + 60, "rate": fee, "paid": 0}
 	return "Поиск жильца • %d ₽ в день" % fee
 
-static func settle(world):
+static func rent_due(world: Dictionary, minute_: int) -> bool:
+	for rec in world.get("estate",{}).values():
+		var lease: Dictionary = rec.get("lease",{})
+		if not lease.is_empty() and int(lease.get("next",minute_+1)) <= minute_: return true
+	return false
+
+static func settle(world) -> bool:
 	var m = minute(world)
 	var used = {}
+	var protected := {}
 	var owners = {}
+	var living = world.get("npc_047",{}).get("agents",{})
+	var real_tenants: bool = world.has("npc_047")
+	var changed := false
 	for p in world.players.values():
 		owners[int(p.id)] = p
-		used[p.get("household", {}).get("id", "")] = true
-		for ancestor in p.get("lineage", []): used[ancestor.id] = true
+		protected[str(p.get("household",{}).get("id",""))] = true
+		for ancestor in p.get("lineage", []): protected[str(ancestor.id)] = true
+	used = protected.duplicate()
 	for rec in world.get("estate", {}).values():
 		if rec.has("lease") and rec.lease.has("tenant"): used[rec.lease.tenant] = true
 	for address in world.get("estate", {}):
@@ -74,21 +86,41 @@ static func settle(world):
 		if not rec.has("lease") or not owners.has(int(rec.owner)): continue
 		var contract = rec.lease
 		if m < contract.next: continue
-		if not contract.has("tenant"):
+		var days := mini(TERM - int(contract.paid), 1 + int((m - contract.next) / 1440))
+		if days <= 0:
+			rec.erase("lease")
+			changed = true
+			continue
+		var rate := int(contract.rate)
+		if rate <= 0: continue
+		var tenant := str(contract.get("tenant",""))
+		if tenant.is_empty():
 			for j in range(Residents.COUNT):
 				var id = str((int(address) * 17 + int(contract.next / 1440) + j) % Residents.COUNT)
-				if not used.has(id):
-					used[id] = true
-					contract.tenant = id
-					break
-			if not contract.has("tenant"): continue
-		var days = mini(TERM - int(contract.paid), 1 + int((m - contract.next) / 1440))
-		var amount = days * contract.rate
-		owners[int(rec.owner)].cash += amount
+				if used.has(id) or (real_tenants and int(living.get(id,{}).get("cash",0)) < rate): continue
+				tenant = id
+				break
+			if tenant.is_empty(): continue
+		var renter: Dictionary = living.get(tenant,{})
+		if real_tenants:
+			if renter.is_empty() or protected.has(tenant): continue
+			days = mini(days,int(renter.cash)/rate)
+			if days <= 0: continue # no sink, debt, new fees or forced eviction
+		var amount := days * rate
+		var landlord: Dictionary = owners[int(rec.owner)]
+		if landlord.cash + amount > 9007199254740000: continue
+		if real_tenants:
+			renter.cash = int(renter.cash) - amount
+			Banking.record(landlord,int(m/1440),"income:housing",amount,"npc:"+tenant,"cash","Аренда жилья","rent:%s:%s:%d" % [address,tenant,int(contract.next)])
+		landlord.cash += amount
 		rec.income = rec.get("income", 0) + amount
+		contract.tenant = tenant
+		used[tenant] = true
 		contract.paid += days
 		contract.next += days * 1440
 		if contract.paid == TERM and m >= contract.next: rec.erase("lease")
+		changed = true
+	return changed
 
 static func switch_level(p):
 	var id = str(int(p.room))

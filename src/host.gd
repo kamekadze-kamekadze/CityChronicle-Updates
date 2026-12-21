@@ -9,6 +9,13 @@ const CafeWorkplace = preload("res://cafe_workplace_0464.gd")
 const Bank = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
 const Life = preload("res://life.gd")
+const NpcLife = preload("res://npc_life_047.gd")
+const NpcRoutes = preload("res://npc_routes_047.gd")
+const NpcSocial = preload("res://npc_social_047.gd")
+const NpcHousing = preload("res://npc_housing_047.gd")
+const NpcEmployment = preload("res://npc_employment_047.gd")
+const Workforce = preload("res://workforce_0463.gd")
+var npc_routes := NpcRoutes.new()
 
 var labor_market = preload("res://labor_045.gd").new()
 var community = preload("res://community.gd").new()
@@ -84,7 +91,67 @@ func start(key, lan = true):
 			return "Ошибка чтения сохранения. Проверьте резервные копии в меню."
 	if not world.has("estate"): world.estate = {}
 	if lan and listener.listen(8787, "0.0.0.0") != OK: return "Не удалось открыть порт 8787"
+	prepare_living_city()
 	return ""
+
+func prepare_living_city() -> void:
+	var minute := Commercial.minute(world)
+	# Preserve any already-persisted wardrobe and original resident wallet.
+	if not world.has("fashion"): Fashion.shop(world, Residents.COUNT, int(minute / 1440))
+	if NpcLife.ensure(world,minute): dirty = true
+	if NpcHousing.reconcile(world,minute): dirty = true
+
+func npc_trip_minutes(from: String, target: String, resident_id: int, from_room := 0, to_room := 0) -> int:
+	return npc_routes.duration(from,target,roads,resident_id,from_room,to_room)
+
+func living_city_step(minute: int) -> void:
+	var now := Time.get_ticks_msec()
+	var connected: Array = []
+	for key in online:
+		if (key == owner or int(online[key]) >= now) and world.players.has(key): connected.append(int(world.players[key].id))
+	var context := Company.npc_context(world,minute,connected)
+	context.route_minutes_for = npc_trip_minutes
+	context.prices = prices
+	if CafeWorkplace.operator_id_at(world.estate,minute) > 0: context.work_closed = ["cafe"]
+	context.cafe_preferences = func(id: int, employer: int): return NpcSocial.cafe_modifier(world,id,employer)
+	context.event = func(kind: String, actor: Dictionary, game_minute: int, amount: int):
+		NpcSocial.record_life(world,kind,actor,game_minute,amount)
+		if kind == "wage": NpcEmployment.record_work(actor,game_minute)
+	NpcHousing.reconcile(world,minute)
+	var recruitment_epoch := int(minute / 15)
+	if int(world.npc_047.get("recruitment_epoch",-1)) < recruitment_epoch:
+		world.npc_047.recruitment_epoch = recruitment_epoch
+		Workforce.advance_resident_recruitment(world,minute)
+	var positions := {}
+	var pending_applicants := {}
+	for player in world.players.values():
+		if not Workforce.available(player,world,minute): continue
+		var staffing := Workforce.state_for(Workforce.company_for(player))
+		var current: Dictionary = staffing.get("contract",{})
+		if current.get("kind") == "resident":
+			positions[str(int(current.id)-1000)] = {"owner":int(player.id),"contract":current}
+		if not staffing.get("vacancy",false): continue
+		for id in staffing.get("resident_applicants",{}): pending_applicants[str(int(id)-1000)] = true
+		var offer: Dictionary = staffing.get("resident_offer",{})
+		if not offer.is_empty(): pending_applicants[str(int(offer.candidate)-1000)] = true
+	context.resident_contracts = positions
+	context.resident_applicants = pending_applicants
+	NpcEmployment.tick(world,minute,context)
+	# Pure city progress follows the existing periodic autosave. Network reads
+	# do not force a disk commit for every simulation tick. Purchases below
+	# still commit atomically before reporting any business revenue.
+	NpcLife.step(world,minute,context)
+	NpcSocial.tick(world,minute)
+
+func living_agent_near(player: Dictionary, id: int) -> bool:
+	if (player.get("place","") == "home" and int(player.get("room",0)) > 0) or player.has("commercial_inside"): return false
+	var agent: Dictionary = world.get("npc_047",{}).get("agents",{}).get(str(id),{})
+	if agent.is_empty() or agent.get("is_inside",false) or agent.get("task","") == "household": return false
+	var owner_place := str(player.get("place",""))
+	var fallback = City.PLACES.get(owner_place,["",Vector2.INF])[1]
+	var center := Vector2(float(player.get("tx", fallback.x * 4)),float(player.get("tz",fallback.y * 4))) / 4.0
+	var point: Vector2 = npc_routes.position(agent,480.0 + world.seconds * 0.8,roads)
+	return center.is_finite() and point.is_finite() and center.distance_squared_to(point) <= 3.5 * 3.5
 
 static func archive_count():
 	var count = 0
@@ -241,14 +308,31 @@ func tick(dt):
 	world.seconds += dt * (3 if accelerated() else 1)
 	var steps = int(world.seconds / 30) - prev
 	var new_minute: int = Commercial.minute(world)
-	if new_minute != rental_minute: Housing.Market.settle(world)
+	if new_minute != rental_minute:
+		if world.has("npc_047"):
+			# Batch rent preflights without copying an idle world. Successful
+			# housing movements persist both wallets and the lease together.
+			if int(new_minute / 15) > int(rental_minute / 15) and Housing.Market.rent_due(world,new_minute):
+				var prior: Dictionary = world.duplicate(true)
+				if Housing.Market.settle(world):
+					NpcHousing.reconcile(world,new_minute,true)
+					if save(): dirty = false
+					else: world = prior
+		else:
+			Housing.Market.settle(world)
+	if world.has("npc_047") and not online.is_empty() and int(new_minute / 5) > int(rental_minute / 5):
+		living_city_step(new_minute)
 	if not online.is_empty() and int(new_minute / 15) > int(rental_minute / 15):
-		var ready := Company.ready_operator(world,new_minute)
+		var cafe_modifier := int(labor_market.cafe_modifier(new_minute,world.players))
+		var ready := Company.ready_operator(world,new_minute,cafe_modifier)
 		if not ready.is_empty():
 			var operator: Dictionary = ready.player
 			var prior: Dictionary = operator.business_045.duplicate(true)
-			if Company.tick(world,new_minute,labor_market.cafe_modifier(new_minute,world.players),ready):
-				if not save(): operator.business_045 = prior
+			var prior_npc: Dictionary = world.get("npc_047",{}).duplicate(true)
+			if Company.tick(world,new_minute,cafe_modifier,ready):
+				if not save():
+					operator.business_045 = prior
+					if not prior_npc.is_empty(): world.npc_047 = prior_npc
 				else: dirty = false
 	if steps > 0:
 		for id in online:
@@ -348,7 +432,7 @@ func request(q, remote = false):
 			return {"error": "Проверьте параметры"}
 		users[key] = {"id": users.size() + 1, "name": name_text, "look": q.look, "cash": q.start, "place": "square", "energy": 80, "hunger": 45, "room": 0, "shift": false, "seq": 0, "msg": "Вы на площади"}
 		dirty = true
-	if Fashion.shop(world, Residents.COUNT, int((480 + world.seconds * 0.8) / 1440)): dirty = true
+	if not world.has("npc_047"): prepare_living_city()
 	var p = users[key]
 	Life.prepare(p)
 	var rejected_seq = null
@@ -389,6 +473,8 @@ func request(q, remote = false):
 		else:
 			p.erase("pose")
 			p.msg = act(p, action)
+			if world.has("npc_047") and action.get_slice(":",0) in ["rent","estate","commercial","family","flat","housing","visit","home","leave_flat","enter_flat"]:
+				NpcHousing.reconcile(world,Commercial.minute(world),true)
 		if transactional and not action.begins_with("finance:") and action != "family:switch" and not action.begins_with("family:successor:"):
 			record_cash_movements(previous.players, users, key, action)
 		p.seq += 1
@@ -440,6 +526,20 @@ func request(q, remote = false):
 		response.me = response.me.duplicate()
 		response.me.business_045 = own_business.duplicate()
 		response.me.business_045.erase("company")
+	if world.has("npc_047") and q.get("npc_view_047",false) == true:
+		var view := npc_routes.snapshot(world,p,480.0 + world.seconds * 0.8,roads)
+		var public_profiles := {}
+		var owned_staff := Workforce.state_for(Workforce.company_for(p))
+		var owned_apps: Dictionary = owned_staff.get("resident_applicants",{}) if Workforce.available(p,world,working_minute) else {}
+		for resident_id in view:
+			var resident: Dictionary = world.npc_047.agents.get(resident_id,{})
+			if resident.is_empty(): continue
+			public_profiles[resident_id] = {"id":int(resident.id),"name":("%s %s" % [resident.name,resident.get("surname","")]).strip_edges(),"job":resident.get("job",""),"look":resident.look,"style":resident.style,"age":resident.age,"hireable":owned_apps.has(str(int(resident.id)+1000))}
+		response.npc_047 = view
+		response.npc_profiles_047 = public_profiles
+		response.npc_city_047 = NpcSocial.city_view(world,working_minute)
+	if q.get("npc_contacts_047",false) == true or str(q.get("action","")).begins_with("npc47:"):
+		response.npc_contacts_047 = NpcSocial.player_view(world,p)
 	if q.get("company_0463", false) == true or str(q.get("action","")).begins_with("business3:"):
 		var reachable: Array = []
 		for visible in players:
@@ -642,7 +742,7 @@ func apply_action(p, a):
 			for account in online:
 				if world.players[account].get("id") == proprietor.get("id"): connected = true
 			if not connected: return "Владелец стойки недоступен"
-		return Business.apply(p, a, minute, world.players, labor_market.cafe_modifier(minute, world.players), world.estate)
+		return Company.legacy_checkout(p,a,world,minute,int(labor_market.cafe_modifier(minute,world.players)))
 	if a.begins_with("finance:"):
 		var day := int((480 + world.seconds * 0.8) / 1440)
 		var parts := str(a).split(":")
@@ -675,14 +775,40 @@ func apply_action(p, a):
 			for rec in world.get("estate", {}).values():
 				if rec.get("lease", {}).get("tenant", "") == p.household.id: rec.erase("lease")
 		return response
+	if a.begins_with("npc47:"):
+		var fields := str(a).split(":", true, 4)
+		if fields.size() != 3 or not Commercial.safe_id(fields[1]) or not world.has("npc_047"): return "Нет собеседника"
+		var resident_id := int(fields[1])
+		return NpcSocial.interact(world,p,resident_id,fields[2],Commercial.minute(world),living_agent_near(p,resident_id))
 	if a.begins_with("introduce:"):
 		var args = a.split(":")
 		if args.size() != 4: return "Нет собеседника"
 		for part in args.slice(1):
 			if not part.is_valid_int() or part.length() > 5: return "Нет собеседника"
+		if world.has("npc_047"):
+			var resident_id := int(args[1]) + 8
+			return NpcSocial.interact(world,p,resident_id,"meet",Commercial.minute(world),living_agent_near(p,resident_id))
 		return Residents.introduce(p, int(args[1]), 480 + int(world.seconds * 0.8), Vector2(int(args[2]), int(args[3])) / 4)
-	if a.begins_with("smalltalk:"): return preload("res://street_chat.gd").reply(p, a.split(":"), 480 + int(world.seconds * 0.8))
-	if a.begins_with("social:"): return Residents.act(p, a, 480 + int(world.seconds * 0.8))
+	if a.begins_with("smalltalk:"):
+		if world.has("npc_047"):
+			var fields := str(a).split(":")
+			if fields.size() != 5 or not fields[1].is_valid_int() or fields[1].length() > 5 or not Commercial.safe_id(fields[2]) or int(fields[2]) >= 4: return "Нет собеседника"
+			var hit := int(fields[1])
+			var resident_id := -hit-1 if hit < 0 else hit+8
+			if hit < -Residents.CAST.size() or resident_id >= Residents.COUNT: return "Нет собеседника"
+			return NpcSocial.interact(world,p,resident_id,"info" if int(fields[2]) == 1 else "talk",Commercial.minute(world),living_agent_near(p,resident_id))
+		return preload("res://street_chat.gd").reply(p,a.split(":"),Commercial.minute(world))
+	if a.begins_with("social:"):
+		var fields := str(a).split(":")
+		var current: Array = []
+		if world.has("npc_047") and fields.size() == 3 and Commercial.safe_id(fields[1]) and fields[2] != "knock":
+			var resident: Dictionary = world.npc_047.agents.get(fields[1],{})
+			if not resident.is_empty():
+				var target := str(resident.place)
+				var near := living_agent_near(p,int(resident.id))
+				current = [target, str(resident.get("task","")),str(resident.from),0.0]
+				if near: current.append(npc_routes.position(resident,480.0 + world.seconds * 0.8,roads))
+		return Residents.act(p,a,Commercial.minute(world),current)
 	if a.begins_with("wear:"): return Fashion.wear(p, a.trim_prefix("wear:"))
 	if a.begins_with("outfit:"): return Residents.outfit(p, a.trim_prefix("outfit:"))
 	if a == "home_light" and p.place == "home" and p.room:

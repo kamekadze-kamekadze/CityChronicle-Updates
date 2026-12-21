@@ -318,8 +318,17 @@ func send(a):
 	hide()
 	game.command(a)
 
+var npc_phone = preload("res://npc_phone_047.gd").new()
+
 func contacts():
-	screen("Контакты")
+	npc_phone.phone = self
+	if npc_phone.enabled():
+		npc_phone.open_contacts()
+	else: contact_dialer()
+
+func contact_dialer():
+	screen("Справочник" if npc_phone.phone and npc_phone.enabled() else "Контакты")
+	if npc_phone.phone and npc_phone.enabled(): back_to(contacts)
 	key(body, "Мои знакомства", neighbours)
 	digits = ""
 	display = line("Наберите номер", 23)
@@ -646,9 +655,11 @@ func _process(_dt):
 	if page == "Счета бизнеса" and social_seq < 0 and business_bank_signature != company_app.view_signature(company_app.view()): bank_business_accounts()
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
-	if company_transfer_action.is_empty() and social_seq >= 0 and (game.me.seq >= social_seq or (social_target == -11 and game.latest.get("rejected_seq", -1) == social_seq)):
+	var npc_cancelled: bool = not npc_pending_action.is_empty() and game.me.seq < social_seq and game.latest.get("rejected_seq", -1) != social_seq and not game.queue.has(npc_pending_action) and game.pending.get("action","") != npc_pending_action
+	if company_transfer_action.is_empty() and social_seq >= 0 and (game.me.seq >= social_seq or ((social_target == -11 or not npc_pending_action.is_empty()) and game.latest.get("rejected_seq", -1) == social_seq) or npc_cancelled):
+		npc_pending_action = ""
 		social_seq = -1
-		social_result = game.me.msg
+		social_result = "Действие отменено." if npc_cancelled else game.me.msg
 		if social_target == -3:
 			community_result = social_result
 			social_result = ""
@@ -732,7 +743,36 @@ func social(i, op):
 	social_seq = int(game.me.seq) + 1
 	game.command("social:%d:%s" % [i, op] if i >= 0 else "outfit:" + op)
 
+var npc_pending_action := ""
+
+func npc_social(id: int, op: String):
+	if social_seq >= 0:
+		social_result = "Предыдущее действие ещё выполняется."
+		profile(id)
+		return
+	if game.moving() or not game.queue.is_empty() or game.pending.has("seq"):
+		social_result = "Дождитесь конца маршрута"
+		profile(id)
+		return
+	social_target = id
+	social_seq = int(game.me.seq) + 1
+	npc_pending_action = "npc47:%d:%s" % [id, op]
+	game.command(npc_pending_action)
+
+func npc_hiring():
+	business_screen()
+	company_app.select(2)
+
 func profile(i):
+	if game.me.get("household", {}).get("id", "") == str(i):
+		house()
+		return
+	npc_phone.phone = self
+	if npc_phone.enabled() and i >= 0 and i < R.COUNT:
+		npc_phone.card(i)
+	else: legacy_profile(i)
+
+func legacy_profile(i):
 	if game.me.get("household", {}).get("id", "") == str(i):
 		house()
 		return

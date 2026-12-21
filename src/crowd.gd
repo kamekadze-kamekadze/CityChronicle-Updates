@@ -53,6 +53,35 @@ var nearby = []
 var visible_positions = []
 var visible_ids = []
 const R = preload("res://residents.gd")
+const Routes = preload("res://npc_routes_047.gd")
+const NpcPosture = preload("res://npc_posture_047.gd")
+const Roads = preload("res://paths.gd")
+var authoritative := false
+var live_snapshot: Variant
+var live_rows: Dictionary = {}
+var live_entries: Array = []
+var live_at := 0.0
+var live_rate := 1.0
+var legacy_circuits_ready := false
+
+func update_live(rows: Dictionary) -> void:
+	if is_same(live_snapshot,rows): return
+	live_snapshot = rows
+	live_at = age
+	live_rows.clear()
+	live_entries.clear()
+	uniforms.clear()
+	for key in rows:
+		if not key is String or not key.is_valid_int(): continue
+		var citizen := int(key)
+		var row = rows[key]
+		if citizen < 8 or citizen >= 200 or not Routes.valid_public_row(row) or row[6]: continue
+		var id := citizen-8
+		live_rows[id] = row
+		live_entries.append([[],0,0,1.6,id,true])
+		uniforms[id] = str(row[13])
+	refresh = 0.0
+
 var talking = -999
 var known = {}
 var travel = {}
@@ -118,9 +147,13 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 	# Anonymous street routes are not work schedules. Only residents with
 	# authoritative visibility of their actual workplace enter this cache.
 	var uniform: String = uniforms.get(id, "")
-	if current.is_empty() or current.outfit != outfit or current.get("uniform", "") != uniform:
+	var row: Array = live_rows.get(id,[]) if authoritative else []
+	var profile := [row[10],row[11],row[12]] if not row.is_empty() else []
+	if current.is_empty() or current.outfit != outfit or current.get("uniform", "") != uniform or current.get("profile",[]) != profile:
 		var citizen_id := id + 8
-		current = Appearance.decode(R.look(citizen_id), Fashion.dressed(R.style(citizen_id), outfit), game.palette, R.age(citizen_id))
+		var citizen_style: Array = row[11] if not row.is_empty() and row[11] is Array and row[11].size() >= 7 else R.style(citizen_id)
+		current = Appearance.decode(R.look(citizen_id) if row.is_empty() else int(row[10]), Fashion.dressed(citizen_style, outfit), game.palette, R.age(citizen_id) if row.is_empty() else int(row[12]))
+		current.profile = profile
 		Appearance.work_clothes(current, uniform)
 		looks[id] = current
 	return current
@@ -128,7 +161,7 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float) -> bool:
 	if not CharacterVisual.scene_for(1): return false
 	var item: Dictionary = modern.get(id, {})
-	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", ""):
+	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
 		if not item.is_empty():
 			item.actor.hide()
 			item.actor.queue_free()
@@ -139,16 +172,25 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var visual := CharacterVisual.new()
 		visual.setup(look, game.graphics_settings)
 		actor.add_child(visual)
-		item = {"actor": actor, "visual": visual, "outfit": look.outfit, "uniform": look.get("uniform", "")}
+		item = {"actor": actor, "visual": visual, "outfit": look.outfit, "uniform": look.get("uniform", ""), "profile":look.get("profile",[])}
 		modern[id] = item
 	item.actor.position = pos
 	item.actor.rotation.y = yaw
 	item.actor.show()
-	var motion := "talk" if id == talking else ("walk" if walking else "idle")
-	if motion == "walk" and item.visual.explicit_motion != "walk":
-		item.visual.explicit_phase = fposmod(phase, TAU) / TAU
-	item.visual.explicit_motion = motion
-	item.visual.explicit_speed = speed
+	var previous: String = item.visual.explicit_motion
+	if authoritative:
+		var row: Array = live_rows.get(id,[])
+		var pose := str(row[15]) if row.size()>15 else "idle"
+		if pose == "sit" and id != talking:
+			item.actor.position = NpcPosture.park_seat(id+8,pos.y)
+			item.actor.rotation.y = NpcPosture.seat_heading(id+8)
+		NpcPosture.apply(item.actor,item.visual,pose,speed if walking else 0.0,age+(id+8)*0.37,id == talking)
+	else:
+		NpcPosture.apply(item.actor,item.visual,"idle",0.0,age,id==talking)
+		item.visual.explicit_motion = "talk" if id == talking else ("walk" if walking else "idle")
+		item.visual.explicit_speed = speed
+	if item.visual.explicit_motion in ["walk","run"] and previous not in ["walk","run"]:
+		item.visual.explicit_phase = fposmod(phase,TAU)/TAU
 	if item.visual.lod < 0: item.visual.refresh_now()
 	return item.visual.has_modern_model()
 
@@ -318,7 +360,11 @@ func init_visuals(game: Node3D):
 	if lanes.is_empty(): build_emergency_mesh()
 
 func init(game):
-	init_visuals(game)
+	if not ready:
+		init_visuals(game)
+		ready = true
+	if legacy_circuits_ready: return
+	legacy_circuits_ready = true
 	var roads = game.roads
 	for line in LINES:
 		var points = []
@@ -340,6 +386,10 @@ func init(game):
 	ready = true
 
 func position(c, t):
+	if authoritative:
+		var sample := Routes.motion(live_rows[c[4]],(t-live_at)*live_rate)
+		var pt: Vector2 = sample[0]
+		return Vector3(pt.x,Roads.floor_y(pt.y,pt.x),pt.y)
 	if known.get(c[4]) != null: return known[c[4]]
 	t -= delays.get(c[4], 0.0)
 	var d = pingpong(c[2] + t * 4 * c[3], float(c[1]))
@@ -357,12 +407,32 @@ func tick(game, dt, focus):
 		looks.clear()
 		uniforms.clear()
 		uniform_minute = -1
+		live_snapshot = null
+		live_rows.clear()
+		live_entries.clear()
+		visible_positions.clear()
+		visible_ids.clear()
+		count = 0
 		return
-	if not ready: init(game)
+	var mode: bool = game.latest.get("npc_047") is Dictionary
+	if mode != authoritative:
+		authoritative = mode
+		nearby.clear()
+		live_snapshot = null
+		uniform_minute = -1
+		refresh = 0.0
+	if authoritative:
+		if not ready:
+			init_visuals(game)
+			ready = true
+		live_rate = 3.0 if game.latest.get("fast",false) else 1.0
+		update_live(game.latest.npc_047)
+	else:
+		init(game)
+		update_known(game)
 	node.show()
-	update_known(game)
 	var world_minute := int(game.latest.get("minutes", 480))
-	if world_minute != uniform_minute:
+	if not authoritative and world_minute != uniform_minute:
 		uniform_minute = world_minute
 		uniforms.clear()
 		for id in known:
@@ -384,9 +454,9 @@ func tick(game, dt, focus):
 		refresh = 0.22
 		nearby.clear()
 		var center = Vector3(focus.x, 0, focus.z)
-		for c in circuits:
-			if known.has(c[4]) and known[c[4]] == null: continue
-			if not known.has(c[4]) and night and not c[5] and c[4] != talking: continue
+		for c in live_entries if authoritative else circuits:
+			if not authoritative and known.has(c[4]) and known[c[4]] == null: continue
+			if not authoritative and not known.has(c[4]) and night and not c[5] and c[4] != talking: continue
 			var dist = center.distance_squared_to(position(c, age))
 			if dist < 625: nearby.append([dist, c])
 		nearby.sort_custom(closer)
@@ -406,6 +476,9 @@ func tick(game, dt, focus):
 		if game.cottages.resting.has(c[4] + 8) and c[4] != talking: continue
 		var pos = position(c, age)
 		var front = position(c, age + 0.14) - pos
+		if authoritative:
+			var motion := Routes.motion(live_rows[c[4]],(age-live_at)*live_rate)
+			front = Vector3(motion[1].x,0,motion[1].y)*0.14*live_rate
 		var speed: float = front.length() / 0.14
 		var yaw = atan2(front.x, front.z)
 		if front.is_zero_approx(): front = Vector3.FORWARD
@@ -418,7 +491,7 @@ func tick(game, dt, focus):
 				var gap = smoothstep(0.0, 1.6, 1.6 - absf(delta.dot(front.normalized())))
 				offset = offset.lerp(lane * (side + (0.9 if side < 0.21 else - 0.9)), gap)
 		var cell = Vector2i(roundi((pos.x + offset.x) * 4), roundi((pos.z + offset.z) * 4))
-		if game.roads.grid.region.has_point(cell) and not game.roads.grid.is_point_solid(cell): pos += offset
+		if not authoritative and game.roads.grid.region.has_point(cell) and not game.roads.grid.is_point_solid(cell): pos += offset
 		if c[4] == talking:
 			pos = spot
 			if hero:
@@ -431,14 +504,17 @@ func tick(game, dt, focus):
 			distant_count += 1
 		visible_positions.append(pos)
 		visible_ids.append(c[4])
-		var walking: bool = c[4] != talking and not known.has(c[4]) and speed > 0.1
+		var walking: bool = c[4] != talking and (authoritative or not known.has(c[4])) and speed > 0.1
 		var phase: float = TAU * (age * c[3] / STRIDE_LENGTH + fposmod(c[4] * 0.618034, 1.0))
 		var outfit := int(fashion[c[4] + 8]) if c[4] + 8 < fashion.size() else 0
 		var look := citizen_look(game, c[4], outfit)
 		var range_sq := 55.0 if modern.has(c[4]) else 38.0
 		if c[4] == talking or (detailed.size() < budget and pos.distance_squared_to(focus) < range_sq):
 			detailed[c[4]] = true
-			if detailed_person(game, c[4], pos, yaw, walking, speed, look, phase): continue
+			if detailed_person(game, c[4], pos, yaw, walking, speed, look, phase):
+				# Polling a seated NPC references the same anchor shown by its rig.
+				if authoritative: visible_positions[-1] = modern[c[4]].actor.position
+				continue
 		draw_person(pos, yaw, c[4], phase, look, minf(speed, 1.65) / 1.65 if walking else 0.0)
 	for id in modern.keys():
 		if id not in detailed:
