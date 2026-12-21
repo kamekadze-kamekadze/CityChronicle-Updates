@@ -35,4 +35,6 @@ func run():
 	lab._photo()
 	check(not lab.photo_mode and lab.bar.visible and not lab.photo_controls.visible and lab.camera.fov == fov, "photo exit restores controls and FOV")
 	if not failures: print("PASS 483 same-pose comparison, fixed close-ups, photo operations and UI restoration")
+	lab.queue_free()
+	await process_frame
 	quit(1 if failures else 0)
