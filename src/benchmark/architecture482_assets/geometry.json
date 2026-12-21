@@ -1,0 +1,23 @@
+{
+  "apartment": {
+    "vertices": 35325,
+    "triangles": 66590,
+    "batches": 35,
+    "materials": 28,
+    "bytes": 2908852
+  },
+  "house": {
+    "vertices": 38376,
+    "triangles": 72580,
+    "batches": 23,
+    "materials": 19,
+    "bytes": 4393468
+  },
+  "cafe": {
+    "vertices": 21855,
+    "triangles": 40458,
+    "batches": 38,
+    "materials": 29,
+    "bytes": 2048732
+  }
+}
