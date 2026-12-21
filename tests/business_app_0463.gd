@@ -72,7 +72,11 @@ func run():
 	confirm.pressed.emit()
 	check(game.queue.count("business3:buy:3") == 1, "double click commits one authoritative command with revision")
 	game.queue.clear()
-	phone.social_seq = -1
+	game.latest.rejected_seq = phone.social_seq
+	game.me.msg = "Не удалось сохранить мир. Операция отменена"
+	phone._process(0.0)
+	check(phone.social_seq == -1 and text_exists(phone.body, "Операция отменена"), "rejected persistence clears pending and shows rollback")
+	game.latest.erase("rejected_seq")
 	game.latest.company_0463 = fixture()
 	game.latest.company_0463.company = company()
 	game.latest.company_0463.candidates = [{"id":1,"name":"Мила Орлова","age":19,"qualification":"Начинающий","wage":219,"skills":{"craft":35,"speed":46,"quality":42,"social":60,"reliability":58,"learning":82},"experience":0,"start":480,"end":1080,"days":31}]

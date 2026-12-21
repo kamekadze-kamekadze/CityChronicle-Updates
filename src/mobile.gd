@@ -617,7 +617,7 @@ func _process(_dt):
 	if page == "Бизнес": company_app.sync(_dt)
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
-	if social_seq >= 0 and game.me.seq >= social_seq:
+	if social_seq >= 0 and (game.me.seq >= social_seq or (social_target == -11 and game.latest.get("rejected_seq", -1) == social_seq)):
 		social_seq = -1
 		social_result = game.me.msg
 		if social_target == -3:
