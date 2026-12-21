@@ -197,7 +197,9 @@ def around(n, rings, sides, point, mat,w,close=True):
  for h in range(len(rings)-1):
   for j in range(sides):
    k=(j+1)%sides;faces.append((h*sides+j,h*sides+k,(h+1)*sides+k,(h+1)*sides+j))
- if close:
+ if close == 'start':
+  faces.append(tuple(reversed(range(sides))))
+ elif close:
   faces += [tuple(reversed(range(sides))),tuple((len(rings)-1)*sides+j for j in range(sides))]
  return mesh(n,verts,faces,mat,w,[(j/sides,i/(len(rings)-1)) for i in range(len(rings)) for j in range(sides)])
 def loft(n,rings,mat,w,sides=24,dense=22,warp=None):
@@ -376,7 +378,7 @@ paint(hair,make_color_map('Arianna483 scalp grain',512,scalp_shader))
 paint(hairmid,make_color_map('Arianna483 swept strands',512,card_shader,True))
 around('Scalp conforming sweep', [i/32 for i in range(33)],72,
  lambda t,a: tuple(scalp(a+.14*(1-t),.018+(hairline(a)-.018)*t,
-                         .003+.012*(1-smooth(t))+.009*max(0,sin(a))*sin(pi*t))),hair,'Head',False)
+                         .003+.012*(1-smooth(t))+.009*max(0,sin(a))*sin(pi*t))),hair,'Head','start')
 for layer in range(2):
  for strand in range(32):
   phi=2*pi*(strand+layer*.51)/32
