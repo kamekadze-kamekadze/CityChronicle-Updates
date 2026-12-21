@@ -77,6 +77,6 @@ func run():
 	await process_frame
 	if not is_instance_valid(game.home_view) or not is_instance_valid(game.home_view.flat):
 		print("FAIL apartment not visible"); quit(2); return
-	for hour in hours:
+	for hour in [7, 12, 18, 22]:
 		await shot(game, "flat_%02d" % hour, hour * 60, 24)
 	quit()
