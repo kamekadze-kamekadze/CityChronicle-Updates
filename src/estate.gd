@@ -5,24 +5,43 @@ var g
 var n = 1
 const Market = Housing.Market
 var courtyard = false
-var sample = ""
-var original = false
+var sample := ""
+var original := false
 var angle = 0
 
+const HousePreview = preload("res://house_preview_0462.gd")
+const HouseShell = preload("res://cottage_shell_046.gd")
+var house_preview: SubViewportContainer
+var property_scroll: ScrollContainer
+var property_strip: VBoxContainer
+var finish_actions: HFlowContainer
+var finish_title: Label
+var compare_button: Button
+var cancel_button: Button
+var apply_button: Button
+var finish_cards: Dictionary = {}
+var finish_icons: Dictionary = {}
+
 func inspect_part(part):
-	sample = part
+	var rec: Dictionary = g.latest.get("estate", {}).get(str(n), {})
+	if not courtyard or awaiting >= 0 or not Market.PRICES.has(part) or not Market.available_extra(rec, part): return
+	sample = "" if rec.get("extras", {}).has(part) else part
 	original = false
-	angle = 1 if part == "garden" else 0
-	courtyard = true
-	refresh()
+	sync_finishes()
 
 func compare():
+	if sample.is_empty(): return
 	original = not original
-	refresh()
+	sync_finishes()
+
+func cancel_sample() -> void:
+	sample = ""
+	original = false
+	sync_finishes()
 
 func rotate_plot():
 	angle = (angle + 1) % 4
-	refresh()
+	if is_instance_valid(house_preview): house_preview.view_angle(angle)
 
 var awaiting = -1
 var lease_label
@@ -59,9 +78,16 @@ func launch(game, room = 0, inside = false):
 	panel.add_theme_stylebox_override("panel", skin)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
-	var scrolling := ScrollContainer.new()
-	panel.add_child(scrolling)
-	scrolling.add_child(body)
+	var split := VBoxContainer.new()
+	panel.add_child(split)
+	property_strip = VBoxContainer.new()
+	split.add_child(property_strip)
+	property_strip.hide()
+	property_scroll = ScrollContainer.new()
+	property_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_child(property_scroll)
+	property_scroll.add_child(body)
+	# The real catalog is below the preview; pointer scroll never moves the camera.
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.theme = g.menu.theme
 	body.add_theme_constant_override("separation", 8)
@@ -70,6 +96,105 @@ func launch(game, room = 0, inside = false):
 		if not visible: queue_free())
 	refresh()
 	popup_centered(size)
+
+func setup_property_strip() -> void:
+	if is_instance_valid(house_preview): return
+	house_preview = HousePreview.new()
+	house_preview.name = "PersistentHousePreview"
+	property_strip.add_child(house_preview)
+	var preview_height := clampi(int(size.y * 0.35), 85, 198)
+	house_preview.custom_minimum_size = Vector2(0, preview_height)
+	finish_title = label(property_strip, "", 15)
+	finish_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	finish_actions = HFlowContainer.new()
+	finish_actions.add_theme_constant_override("h_separation", 6)
+	property_strip.add_child(finish_actions)
+	btn(finish_actions, "‹ К дому", garden_page.bind(false))
+	btn(finish_actions, "Ракурс", rotate_plot)
+	compare_button = btn(finish_actions, "До", compare)
+	compare_button.name = "CompareFacade"
+	cancel_button = btn(finish_actions, "Отменить", cancel_sample)
+	cancel_button.name = "CancelFacadeDraft"
+	apply_button = btn(finish_actions, "Применить", apply_finish)
+	apply_button.name = "ApplyFacadeDraft"
+
+func show_property_strip() -> void:
+	var supported := n >= 30 and n < 34 and not stairs
+	property_strip.visible = supported
+	if not supported: return
+	setup_property_strip()
+	var rec: Dictionary = g.latest.get("estate", {}).get(str(n), {})
+	if not rec.has("tiles") or not mine(n) or rec.has("lease") or rec.get("listed", false) or rec.has("sale_asking"):
+		courtyard = false
+		sample = ""
+		original = false
+	if rec.get("extras", {}).has(sample): sample = ""
+	finish_title.visible = courtyard and size.y >= 295
+	finish_actions.visible = courtyard
+	sync_finishes()
+
+func apply_finish() -> void:
+	if courtyard and not original and not sample.is_empty() and awaiting < 0: ask(sample)
+
+func sync_finishes() -> void:
+	if not is_instance_valid(house_preview) or n < 30 or n >= 34: return
+	var rec: Dictionary = g.latest.get("estate", {}).get(str(n), {})
+	house_preview.show_house(g, n - 30, rec, sample if courtyard and not original else "")
+	if not courtyard: return
+	finish_title.text = "Двор и крыша • Потяните для вращения, сведите пальцы для масштаба"
+	if not sample.is_empty():
+		finish_title.text = ("Сейчас • " if original else "Предпросмотр • ") + ("%s • %d ₽" % [Market.LABELS[sample], Market.PRICES[sample]])
+	compare_button.text = "После" if original else "До"
+	var idle := sample.is_empty() or awaiting >= 0
+	compare_button.disabled = idle
+	cancel_button.disabled = idle
+	apply_button.disabled = idle or original
+	var extras: Dictionary = rec.get("extras", {})
+	for key in finish_cards:
+		var card: Button = finish_cards[key]
+		var chosen: bool = key == sample and not original
+		card.text = str(Market.LABELS[key]) + ("
+Установлено" if extras.has(key) else "
+%d ₽" % Market.PRICES[key])
+		card.set_pressed_no_signal(chosen)
+		card.disabled = awaiting >= 0 or (extras.has(key) and sample.is_empty())
+
+func finish_icon(key: String) -> Texture2D:
+	if finish_icons.has(key): return finish_icons[key]
+	var tex: Texture2D
+	if key in Market.FACADES:
+		tex = HouseShell.facade_material(key, "ffffff").albedo_texture
+	else:
+		var outline: String = {"roof": "3,30 25,13 47,30 42,34 25,23 8,34",
+			"roof_shed": "3,30 45,14 47,22 5,38", "fence": "4,21 12,16 12,33 23,33 23,20 30,16 30,33 41,33 41,20 46,16 46,39 4,39",
+			"garage": "4,37 4,20 25,12 46,20 46,37", "garden": "7,37 13,26 9,26 19,12 29,26 25,26 31,37", "patio": "4,35 4,24 46,24 46,35"}.get(key, "6,20 44,20 44,36 6,36")
+		var image := Image.new()
+		image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect x="0" y="0" width="50" height="50" rx="8" fill="#314853"/><polygon points="%s" fill="#a4d3c3"/></svg>' % outline)
+		tex = ImageTexture.create_from_image(image)
+	finish_icons[key] = tex
+	return tex
+
+func draw_finishes() -> void:
+	theme = g.menu.theme
+	var row := HFlowContainer.new()
+	body.add_child(row)
+	label(row, Housing.address(n - 21) + "   •   Отделка", 18)
+	btn(row, "Закрыть", hide)
+	if not feedback.is_empty(): label(body, feedback.left(68), 15)
+	var rec: Dictionary = g.latest.get("estate", {}).get(str(n), {})
+	for group in [["Фасады и цвета", Market.FACADES], ["Крыши", Market.ROOFS], ["Двор", ["fence", "garage", "garden", "patio"]]]:
+		var heading = label(body, group[0], 18)
+		heading.modulate = Color("8fe0ca")
+		for key in group[1]:
+			if not Market.available_extra(rec, key): continue
+			var card: Button = btn(body, "", inspect_part.bind(key))
+			card.custom_minimum_size = Vector2(0, 62)
+			card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			card.icon = finish_icon(key)
+			card.toggle_mode = true
+			card.set_meta("finish_id", key)
+			finish_cards[key] = card
+	sync_finishes()
 
 func label(parent, txt, fs = 18):
 	var l = Label.new()
@@ -87,9 +212,15 @@ func refresh():
 	plot_active = false
 	last_stamp = ""
 	lease_label = null
+	finish_cards.clear()
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
+	show_property_strip()
+	property_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if courtyard else ScrollContainer.SCROLL_MODE_AUTO
+	if courtyard:
+		draw_finishes()
+		return
 	var head = HBoxContainer.new()
 	body.add_child(head)
 	var heading = label(head, "Моя квартира" if active else "Недвижимость", 24)
@@ -306,6 +437,8 @@ func choose(num):
 	if awaiting >= 0: return
 	courtyard = false
 	sample = ""
+	original = false
+	if n != num: angle = 0
 	n = num
 	feedback = ""
 	refresh()
@@ -633,6 +766,7 @@ func submit(op, quote = -1, offer_revision := 0, address := 0):
 	if op in ["sell", "buy_offer"] and quote >= 0: cmd += ":" + str(quote)
 	if op == "buy_offer": cmd += ":" + str(offer_revision)
 	g.command(cmd)
+	if courtyard: sync_finishes()
 
 const Lots = preload("res://lots.gd")
 const ConstructionEditor = preload("res://construction_editor_0461.gd")
@@ -653,6 +787,7 @@ func upper_editor():
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
+	property_strip.hide()
 	var editor := ConstructionEditor.new()
 	body.add_child(editor)
 	editor.back.connect(refresh)
@@ -680,6 +815,7 @@ var plot_camera: Control
 var warning
 var plot_active = false
 func plot():
+	property_strip.hide()
 	plot_active = true
 	draft_undos.clear()
 	draft_redos.clear()
@@ -881,61 +1017,22 @@ func submit_exit():
 	g.command("leave_flat")
 
 func garden_page(on):
+	if courtyard == on: return
 	sample = ""
+	original = false
 	courtyard = on
 	refresh()
+	property_scroll.set_deferred("scroll_vertical", 0)
 
 func draw_property(main, center, rec):
 	var mine_here = mine(n)
 	var built = rec.has("tiles")
 	var busy = g.latest.occupied.has(float(n))
-	var area = rec.get("tiles", "").count("1")
 	var floors = 2 if rec.get("upper", false) else 1
 	var title = "Свободный участок" if not rec else ("Ваша земля" if mine_here else "Частный участок")
 	if built: title = "%d м² • %d эт. • " % [area_of(rec), floors] + ("Ваш дом" if mine_here else "Дом")
 	label(center, Housing.address(n - 21) + "    /    " + title, 18)
-	var frame = SubViewportContainer.new()
-	frame.custom_minimum_size = Vector2(clampi(size.x - 465, 280, 490), 282)
-	frame.stretch = true
-	center.add_child(frame)
-	var view = SubViewport.new()
-	view.own_world_3d = true
-	frame.add_child(view)
-	var camera = Camera3D.new()
-	view.add_child(camera)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 14.3
-	camera.position = [Vector3(9, 11, -17), Vector3(-10, 12, -17), Vector3(0, 23, -4), Vector3(11, 13, 16)][angle]
-	camera.look_at(Vector3(0, 2.3, 0))
-	var env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("244453")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.68
-	camera.environment = env
-	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 155, 0)
-	view.add_child(sun)
-	var model = rec.duplicate(true)
-	if not courtyard or not built or not mine_here or rec.has("lease"): sample = ""
-	if sample == "upper" and floors > 1 or rec.get("extras", {}).has(sample): sample = ""
-	if sample and not original:
-		if sample == "upper": model.upper = true
-		else: Market.replace_extra(model.extras, sample)
-	preload("res://cottages.gd").create(g, view, n - 30, model)
-	if courtyard and built and mine_here and not rec.has("lease"):
-		var row = HBoxContainer.new()
-		center.add_child(row)
-		btn(row, "Ракурс", rotate_plot)
-		if sample:
-			var price = area * Lots.UNIT if sample == "upper" else Market.PRICES[sample]
-			var part = Market.LABELS.get(sample, "Второй этаж")
-			label(center, ("Сейчас" if original else "Предпросмотр") + " • " + part, 17)
-			btn(row, "После" if original else "До", compare)
-			btn(row, "Установить • %d ₽" % price, ask.bind(sample)).disabled = original
-		else: label(center, "Выберите улучшение для просмотра", 16)
-	elif built and not rec.has("lease") and (g.me.room == n or (mine_here and not busy)):
+	if built and not rec.has("lease") and (g.me.room == n or (mine_here and not busy)):
 		if g.me.room == n and g.me.place == "home":
 			btn(center, "Вернуться в дом", hide)
 		else:
@@ -960,13 +1057,6 @@ func draw_property(main, center, rec):
 		return
 	if rec.has("lease"):
 		if mine_here: btn(controls, "Завершить аренду", ask.bind("stop"))
-		return
-	if courtyard and mine_here and built:
-		btn(controls, "‹ К дому", garden_page.bind(false))
-		for item in Market.PRICES:
-			if not Market.available_extra(rec, item): continue
-			var installed = rec.extras.has(item)
-			btn(controls, Market.LABELS[item] + ("  ✓" if installed else "\n%d ₽" % Market.PRICES[item]), inspect_part.bind(item)).disabled = installed
 		return
 	if g.me.room == n:
 		if g.me.has("return_room"): btn(controls, "Выйти во двор", submit_exit)

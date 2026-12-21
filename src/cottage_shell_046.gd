@@ -121,7 +121,7 @@ static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, w
 			var fill := roof_height(x, bounds, roof_style) - HEIGHT
 			# Vertical closures stay under the pitched roof; do not impose street colliders.
 			wall_piece(pieces, wall_color, origin(x, z, y + HEIGHT + 0.10 + fill * 0.5), horizontal, width, maxf(fill - 0.09, 0.03), WALL)
-static func add(parent: Node3D, record: Dictionary, house_color: String) -> void:
+static func add(parent: Node3D, record: Dictionary, house_color: String, existing: Node3D = null) -> void:
 	var tiles: String = record.get("tiles", "")
 	if tiles.length() != Lots.W * Lots.D: return
 	var openings: Dictionary = record.get("facade_openings", {})
@@ -129,31 +129,21 @@ static func add(parent: Node3D, record: Dictionary, house_color: String) -> void
 	var upper := visual_upper(record)
 	var extras: Dictionary = record.get("extras", {})
 	var roof_style := "roof_shed" if extras.has("roof_shed") else "roof" if extras.has("roof") else ""
-	var facade_style := ""
-	for key in FACADE_TINT:
-		if extras.has(key): facade_style = key; break
-	var tone: String = FACADE_TINT.get(facade_style, house_color)
-	var wall_key: String = tone if facade_style.is_empty() else tone + ":" + facade_style
+	var facade := facade_style(extras)
+	var wall_key := "facade_wall"
 	var pieces := {}
 	storey(pieces, Lots.plan(tiles), openings, wall_key, roof_style if upper.is_empty() else "", 0, upper)
 	if not upper.is_empty(): storey(pieces, Lots.plan(upper), upper_openings, wall_key, roof_style, 1, "")
-	var shell := Node3D.new()
+	var shell := existing if existing != null else Node3D.new()
+	var old_geometry := shell.get_children()
 	shell.name = "FootprintShell"
 	shell.set_meta("roof_style", roof_style)
-	shell.set_meta("facade_style", facade_style)
+	shell.set_meta("facade_style", facade)
 	shell.set_meta("windows", openings.size() + upper_openings.size())
 	shell.set_meta("levels", 1 if upper.is_empty() else 2)
-	parent.add_child(shell)
+	if existing == null: parent.add_child(shell)
 	if shared_unit == null: shared_unit = BoxMesh.new()
 	for hex in pieces:
-		if not palette.has(hex):
-			var mat := StandardMaterial3D.new()
-			if hex.contains(":"):
-				mat.albedo_texture = facade_texture(hex.get_slice(":", 1), hex.get_slice(":", 0))
-			else:
-				mat.albedo_color = Color(hex)
-			mat.roughness = 0.85
-			palette[hex] = mat
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = shared_unit
@@ -161,5 +151,38 @@ static func add(parent: Node3D, record: Dictionary, house_color: String) -> void
 		for i in range(batch.instance_count): batch.set_instance_transform(i, pieces[hex][i])
 		var visual := MultiMeshInstance3D.new()
 		visual.multimesh = batch
-		visual.material_override = palette[hex]
+		if hex == wall_key:
+			visual.set_meta("facade_wall", true)
+			visual.material_override = facade_material(facade, house_color)
+		else: visual.material_override = material(hex)
 		shell.add_child(visual)
+	for previous in old_geometry:
+		shell.remove_child(previous)
+		previous.queue_free()
+
+static func facade_style(extras: Dictionary) -> String:
+	for key in FACADE_TINT:
+		if extras.has(key): return key
+	return ""
+
+static func material(key: String) -> StandardMaterial3D:
+	if not palette.has(key):
+		var mat := StandardMaterial3D.new()
+		if key.contains(":"):
+			mat.albedo_texture = facade_texture(key.get_slice(":", 1), key.get_slice(":", 0))
+		else:
+			mat.albedo_color = Color(key)
+		mat.roughness = 0.85
+		palette[key] = mat
+	return palette[key]
+
+static func facade_material(style: String, house_color: String) -> StandardMaterial3D:
+	return material(house_color if not FACADE_TINT.has(style) else str(FACADE_TINT[style]) + ":" + style)
+
+static func update_facade(shell: Node3D, style: String, house_color: String) -> bool:
+	if shell.get_meta("facade_style", "") == style: return false
+	for child in shell.get_children():
+		if child is MultiMeshInstance3D and child.has_meta("facade_wall"):
+			child.material_override = facade_material(style, house_color)
+	shell.set_meta("facade_style", style)
+	return true
