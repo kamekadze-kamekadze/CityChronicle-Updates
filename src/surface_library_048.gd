@@ -4,7 +4,7 @@ const CHANNELS := {
 	"asphalt": [0.94, 0.0], "concrete": [0.84, 0.0], "brick": [0.88, 0.0],
 	"plaster": [0.89, 0.0], "stone": [0.79, 0.0], "wood": [0.62, 0.0],
 	"metal": [0.38, 0.68], "glass": [0.23, 0.18], "plastic": [0.54, 0.0],
-	"ceramic": [0.43, 0.0], "fabric": [0.95, 0.0], "leather": [0.73, 0.0],
+	"ceramic": [0.66, 0.0], "fabric": [0.95, 0.0], "leather": [0.73, 0.0],
 	"soil": [0.96, 0.0], "grass": [0.91, 0.0],
 }
 static var cached := {}

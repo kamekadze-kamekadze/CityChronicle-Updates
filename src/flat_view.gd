@@ -832,7 +832,10 @@ func construct(width, paint, finish):
 		var tiled = int(plan.floor.get(id, 3 if id == "-1" else 0)) in [3, 4, 5, 8, 9]
 		var x = r.get_center().x
 		var finish_kind := "ceramic" if tiled else "wood"
-		var mat := Surfaces.surface(finish_kind, Color(tint), "" if tiled else "wood")
+		# The previous vertex-color path converted its palette to linear first.
+		# Compensate the direct material so custom colors stay recognizable.
+		var floor_tint := Color(tint).darkened(0.30 if tiled else 0.24)
+		var mat := Surfaces.surface(finish_kind, floor_tint, "" if tiled else "wood")
 		game.block(stage, Vector3(x, 0.005, r.get_center().y), Vector3(r.size.x, 0.01, r.size.y - 0.003), tint, false, mat).set_meta("authored_finish", true)
 		for j in range(int(r.size.y * 2)):
 			var z = r.position.y + j * 0.5 + 0.25
