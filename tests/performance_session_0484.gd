@@ -26,11 +26,9 @@ func run() -> void:
 	var snapshot: Dictionary = monitor.snapshot()
 	if not check(snapshot.get("npc_registry") == 176 and snapshot.get("npc_active") == 176 and snapshot.get("phase") == "play","actual 176 NPC world and context: %s" % [snapshot.get("phase")]): return
 	game.open_mobile()
-	await create_timer(0.4).timeout
-	if not check(monitor.snapshot().location == "Игровой телефон","phone context"): return
+	if not check(await wait_location("Игровой телефон"),"phone context"): return
 	game.mobile.bank()
-	await create_timer(0.4).timeout
-	if not check(monitor.snapshot().location == "Банк","bank context"): return
+	if not check(await wait_location("Банк"),"bank context"): return
 	game.mobile.hide()
 	await create_timer(0.4).timeout
 	# Proof that the monitor records an actual frame interval and nearby mark.
@@ -66,10 +64,17 @@ func run() -> void:
 	game.me.place = "home"
 	game.me.room = 1
 	game.sync_apartment()
-	await create_timer(0.8).timeout
-	if not check(is_instance_valid(game.home_view) and monitor.snapshot().location == "Квартира","real apartment context"): return
+	if not check(await wait_location("Квартира"),"real apartment context"): return
+	if not check(is_instance_valid(game.home_view),"interior exists"): return
 	print("PASS 0484 real main, settings, 176 residents, phone/bank, apartment, stutter, background, exports, isolated world file")
 	quit(0)
+
+func wait_location(expected: String) -> bool:
+	var end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < end:
+		if monitor.snapshot().get("location") == expected: return true
+		await process_frame
+	return false
 
 func check(ok: bool, name: String) -> bool:
 	if not ok:
