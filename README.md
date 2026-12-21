@@ -1,6 +1,6 @@
 # Городская хроника
 
-Тестовые сборки Android для ARM64. [Скачать последнюю версию](https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/latest).
+Городской симулятор для Android ARM64. [Скачать последнюю версию](https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/latest).
 
 Для обновления установите APK поверх предыдущей версии. Начиная с 0.1.5 при запуске игра обращается к GitHub и автоматически загружает новую версию при наличии. Может использоваться мобильный трафик. Установку подтверждает пользователь. Файл update.json предназначен для игры.
 
