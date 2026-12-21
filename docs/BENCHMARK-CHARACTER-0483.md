@@ -23,4 +23,4 @@ python3 tools/verify_character_projection_483.py src/benchmark/character482_asse
 python3 tools/verify_character_projection_483.py src/benchmark/character483_assets/arianna_483.glb
 ```
 
-Скрипты QA `tests/character_art_0483.gd` и `tests/capture_character_0483.gd` исполняются отдельно от игры на импорте Godot 4.7.2. Кадры фиксируют один ракурс, свет и условия; это не физический FPS Android. Физическая проверка размеров глаз, оттенков волос и деформаций при длительном движении остаётся отдельным приёмочным шагом.
+Скрипты QA `tests/character_art_0483.gd` и `tests/capture_character_0483.gd` исполняются отдельно от игры на импорте Godot 4.7.2. Кадры фиксируют один ракурс, свет и условия; это не физический FPS Android. Изолированный стенд `tests/capture_character_stand_0483.gd` проверяет прозрачность волос и цвет глаза в Mobile Vulkan без загрузки целой улицы. Физическая проверка размеров глаз, оттенков волос и деформаций при длительном движении остаётся отдельным приёмочным шагом.
