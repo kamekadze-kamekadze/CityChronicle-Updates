@@ -94,7 +94,7 @@ static func transfer_sale(p: Dictionary, seller, rec: Dictionary, n: int, world:
 
 static func trade(p, a, world, prices, local_only = false):
 	var parts = a.split(":")
-	if parts.size() not in [3, 4, 5] or not parts[2].is_valid_int(): return "Неверный адрес"
+	if parts.size() not in [3, 4, 5, 6] or not parts[2].is_valid_int(): return "Неверный адрес"
 	var n = int(parts[2])
 	if n < 1 or n > 33: return "Нет квартиры"
 	var b = building(n)
@@ -108,9 +108,9 @@ static func trade(p, a, world, prices, local_only = false):
 		if u.room == n or u.get("return_room", 0) == n: resident = u
 		if u.id == owner: seller = u
 	var op = parts[1]
-	var checked_project = op in ["plot_checked", "expand_checked"]
+	var checked_project = op in ["plot_checked", "expand_checked", "upper_checked"]
 	if checked_project:
-		if n < 30 or parts.size() != 5 or not parts[3].is_valid_int() or parts[3].length() > 16:
+		if n < 30 or parts.size() != (6 if op == "upper_checked" else 5) or not parts[3].is_valid_int() or parts[3].length() > 16:
 			return "Проверьте проект"
 	elif parts.size() > 4 and op != "buy_offer":
 		return "Неверная операция"
@@ -144,6 +144,7 @@ static func trade(p, a, world, prices, local_only = false):
 			if resident != null and resident.id != p.id: return "Жильё занято"
 			if int(parts[3]) != int(rec.get("construction_revision", 0)):
 				return "Участок изменился. Откройте план заново"
+			if op == "upper_checked": return Market.build_upper(p, n, world, parts[4], parts[5])
 			return Market.build(p, n, world, "expand" if op == "expand_checked" else "plot", parts[4])
 		if op in ["land", "upper", "plot", "expand"] or Market.PRICES.has(op):
 			if resident != null and resident.id != p.id: return "Жильё занято"
@@ -214,9 +215,16 @@ static func trade(p, a, world, prices, local_only = false):
 		p.layouts.erase(id)
 	if not mine and rec.get("upper", false):
 		var second = str(n + 100)
-		if p.plans.get(second, {}).get("tiles", "") != rec.tiles:
-			p.plans[second] = Lots.plan(rec.tiles)
+		var second_tiles: String = rec.get("upper_tiles", rec.tiles)
+		var stair: String = rec.get("stair", "")
+		var plan: Dictionary = p.plans.get(second, {})
+		# A stale layout must not be reused across distinct structural plans,
+		# but a matching rental plan keeps already placed belongings.
+		if plan.get("tiles", "") != second_tiles or plan.get("stair", "") != stair:
+			p.plans[second] = Market.Construction.plan_upper(second_tiles, stair)
 			p.layouts[second] = {}
+		if not stair.is_empty(): p.plans[id].stair = stair
+		else: p.plans[id].erase("stair")
 	p.room = n
 	p.finish = rec.get("finish", b % 4)
 	enter(p)

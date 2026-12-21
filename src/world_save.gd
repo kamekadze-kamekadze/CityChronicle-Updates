@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local snapshot format. The checksum detects accidental corruption, not tampering.
 const APP = "0.4.0"
+const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
 const SCHEMA = 2
 const MAX_BYTES = 32 * 1024 * 1024
@@ -77,6 +78,7 @@ static func valid(data):
 		if not integer(rec.get("construction_revision", 0)): return false
 		if rec.has("sale_asking") and (not integer(rec.sale_asking, 1) or not integer(rec.get("sale_revision"), 1)): return false
 		if not valid_facade(rec.get("facade_openings", {})): return false
+		if not Construction.valid_record(rec): return false
 		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
 		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false
 		if not money_fields(rec, ["spent", "finish"]) or not money_fields(rec.get("lease", {}), ["rate", "next", "paid"]): return false

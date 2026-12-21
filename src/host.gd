@@ -627,6 +627,7 @@ func apply_action(p, a):
 	if not world.has("estate"): world.estate = {}
 	if a == "house_stairs":
 		if p.place != "home" or p.room < 30 or not world.estate.get(str(int(p.room)), {}).get("upper", false): return "Нет лестницы"
+		if world.estate[str(int(p.room))].has("stair"): return "Подойдите к лестнице в доме"
 		history.erase(str(int(p.id)))
 		return Housing.Market.switch_level(p)
 	if a.begins_with("estate:"):

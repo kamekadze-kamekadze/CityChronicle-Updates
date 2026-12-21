@@ -76,7 +76,7 @@ static func outline(p):
 		if p.tiles[i] != "1": continue
 		var v = cell(i)
 		for id in ["h,%d,%d" % [v.x, v.y], "h,%d,%d" % [v.x, v.y + 1], "v,%d,%d" % [v.x, v.y], "v,%d,%d" % [v.x + 1, v.y]]:
-			if edge(p, id) == 1 and not d.has(id): d[id] = "door" if id == "h,5,6" else "wall"
+			if edge(p, id) == 1 and not d.has(id): d[id] = "door" if id == "h,5,6" and not p.has("entry_index") else "wall"
 	return d
 
 static func bounds(plan):
