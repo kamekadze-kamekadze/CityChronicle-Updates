@@ -442,6 +442,7 @@ func _ready():
 	button(home, "Одиночная игра и копии", screen.bind("solo"))
 	button(home, "Мультиплеер", screen.bind("network"))
 	button(home, "Настройки", screen.bind("options"))
+	button(home, "Тест графики нового поколения", func(): get_tree().change_scene_to_file("res://benchmark/benchmark_481.tscn"))
 	update_btn = button(home, "Проверить обновления", screen.bind("updates"))
 	button(home, "Об игре", screen.bind("about"))
 	if not OS.has_feature("android"):
@@ -2205,6 +2206,7 @@ func queue_interface_layout():
 
 func position_hud():
 	layout_queued = false
+	if not is_inside_tree(): return
 	var safe := Interface.safe_region(get_viewport())
 	var left := safe.position.x + 12.0
 	var top := safe.position.y + 10.0

@@ -1,8 +1,8 @@
 extends VBoxContainer
 
 const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicle-Updates/main/"
-const CODE = 71
-const VERSION = "0.4.8"
+const CODE = 72
+const VERSION = "0.4.8.1"
 const APK = "user://CityChronicle-update.apk"
 var report = Label.new()
 var action = Button.new()

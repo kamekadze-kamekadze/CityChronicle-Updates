@@ -1,0 +1,810 @@
+extends Node3D
+const Bench = preload("res://benchmark/bench_run_481.gd")
+const NativeMetrics = preload("res://benchmark/android_metrics_481.gd")
+const Profile = preload("res://benchmark/render_profiles_481.gd")
+const Interface = preload("res://interface_theme.gd")
+const Lighting = preload("res://visual_lighting_048.gd")
+const ASSET_DIR := "res://benchmark/"
+const TARGETS := ["street", "house", "cafe", "cafe_inner", "bus", "bus_inner", "taxi", "taxi_inner", "actor", "face", "apartment", "living", "kitchen", "bedroom", "bathroom"]
+const TITLES := ["Улица", "Жилой дом", "Кофейня", "В кафе", "Автобус", "Салон автобуса", "Такси", "Салон такси", "Персонаж", "Лицо", "Квартира", "Гостиная", "Кухня", "Спальня", "Ванная"]
+const HOURS := [325, 450, 720, 965, 1095, 1350]
+const TIME_NAMES := ["Рассвет", "Утро", "День", "Вечер", "Закат", "Ночь"]
+const TEST_TARGETS := ["house", "cafe", "bus", "taxi", "actor", "apartment"]
+const COMPLEX := ["street", "house", "cafe_inner", "bus", "taxi", "actor", "apartment", "living", "street", "street"]
+const POS := {"house": Vector3(-10,0,-7), "cafe": Vector3(6,0,-7), "bus": Vector3(-5,0,5.0), "taxi": Vector3(4,0,7.8), "actor": Vector3(2,0,0.6), "apartment": Vector3(0,0,-58)}
+const REPORT_PATH := "user://cc_graphics_lab_481_latest.json"
+var assets := {}
+var originals := {}
+var lights: Array[Light3D] = []
+var extras: Array[Node3D] = []
+var marked_details: Array[GeometryInstance3D] = []
+var camera := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var environment := Environment.new()
+var backdrop: MeshInstance3D
+var reflections: ReflectionProbe
+var road_mat := StandardMaterial3D.new()
+var road_texture := -1
+var renderer := ""
+var preset := 2
+var quality := Profile.defaults(2)
+var previous_view := {}
+var selected_clock := 2
+var interior_lamps := true
+var scene_name := "street"
+var input_points := {}
+var photo_mode := false
+var animation := true
+var doors := false
+var actor_move := "walk"
+var orbit_azimuth := 0.5
+var orbit_elevation := 0.22
+var orbit_range := 18.0
+var target := Vector3.ZERO
+var view_axis := Vector3.ZERO
+var animation_clock := 0.0
+var lab_clock := 0.0
+var frame_at := 0
+var ui := CanvasLayer.new()
+var ui_root := Control.new()
+var bar := VBoxContainer.new()
+var top := HFlowContainer.new()
+var actions := HFlowContainer.new()
+var panel := PanelContainer.new()
+var panel_body := VBoxContainer.new()
+var monitor := Label.new()
+var note := Label.new()
+var source_status := Label.new()
+var pick_target := OptionButton.new()
+var pick_preset := OptionButton.new()
+var pick_time := OptionButton.new()
+var pick_duration := OptionButton.new()
+var pick_run := OptionButton.new()
+var knobs := {}
+var diag := {}
+var device_metrics := {}
+var recent := PackedFloat64Array()
+var snapshots: Array[Dictionary] = []
+var measured := PackedFloat64Array()
+var run_started := -1.0
+var run_seconds := 0.0
+var run_stage := -1
+var isolated_run := false
+var last_measure_second := -1
+var last_monitor := 0.0
+var last_report := {}
+var stages: Array = []
+var run_initial := {}
+var load_counts := {"house":1,"bus":1,"actor":1}
+var sun_atlas := 0
+var baseline_atlas := 4096
+var base_azimuth := 0.0
+var mode_flags := {}
+var actor_full: Node3D
+var actor_low: Node3D
+var active_actor: Node3D
+var capture_id := 0
+
+func _ready():
+	renderer = str(RenderingServer.get_current_rendering_method())
+	diag = Bench.device()
+	var vp := get_viewport()
+	previous_view = {"scale":vp.scaling_3d_scale, "aa":vp.msaa_3d, "fps":Engine.max_fps}
+	baseline_atlas = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",4096))
+	add_child(camera)
+	camera.current = true
+	camera.fov = 49.0
+	backdrop = Lighting.configure_exterior(environment,camera)
+	environment.background_mode = Environment.BG_COLOR
+	camera.environment = environment
+	add_child(sun)
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.shadow_bias = 0.085
+	sun.shadow_normal_bias = 0.55
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_load_scene()
+	_make_ui()
+	_apply()
+	set_target("street")
+	var read := FileAccess.get_file_as_string(REPORT_PATH)
+	if not read.is_empty():
+		var prior = JSON.parse_string(read)
+		if prior is Dictionary and prior.has("render"): last_report = prior
+	frame_at = Time.get_ticks_usec()
+
+func _exit_tree():
+	if previous_view.is_empty(): return
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = previous_view.scale
+		vp.msaa_3d = previous_view.aa
+	Engine.max_fps = previous_view.fps
+	if sun_atlas != 0: RenderingServer.directional_shadow_atlas_set_size(baseline_atlas,true)
+	if is_instance_valid(reflections) and reflections.get_parent() == null: reflections.free()
+
+func _asset(script_name: String, method: String, id: String):
+	var path := ASSET_DIR + script_name + "_481.gd"
+	if not ResourceLoader.exists(path): return
+	var script = load(path)
+	if script == null or not script.has_method(method): return
+	var model = script.call(method)
+	if not model is Node3D: return
+	assets[id] = model
+	model.name = "Exhibit_" + id
+	add_child(model)
+	model.position = POS.get(id,Vector3.ZERO)
+	originals[id] = model.position
+	_scan(model)
+
+func _scan(node: Node):
+	if node is Light3D: lights.append(node)
+	if node is GeometryInstance3D and (node.has_meta("lod_detail") or "detail" in str(node.name).to_lower()):
+		marked_details.append(node)
+	for child in node.get_children(): _scan(child)
+
+func _load_scene():
+	_asset("architecture","build_house","house")
+	_asset("architecture","build_cafe","cafe")
+	_asset("architecture","build_apartment","apartment")
+	_asset("architecture","build_street","setting")
+	_asset("vehicles","build_bus","bus")
+	_asset("vehicles","build_taxi","taxi")
+	_asset("character","build","actor")
+	mode_flags.vehicles = load(ASSET_DIR + "vehicles_481.gd") if assets.has("bus") else null
+	mode_flags.actor = load(ASSET_DIR + "character_481.gd") if assets.has("actor") else null
+	mode_flags.arch = load(ASSET_DIR + "architecture_481.gd") if assets.has("house") else null
+	if mode_flags.actor != null:
+		actor_full = assets.actor
+		actor_low = mode_flags.actor.build(false)
+		add_child(actor_low)
+		actor_low.position = POS.actor
+		active_actor = actor_full
+	_ground()
+	# A single bounded capture volume, not a real-time probe on each car.
+	if DisplayServer.get_name() != "headless":
+		reflections = ReflectionProbe.new()
+		reflections.name = "StreetReflection"
+		reflections.update_mode = ReflectionProbe.UPDATE_ONCE
+		reflections.size = Vector3(35,13,21)
+		reflections.position = Vector3(0,2.2,5.5)
+		reflections.max_distance = 34
+		reflections.intensity = 0.78
+		reflections.enable_shadows = false
+
+func _mesh(dimensions: Vector3, where: Vector3, mat: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	node.mesh = mesh
+	node.material_override = mat
+	add_child(node)
+	node.position = where
+	return node
+
+func _ground():
+	road_mat.resource_name = "Матовый асфальт"
+	road_mat.albedo_color = Color("e0e1e3")
+	road_mat.roughness = 0.93
+	road_mat.uv1_triplanar = true
+	road_mat.uv1_world_triplanar = true
+	road_mat.uv1_scale = Vector3(0.28,0.28,0.28)
+	road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if assets.has("setting"):
+		var land := StandardMaterial3D.new()
+		land.albedo_color = Color("717b62")
+		land.roughness = 1.0
+		var base := _mesh(Vector3(160,0.12,145),Vector3(0,-0.27,-15),land)
+		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for child in assets.setting.find_children("*asphalt*", "MeshInstance3D", true, false):
+			child.material_override = road_mat
+		return
+	_mesh(Vector3(88,0.11,8.0), Vector3(0,-0.065,6.55), road_mat)
+	var ground := StandardMaterial3D.new()
+	ground.albedo_color = Color("6f7863")
+	ground.roughness = 1.0
+	_mesh(Vector3(100,0.15,37),Vector3(0,-0.15,-1.5),ground)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("e0d9ca")
+	paint.roughness = 0.9
+	for i in range(-7,8):
+		_mesh(Vector3(2.7,0.012,0.095),Vector3(i*5.5,0.012,6.54),paint)
+	for i in range(10):
+		_mesh(Vector3(0.28,0.012,2.25),Vector3(-0.9+i*0.57,0.013,3.88),paint)
+
+func _make_ui():
+	add_child(ui)
+	ui.add_child(ui_root)
+	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.theme = Interface.build()
+	ui_root.add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_left = 10; bar.offset_right = -10; bar.offset_top = 8
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(top)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_button(top,"← Выход" if OS.has_feature("benchmark_standalone") else "← В игру",_exit_lab)
+	_select(top,pick_target,TITLES,0,func(i): if not is_benchmark_running(): set_target(TARGETS[i]))
+	_select(top,pick_preset,Profile.LABELS,preset,_preset_selected)
+	_select(top,pick_time,TIME_NAMES,selected_clock,func(i): if not is_benchmark_running(): _time(i))
+	_button(top,"Графика",func(): panel.visible = not panel.visible)
+	_button(top,"Фото",_photo)
+	_button(top,"Кадр",func(): _screenshot(false))
+	_button(top,"Свет в квартире",func(): if not is_benchmark_running(): interior_lamps = not interior_lamps; _lights())
+	_button(top,"Двери транспорта",func(): if not is_benchmark_running(): doors = not doors)
+	_button(top,"Движение",func(): if not is_benchmark_running(): animation = not animation)
+	_button(top,"Поза",_cycle_actor_motion)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color",Color("e5dfcb"))
+	bar.add_child(note)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel",Interface.card(Color("172733e8"),10,8))
+	ui_root.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	box.offset_left = 10; box.offset_right = -10; box.offset_bottom = -7
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var lower := VBoxContainer.new()
+	box.add_child(lower)
+	lower.add_child(monitor)
+	monitor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	monitor.add_theme_font_size_override("font_size",15)
+	lower.add_child(actions)
+	_select(actions,pick_run,["Все сцены","Выбранный объект"],0,func(_i): pass)
+	_select(actions,pick_duration,["1 мин","5 мин","15 мин","30 мин"],0,func(_i): pass)
+	_button(actions,"Пуск",func(): start_benchmark(pick_run.selected == 0,Bench.DURATIONS[pick_duration.selected]))
+	_button(actions,"Стоп",stop_benchmark)
+	_button(actions,"Данные телефона",_show_device)
+	_button(actions,"Копировать JSON",_copy_report)
+	_button(actions,"Метрики",func(): monitor.visible = not monitor.visible)
+	ui_root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.offset_left = -264; panel.offset_right = 264
+	panel.offset_top = -164; panel.offset_bottom = 164
+	panel.add_theme_stylebox_override("panel",Interface.card(Color("1b2b37fa"),14,12))
+	panel.hide()
+	panel.add_child(panel_body)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 250
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel_body.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	for i in range(Profile.NAMES.size()):
+		var key: String = Profile.NAMES[i]
+		if not Profile.allowed(key,renderer): continue
+		var label := Label.new()
+		label.text = Profile.TITLES[i]
+		grid.add_child(label)
+		var picker := OptionButton.new()
+		grid.add_child(picker)
+		var vals: Array = Profile.OPTIONS[i].duplicate()
+		if key == "cap":
+			vals = vals.filter(func(cap): return cap <= 60 or (diag.refresh_hz != null and cap <= diag.refresh_hz + 0.5))
+		for value in vals: picker.add_item(Profile.label(key,value),value)
+		picker.item_selected.connect(func(idx):
+			if is_benchmark_running(): return
+			var value := picker.get_item_id(idx)
+			if key == "textures" and value == 4096:
+				if not _headroom(): _sync_knobs(); return
+				_confirm_load(func(): _set_value(key,value)); _sync_knobs(); return
+			_set_value(key,value))
+		knobs[key] = picker
+	var load_row := HFlowContainer.new()
+	panel_body.add_child(load_row)
+	for category in ["house","bus","actor"]:
+		var label := Label.new()
+		label.text = {"house":"Здания","bus":"Авто","actor":"Люди"}[category]
+		load_row.add_child(label)
+		var chooser := OptionButton.new()
+		load_row.add_child(chooser)
+		var numbers := [1,5,10,25,50] if category == "actor" else [1,5,10,20]
+		for amount in numbers: chooser.add_item(str(amount),amount)
+		chooser.item_selected.connect(func(idx):
+			if is_benchmark_running(): return
+			var n := chooser.get_item_id(idx)
+			if n > 1:
+				_confirm_load(func(): _set_load(category,n))
+			else: _set_load(category,1))
+	_button(panel_body,"Сброс и безопасный режим",_safe)
+	_button(panel_body,"Закрыть",func(): panel.hide())
+	source_status.text = "Снимки сохраняются в данных приложения; JSON можно скопировать."
+	panel_body.add_child(source_status)
+
+func _button(parent: Control, label: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = label
+	button.custom_minimum_size.y = 44
+	parent.add_child(button)
+	button.pressed.connect(action)
+	return button
+
+func _select(parent: Control, picker: OptionButton, items: Array, initial: int, action: Callable):
+	for label in items: picker.add_item(label)
+	picker.select(initial)
+	picker.custom_minimum_size.y = 44
+	parent.add_child(picker)
+	picker.item_selected.connect(action)
+
+func _exit_lab():
+	if is_benchmark_running(): stop_benchmark()
+	if OS.has_feature("benchmark_standalone"):
+		get_tree().quit()
+	else:
+		get_tree().change_scene_to_file("res://main.tscn")
+
+func _preset_selected(idx: int):
+	if is_benchmark_running(): pick_preset.select(preset); return
+	if idx == 5:
+		pick_preset.select(preset)
+		if not _headroom(): return
+		_confirm_load(func(): _set_preset(idx))
+	else:
+		_set_preset(idx)
+
+func _set_preset(idx: int):
+	preset = clampi(idx,0,5)
+	quality = Profile.defaults(preset)
+	pick_preset.select(preset)
+	_apply()
+
+func _headroom() -> bool:
+	if device_metrics.get("critical",false):
+		note.text = "Телефон сообщает о перегреве или нехватке памяти."
+		return false
+	var available := int(device_metrics.get("available_memory_bytes") if device_metrics.get("available_memory_bytes") != null else OS.get_memory_info().get("available",0))
+	if available > 0 and available < 192*1024*1024:
+		note.text = "Недостаточно свободной памяти для повышенной нагрузки."
+		return false
+	return true
+
+func _confirm_load(action: Callable):
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Повышенная нагрузка"
+	dialog.dialog_text = "Режим может нагреть смартфон. «Стоп» останавливает тест; «Сброс» возвращает средний режим."
+	dialog.ok_button_text = "Применить"
+	dialog.cancel_button_text = "Отмена"
+	ui_root.add_child(dialog)
+	dialog.confirmed.connect(action)
+	dialog.visibility_changed.connect(func(): if not dialog.visible: dialog.queue_free())
+	dialog.popup_centered(Vector2i(420,155))
+
+func _set_value(key: String, value: int):
+	quality[key] = value
+	_apply()
+
+func _safe():
+	stop_benchmark()
+	for key in load_counts: load_counts[key] = 1
+	_clear_extras()
+	_set_preset(2)
+	_time(2)
+	set_target("street")
+	note.text = "Безопасный профиль восстановлен."
+
+func _set_load(category: String, number: int):
+	stop_benchmark()
+	if number > 1 and not _headroom(): return
+	load_counts[category] = number
+	_rebuild_extras()
+	set_target("street")
+	note.text = "Нагрузка: %s зданий · %s авто · %s человек" % [load_counts.house,load_counts.bus,load_counts.actor]
+
+func _clear_extras():
+	for node in extras:
+		node.hide()
+		node.queue_free()
+	extras.clear()
+
+func _rebuild_extras():
+	_clear_extras()
+	for category in load_counts:
+		if not assets.has(category): continue
+		for i in range(1,load_counts[category]):
+			var template: Node3D = assets[category]
+			if category == "house" and i % 2 == 1 and assets.has("cafe"): template = assets.cafe
+			if category == "bus" and i % 2 == 1 and assets.has("taxi"): template = assets.taxi
+			var clone: Node3D = mode_flags.actor.build(int(quality.detail) >= 2) if category == "actor" and mode_flags.actor != null else template.duplicate(0)
+			if clone == null: continue
+			add_child(clone)
+			clone.visible = true
+			extras.append(clone)
+			match category:
+				"house": clone.position = Vector3((i % 7 - 3)*12,0,-19 - (i / 7)*10)
+				"bus": clone.position = Vector3((i % 8 - 4)*9,0, 10 + i / 8 * 3.8)
+				"actor": clone.position = Vector3((i % 17 - 8)*1.5,0, 0.8 - i / 17 * 1.5)
+
+func _sync_knobs():
+	for key in knobs:
+		var picker: OptionButton = knobs[key]
+		picker.select(picker.get_item_index(quality[key]))
+
+func _apply():
+	var vp := get_viewport()
+	vp.scaling_3d_scale = float(quality.scale)/100.0
+	vp.msaa_3d = quality.aa
+	Engine.max_fps = quality.cap
+	camera.far = quality.far
+	sun.directional_shadow_max_distance = quality.shadow_distance
+	sun.shadow_enabled = int(quality.lights) > 0
+	var size: int = quality.shadow_map
+	if sun_atlas != size and DisplayServer.get_name() != "headless":
+		RenderingServer.directional_shadow_atlas_set_size(size,true)
+		sun_atlas = size
+	environment.ssao_enabled = quality.ao > 0 and renderer in ["gl_compatibility","forward_plus"]
+	environment.ssao_radius = 0.7
+	environment.ssao_intensity = 0.65
+	environment.glow_enabled = quality.post > 0 and DisplayServer.get_name() != "headless"
+	environment.glow_intensity = 0.45
+	environment.glow_bloom = 0.02
+	environment.glow_hdr_threshold = 1.03
+	if reflections != null:
+		if quality.reflection > 0 and reflections.get_parent() == null: add_child(reflections)
+		elif quality.reflection == 0 and reflections.get_parent() != null: remove_child(reflections)
+	var tex: int = quality.textures
+	if mode_flags.arch != null:
+		for key in ["house","cafe","apartment","setting"]:
+			if assets.has(key): mode_flags.arch.set_material_quality(assets[key], mini(4,maxi(0,preset - 1)), tex)
+	if active_actor != null:
+		active_actor = actor_low if quality.detail == 0 else actor_full
+		actor_full.visible = active_actor == actor_full
+		actor_low.visible = active_actor == actor_low
+	var want_normal: bool = quality.detail > 0
+	if road_texture != tex or road_mat.normal_enabled != want_normal:
+		var color_path := ASSET_DIR + "ground/color_%d.jpg" % tex
+		var norm_path := ASSET_DIR + "ground/normal_%d.jpg" % tex
+		road_mat.albedo_texture = load(color_path) if ResourceLoader.exists(color_path) else null
+		road_mat.normal_enabled = want_normal and ResourceLoader.exists(norm_path)
+		road_mat.normal_texture = load(norm_path) if road_mat.normal_enabled else null
+		road_mat.normal_scale = 0.37
+		road_texture = tex
+	for obj in marked_details: obj.visible = quality.detail >= int(obj.get_meta("lod_detail",1))
+	_time(selected_clock)
+	_sync_knobs()
+
+func _time(idx: int):
+	selected_clock = clampi(idx,0,HOURS.size()-1)
+	pick_time.select(selected_clock)
+	var state := Lighting.sample(HOURS[selected_clock],0.23)
+	Lighting.exterior(sun,environment,backdrop,state,{"lighting":1,"atmosphere":1 if preset < 3 else 2})
+	var inside := _in_apartment() or scene_name == "cafe_inner"
+	environment.fog_enabled = not inside and quality.detail > 0
+	environment.fog_density *= 0.52
+	backdrop.visible = not inside and quality.detail > 0
+	if inside:
+		environment.background_color = Color("222631")
+		environment.ambient_light_energy = 0.19 + 0.46 * (1.0 - state.night)
+		environment.ambient_light_color = Color("aebbd3").lerp(Color("e2eaf0"), 1.0 - state.night)
+		sun.light_energy = state.direct * 0.50
+		sun.visible = sun.light_energy > 0.01
+	if mode_flags.arch != null:
+		if assets.has("house"): mode_flags.arch.tint_windows(assets.house,state.night)
+		if assets.has("cafe"): mode_flags.arch.tint_windows(assets.cafe,state.night)
+	_lights()
+
+func _in_apartment() -> bool:
+	return scene_name in ["apartment","living","kitchen","bedroom","bathroom"]
+
+func _lights():
+	var night: bool = HOURS[selected_clock] > 1100 or HOURS[selected_clock] < 380
+	var chosen := 0
+	if mode_flags.arch != null and assets.has("apartment"):
+		var day: float = 1.0 - Lighting.sample(HOURS[selected_clock],0.23).night
+		mode_flags.arch.set_lighting(assets.apartment,_in_apartment() and interior_lamps, day if _in_apartment() else 0.0)
+	for light in lights:
+		if not is_instance_valid(light): continue
+		var inside := light.global_position.z < -38
+		var in_cafe: bool = light.is_in_group("benchmark_cafe_light") or assets.has("cafe") and assets.cafe.is_ancestor_of(light)
+		if "Window" in str(light.name) or str(light.name).begins_with("HeadlampBeam") or str(light.name).begins_with("BusInteriorLight"):
+			continue
+		var live: bool = ((inside and _in_apartment() and interior_lamps) or (not inside and not _in_apartment() and (night or (in_cafe and scene_name == "cafe_inner")))) and chosen < int(quality.lights)
+		light.visible = live
+		if live:
+			chosen += 1
+			light.shadow_enabled = quality.detail >= 2 and chosen <= 2
+
+func _target_asset(name: String) -> String:
+	if name == "face": return "actor"
+	if name in ["living","kitchen","bedroom","bathroom"]: return "apartment"
+	return name.get_slice("_",0)
+
+func _has_target(name: String) -> bool:
+	return name == "street" or assets.has(_target_asset(name))
+
+func _visibility():
+	var only := _target_asset(scene_name) if isolated_run and scene_name != "street" else ""
+	for id in assets:
+		assets[id].visible = (only.is_empty() or id == only) and (_in_apartment() == (id == "apartment"))
+	for x in extras: x.visible = scene_name == "street" and only.is_empty()
+	if active_actor != null:
+		actor_full.visible = active_actor == actor_full and not _in_apartment() and (only.is_empty() or only=="actor")
+		actor_low.visible = active_actor == actor_low and not _in_apartment() and (only.is_empty() or only=="actor")
+
+func set_target(name: String) -> bool:
+	if not TARGETS.has(name) or not _has_target(name): return false
+	scene_name = name
+	pick_target.select(TARGETS.find(name))
+	for key in assets:
+		assets[key].position = originals[key]
+	_visibility()
+	if mode_flags.arch != null and assets.has("cafe"):
+		mode_flags.arch.set_cafe_cutaway(assets.cafe,name=="cafe_inner")
+		if name == "cafe_inner":
+			for node in assets.cafe.get_children():
+				if str(node.name).begins_with("Roof") and node is Node3D: node.show()
+	if active_actor != null:
+		active_actor.position = POS.actor
+		active_actor.rotation.y = 0.0
+	if assets.has("bus"): assets.bus.rotation.y = 0.0
+	if assets.has("taxi"): assets.taxi.rotation.y = 0.0
+	target = Vector3(-0.7,3.4,0)
+	view_axis = Vector3(10,9.2,26.5)
+	match name:
+		"house":
+			target = POS.house + Vector3(0,6.4,0); view_axis = Vector3(12,5.5,19)
+		"cafe":
+			target = POS.cafe + Vector3(0,1.8,0.8); view_axis = Vector3(8,3,13)
+		"cafe_inner":
+			target = POS.cafe + Vector3(0,1.25,-1.5); view_axis = Vector3(1.4,0.4,4.3)
+		"bus":
+			target = POS.bus + Vector3(0,1.45,0); view_axis = Vector3(8,3.8,10.5)
+		"bus_inner":
+			target = POS.bus + Vector3(0,1.4,-1); view_axis = Vector3(0.0,0.2,4.4)
+		"taxi":
+			target = POS.taxi + Vector3(0,0.76,0); view_axis = Vector3(4,1.8,5)
+		"taxi_inner":
+			target = POS.taxi + Vector3(-0.27,0.96,0.87); view_axis = Vector3(0.59,0.19,-0.43)
+		"actor":
+			target = POS.actor + Vector3(0,0.95,0); view_axis = Vector3(0.36,0.22,3.2)
+		"face":
+			target = POS.actor + Vector3(0,1.63,0.028); view_axis = Vector3(0.045,0.03,0.46)
+		"apartment":
+			target = POS.apartment + Vector3(0,0.85,0); view_axis = Vector3(8,13,11)
+		"living":
+			target = POS.apartment + Vector3(-3.45,0.82,1.6); view_axis = Vector3(1.8,2.5,3.8)
+		"kitchen":
+			target = POS.apartment + Vector3(0.55,1,-2.05); view_axis = Vector3(0.7,1.7,3.8)
+		"bedroom":
+			target = POS.apartment + Vector3(-4.25,0.92,-2.65); view_axis = Vector3(1.6,2.3,3.6)
+		"bathroom":
+			target = POS.apartment + Vector3(4.35,0.89,-2.75); view_axis = Vector3(0.5,1.6,3.1)
+	orbit_range = view_axis.length()
+	orbit_azimuth = atan2(view_axis.x,view_axis.z)
+	orbit_elevation = asin(view_axis.normalized().y)
+	_time(selected_clock)
+	_place_camera()
+	return true
+
+func _place_camera():
+	var c := cos(orbit_elevation)
+	var direction := Vector3(sin(orbit_azimuth)*c,sin(orbit_elevation),cos(orbit_azimuth)*c)
+	camera.position = target + direction * orbit_range
+	camera.look_at(target, Vector3.UP)
+
+func _nudge(motion: Vector2):
+	orbit_azimuth -= motion.x * 0.008
+	orbit_elevation = clampf(orbit_elevation + motion.y * 0.006,-0.29,1.48)
+	_place_camera()
+
+func _zoom(ratio: float):
+	orbit_range = clampf(orbit_range * ratio,0.32,52)
+	_place_camera()
+
+func _unhandled_input(event: InputEvent):
+	if event.is_action_pressed("ui_cancel"):
+		if photo_mode: _photo()
+		elif panel.visible: panel.hide()
+		elif is_benchmark_running(): stop_benchmark()
+		else: _exit_lab()
+		get_viewport().set_input_as_handled()
+		return
+	if is_benchmark_running(): return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if photo_mode: _photo(); return
+			input_points[event.index] = event.position
+		else: input_points.erase(event.index)
+	elif event is InputEventScreenDrag and input_points.has(event.index):
+		var last: Vector2 = input_points[event.index]
+		input_points[event.index] = event.position
+		if input_points.size() == 1: _nudge(event.relative)
+		elif input_points.size() == 2:
+			var ids := input_points.keys()
+			var other: Vector2 = input_points[ids[1] if ids[0] == event.index else ids[0]]
+			var old := last.distance_to(other)
+			var fresh: float = event.position.distance_to(other)
+			if old > 12.0 and fresh > 12.0: _zoom(old / fresh)
+			var right := camera.basis.x
+			var parallel := Vector3(camera.basis.z.x,0,camera.basis.z.z).normalized()
+			target += (-right*event.relative.x + parallel*event.relative.y)*orbit_range*0.0007
+			_place_camera()
+	elif event is InputEventMouseMotion:
+		if event.button_mask & MOUSE_BUTTON_MASK_LEFT: _nudge(event.relative)
+		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			target -= camera.basis.x * event.relative.x * orbit_range*0.0017
+			target += camera.basis.y * event.relative.y * orbit_range*0.0017
+			_place_camera()
+	elif event is InputEventMouseButton and event.pressed:
+		if photo_mode and event.button_index == MOUSE_BUTTON_LEFT: _photo()
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.88)
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.14)
+
+func _cycle_actor_motion():
+	if is_benchmark_running(): return
+	var modes := ["idle","walk","run","turn","sit"]
+	actor_move = modes[(modes.find(actor_move) + 1) % modes.size()]
+	note.text = "Анимация: " + {"idle":"ожидание","walk":"ходьба","run":"бег","turn":"поворот","sit":"сидение"}[actor_move]
+
+func _photo():
+	if is_benchmark_running(): return
+	photo_mode = not photo_mode
+	ui.visible = not photo_mode
+	if photo_mode: _screenshot(true)
+
+func _screenshot(preserve_hidden: bool):
+	if DisplayServer.get_name() == "headless" or is_benchmark_running(): return
+	ui.visible = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree(): return
+	DirAccess.make_dir_recursive_absolute("user://benchmark_photos")
+	capture_id += 1
+	var path := "user://benchmark_photos/%s-%s-%d-%d.png" % [scene_name,renderer,Time.get_ticks_msec(),capture_id]
+	var picture := get_viewport().get_texture().get_image()
+	var okay := picture != null and picture.save_png(path) == OK
+	if not preserve_hidden: ui.visible = true
+	note.text = "Кадр сохранён: " + path.get_file() if okay else "Не удалось сохранить кадр."
+
+func _poll_android():
+	device_metrics = NativeMetrics.sample()
+	if device_metrics.get("vulkan_supported") != null and diag.driver != "vulkan":
+		diag.vulkan = "поддерживается" if device_metrics.vulkan_supported else "не заявлен устройством"
+	if device_metrics.get("total_memory_bytes") != null: diag.physical_memory_bytes = device_metrics.total_memory_bytes
+	diag.thermal = device_metrics.get("thermal_status")
+
+func _show_device():
+	_poll_android()
+	var readable := []
+	for key in diag: readable.append("%s: %s" % [key, "н/д" if diag[key] == null or diag[key] == "" else str(diag[key])])
+	var dialog := AcceptDialog.new()
+	dialog.title = "Устройство и рендерер"
+	dialog.dialog_text = "\n".join(readable)
+	ui_root.add_child(dialog)
+	dialog.visibility_changed.connect(func(): if not dialog.visible: dialog.queue_free())
+	dialog.popup_centered(Vector2i(430,330))
+
+func _copy_report():
+	if last_report.is_empty():
+		note.text = "Сначала завершите тест."
+		return
+	DisplayServer.clipboard_set(JSON.stringify(last_report))
+	note.text = "JSON скопирован. Вставьте его сюда в чат."
+
+func is_benchmark_running() -> bool: return run_started >= 0.0
+
+func start_benchmark(complex: bool, minutes: int):
+	if is_benchmark_running() or minutes not in Bench.DURATIONS: return
+	_poll_android()
+	if not _headroom(): return
+	panel.hide()
+	if photo_mode:
+		photo_mode = false
+		ui.visible = true
+	stages = COMPLEX.duplicate() if complex else [scene_name]
+	isolated_run = not complex
+	_visibility()
+	run_started = lab_clock
+	run_seconds = float(minutes*60)
+	run_stage = -1
+	last_measure_second = -1
+	measured.clear()
+	snapshots.clear()
+	run_initial = {"start_scene":scene_name,"start_time":selected_clock, "lamp":interior_lamps, "quality":quality.duplicate(),"load":load_counts.duplicate(),"preset":preset}
+	note.text = "Тест запущен. Нажмите «Стоп», чтобы прервать."
+
+func stop_benchmark():
+	if not is_benchmark_running(): return
+	_finish("остановлен")
+
+func _finish(status: String):
+	var plan := run_initial
+	var results := Bench.statistics(measured)
+	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.1","state":status,
+		"duration_sec":lab_clock-run_started,"plan":plan,"route":stages.duplicate(), "render":diag.duplicate(),
+		"measures":results,"series":snapshots.duplicate(),"sample_limit":Bench.MAX_SAMPLES}
+	run_started = -1.0
+	run_stage = -1
+	isolated_run = false
+	_visibility()
+	var error := Bench.save_report(REPORT_PATH,last_report)
+	if plan.has("lamp"): interior_lamps = plan.lamp
+	if plan.has("start_scene"): set_target(plan.start_scene); _time(plan.start_time)
+	note.text = "Тест %s. %s" % [status, "Можно скопировать JSON." if error == OK else "Запись файла недоступна; JSON можно скопировать."]
+
+func _animate(seconds: float, stage_time: float):
+	var moving := animation and (scene_name == "street" or scene_name in ["bus","taxi"] and is_benchmark_running())
+	var night := selected_clock in [0,5]
+	for id in ["bus","taxi"]:
+		if not assets.has(id): continue
+		var vehicle: Node3D = assets[id]
+		var travel := 0.0
+		if moving and scene_name == "street":
+			travel = sin(seconds*0.22 + (0.6 if id=="taxi" else 0.0))*12.0
+			vehicle.position.x = originals[id].x + travel
+			vehicle.rotation.y = PI*0.5 if cos(seconds*0.22+(0.6 if id=="taxi" else 0.0)) > 0.0 else -PI*0.5
+		if mode_flags.vehicles != null and mode_flags.vehicles.has_method("pose"):
+			mode_flags.vehicles.pose(vehicle,seconds,moving,doors or is_benchmark_running() and fmod(stage_time,4.0) > 2.5,night)
+	if active_actor != null and mode_flags.actor != null and mode_flags.actor.has_method("pose"):
+		var mode := actor_move if animation and scene_name != "face" else "idle"
+		if scene_name=="street" and mode in ["walk","run"]:
+			active_actor.position.x = originals.actor.x + sin(seconds*0.42)*3.6
+			active_actor.rotation.y = PI*0.5 if cos(seconds*0.42) > 0.0 else -PI*0.5
+		mode_flags.actor.pose(active_actor,seconds,mode)
+
+func _process(dt: float):
+	var now := Time.get_ticks_usec()
+	var elapsed_ms := float(now - frame_at) / 1000.0 if frame_at > 0 else 0.0
+	frame_at = now
+	lab_clock += elapsed_ms / 1000.0
+	animation_clock += minf(dt,0.1)
+	if elapsed_ms > 0.0:
+		recent.append(elapsed_ms)
+		if recent.size() > 360: recent.remove_at(0)
+	var stage_time := 0.0
+	if is_benchmark_running():
+		var age := lab_clock-run_started
+		if age >= run_seconds:
+			_finish("завершён")
+		else:
+			var interval := run_seconds / stages.size()
+			var stage := mini(stages.size()-1,int(age / interval))
+			stage_time = fmod(age,interval)
+			if stage != run_stage:
+				run_stage = stage
+				var desired: String = stages[stage]
+				if not set_target(desired): set_target("street")
+				base_azimuth = orbit_azimuth
+				if stages.size()>1 and stage >= 7:
+					interior_lamps = stage != 6
+					_time(5 if stage in [7,8] else 2)
+				elif stages.size()>1:
+					interior_lamps = false
+					_time(2)
+			if stage_time > 0.75:
+				orbit_azimuth = base_azimuth + sin(stage_time * 0.30) * 0.42
+				_place_camera()
+				if elapsed_ms>0.0 and measured.size()<Bench.MAX_SAMPLES: measured.append(elapsed_ms)
+			var second := floori(age)
+			if last_measure_second != second:
+				last_measure_second = second
+				if second % 5 == 0:
+					_poll_android()
+					if not _headroom():
+						_finish("прерван: критическое состояние устройства")
+						for key in load_counts: load_counts[key] = 1
+						_clear_extras()
+						_set_preset(0)
+						return
+				var point := Bench.render_counters(get_viewport())
+				point.merge({"second":second,"stage":stage,"target":scene_name,"scale":get_viewport().scaling_3d_scale, "frame_ms":elapsed_ms, "pss_bytes":device_metrics.get("pss_bytes"), "thermal_status":device_metrics.get("thermal_status")})
+				snapshots.append(point)
+	_animate(animation_clock,stage_time)
+	if lab_clock-last_monitor < 0.45: return
+	last_monitor = lab_clock
+	if not monitor.visible: return
+	var stats := Bench.statistics(recent)
+	var counters := Bench.render_counters(get_viewport())
+	var fps := Engine.get_frames_per_second()
+	var suffix := "  ·  Тест %d/%d с" % [int(lab_clock-run_started),int(run_seconds)] if is_benchmark_running() else ""
+	monitor.text = "%s · %d FPS · ср %s · 1%% Low %s · кадр %.1f мс · P95 %s мс\nDraw %d · объектов %d · примитивов %d · Godot %.1f МиБ · VRAM %s МиБ%s%s" % [
+		renderer, fps, Bench.format_value(stats.get("fps")), Bench.format_value(stats.get("one_pct_low")),elapsed_ms,Bench.format_value(stats.get("p95_ms")),
+		counters.draws,counters.objects,counters.primitives, float(counters.godot_static_bytes)/1048576.0,
+		Bench.format_value(float(counters.gpu_bytes)/1048576.0 if counters.gpu_bytes != null else null),suffix, " · PSS %s МиБ · Thermal %s" % [Bench.format_value(float(device_metrics.pss_bytes)/1048576.0 if device_metrics.get("pss_bytes") != null else null), str(device_metrics.get("thermal_status","н/д"))] if OS.get_name()=="Android" else ""]
+
+func _notification(what: int):
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_benchmark_running():
+		_finish("прерван: приложение ушло в фон")
