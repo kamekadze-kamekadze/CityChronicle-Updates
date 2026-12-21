@@ -1,14 +1,15 @@
 extends RefCounted
 ## Read-only estimate of fictional CityChronicle payments. Not a transaction API.
 
-const PREVIEW_DOWN_PAYMENT_BPS := 2500
-const PREVIEW_MONTHS := 12
-const PREVIEW_MONTHLY_RATE_BPS := 100
+const PREVIEW_DOWN_PAYMENT_BPS := 1000
+const PREVIEW_MONTHS := 36
+const PREVIEW_MONTHLY_RATE_BPS := 160
+const PREVIEW_SCHEMA := 1
 const MAX_MONEY := 1000000000
 const MAX_MONTHS := 120
 const BASIS := 10000
 
-## Illustrated parameters, not an offer; neither method can originate a loan.
+## Approved illustration defaults, not a loan offer. No quotes are stored.
 static func example(price, cash) -> Dictionary:
 	if not valid_int(price, 1, MAX_MONEY):
 		return invalid_quote()
@@ -38,7 +39,9 @@ static func quote(price, down_payment, months, monthly_rate_bps, cash) -> Dictio
 			total_interest += interest
 			schedule.append({"month": month, "payment": principal_part + interest, "principal": principal_part, "interest": interest, "remaining": remaining})
 	return {
-		"ok": true, "can_originate": false, "property_price": price, "down_payment": down_payment,
+		"ok": true, "schema": PREVIEW_SCHEMA, "status": "preview_only", "can_originate": false,
+		"property_price": price, "down_payment": down_payment,
+		"outstanding_principal": principal, "payment_history": [],
 		"affordable": cash >= down_payment, "cash_after_down": cash - down_payment,
 		"principal": principal, "requested_months": months, "term": term, "monthly_rate_bps": monthly_rate_bps,
 		"first_payment": schedule[0].payment if term > 0 else 0, "last_payment": schedule[-1].payment if term > 0 else 0,

@@ -1,4 +1,4 @@
-"""Read-only housing model for CityChronicle 0.4.6; no game or balance changes."""
+"""Read-only housing model for CityChronicle 0.4.6/0.4.6.1; no game or balance changes."""
 import argparse
 import csv
 import json
@@ -58,7 +58,7 @@ def hypothetical_finance(price):
             remaining -= capital
             payments.append(capital + interest)
             balances.append(remaining)
-    return dict(status="disabled_unapproved", price=price, down=down, principal=principal, fee=fee,
+    return dict(status="preview_only", price=price, down=down, principal=principal, fee=fee,
                 rate_basis_points_per_month=rate, payments=payments, balances=balances,
                 total_paid=down + sum(payments))
 
@@ -86,8 +86,12 @@ def main():
         assert budget == dict(land=8000, area=25, shell=33000, roof=2500, finish=5365, furniture=7580, reference=48445)
         assert finance["total_paid"] == finance["price"] + finance["fee"]
         assert finance["balances"][-1] == 0
-        assert hypothetical_finance(28000)["total_paid"] == 29368
-        assert finance["status"] == "disabled_unapproved"
+        assert hypothetical_finance(28000)["total_paid"] == 35459
+        assert (finance["down"], finance["principal"], len(finance["payments"])) == (4845, 43600, 36)
+        assert (finance["payments"][0], finance["payments"][-1], finance["fee"], finance["total_paid"]) == (
+            1910, 1230, 12906, 61351,
+        )
+        assert finance["status"] == "preview_only"
         assert len(rows) == 48
         assert all(tuple(r["days"] for r in rows if r["scenario"] == s) == HORIZONS for s in SCENARIOS)
         assert all(r["land_gap"] > 0 for r in rows if r["scenario"] in ("beginner", "unemployed"))

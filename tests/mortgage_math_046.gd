@@ -25,6 +25,16 @@ func _initialize() -> void:
 		failures.append("payoff immediately after installment")
 	if calc.payoff_after(example, 13) != -1 or calc.payoff_after(example, -1) != -1:
 		failures.append("out-of-range payoff lookup rejected")
+	var approved: Dictionary = calc.example(48445, 5000)
+	if approved.get("down_payment", -1) != 4845 or approved.get("requested_months", -1) != 36 or approved.get("monthly_rate_bps", -1) != 160:
+		failures.append("default must show the three approved game parameters")
+	if approved.get("principal", -1) != 43600 or approved.get("first_payment", -1) != 1910 or approved.get("last_payment", -1) != 1230 or approved.get("total_interest", -1) != 12906 or approved.get("total_price", -1) != 61351:
+		failures.append("approved default example has wrong integer totals")
+	if approved.get("status") != "preview_only" or approved.get("schema", -1) != 1 or approved.get("outstanding_principal", -1) != 43600 or approved.get("can_originate", true) or approved.get("payment_history") != []:
+		failures.append("only a read-only versioned quote, never an active contract or actual history")
+	var new_example: Dictionary = calc.example(48445, 2000)
+	if new_example.get("payment_history") != [] or new_example.get("affordable", true) or new_example.get("cash_after_down") != -2845:
+		failures.append("example stays usable without cash and never creates history")
 	var short_cash: Dictionary = calc.quote(1000, 500, 3, 0, 499)
 	if not short_cash.ok or short_cash.affordable or short_cash.cash_after_down != -1:
 		failures.append("unaffordable illustration stays visible")
@@ -63,6 +73,6 @@ func _initialize() -> void:
 	for err in failures:
 		printerr("FAIL: ", err)
 	if failures.is_empty():
-		print("PASS mortgage 0.4.6 (inactive integer preview)")
+		print("PASS mortgage 0.4.6.1 (inactive integer preview with legacy regression)")
 	quit(0 if failures.is_empty() else 1)
 

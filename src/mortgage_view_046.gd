@@ -5,6 +5,7 @@ var price: int
 var cash: int
 var down: SpinBox
 var term: SpinBox
+var notice: Label
 var summary: Label
 var chart: DebtChart
 var rows: Label
@@ -26,8 +27,9 @@ func show_estimate(listing: String, property_cost: int, balance: int) -> void:
 	ok_button_text = "Закрыть"
 	var vertical := VBoxContainer.new()
 	add_child(vertical)
-	var notice := Label.new()
-	notice.text = listing + "\nИгровой пример: 1% в месяц. Условия не утверждены, ипотека не выдаётся."
+	notice = Label.new()
+	var rate_text := String.num(Calc.PREVIEW_MONTHLY_RATE_BPS / 100.0, 2).replace(".", ",")
+	notice.text = "%s\nСтавка: %s%% за игровой месяц. Это расчёт, ипотека не выдаётся." % [listing, rate_text]
 	notice.custom_minimum_size.x = 290
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vertical.add_child(notice)
@@ -35,7 +37,7 @@ func show_estimate(listing: String, property_cost: int, balance: int) -> void:
 	inputs.columns = 2
 	vertical.add_child(inputs)
 	down = input(inputs, "Первоначальный взнос", 0, price, int(Calc.example(price, cash).get("down_payment", 0)))
-	term = input(inputs, "Срок, игровых месяцев", 1, 120, Calc.PREVIEW_MONTHS)
+	term = input(inputs, "Срок, игровых месяцев", 1, Calc.MAX_MONTHS, Calc.PREVIEW_MONTHS)
 	summary = Label.new()
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vertical.add_child(summary)
