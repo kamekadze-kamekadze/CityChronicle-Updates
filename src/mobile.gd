@@ -1512,13 +1512,19 @@ func business_screen():
 		line(social_result, 14)
 		social_result = ""
 	line("Кафе «Липа» • одна партия в игровой день", 15)
-	if game.me.place != "cafe":
-		key(body, "К кафе «Липа»", send.bind("cafe"), "315e97")
-		key(body, "Коммерческая недвижимость", business_property)
-		return
 	var cafe := Business.book(game.me)
 	var estate: Dictionary = game.latest.get("estate", {})
 	var minute := int(game.latest.get("minutes", 480))
+	if game.me.place != "cafe":
+		if not cafe.is_empty():
+			line("Кофейная точка открыта" if Business.can_operate(game.me, estate, minute) else "Кофейная точка закрыта или доступ завершился")
+			line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
+		key(body, "К кафе «Липа» • закупка и продажа", send.bind("cafe"), "315e97")
+		key(body, "Коммерческая недвижимость", business_property)
+		for row in cafe.get("history", []).slice(0, 8):
+			if row is Dictionary: line("День %d • %s • %+d ₽" % [int(row.day) + 1, row.label, row.amount], 14)
+		scroll_content()
+		return
 	var commercial = preload("res://commercial_0461.gd")
 	var entitled: bool = commercial.operator(estate, commercial.COFFEE, int(game.me.id), minute)
 	if not entitled:

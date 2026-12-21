@@ -54,12 +54,22 @@ func run() -> void:
 		print("FAIL title, cost and area filters")
 		quit(1)
 		return
+	view.select_offer(41, "rent", "Прежнее объявление", -1)
+	if not view.confirmed.is_empty() or "Объявление изменилось" not in view.feedback or not game.queue.is_empty():
+		print("FAIL stale market card could confirm new terms")
+		quit(1)
+		return
+	view.show_list()
 	find_button(view.list.get_child(0), "Арендовать").pressed.emit()
 	if view.confirmed != "commercial:rent:41:0" or not game.queue.is_empty():
 		print("FAIL confirmation sent too early or did not capture revision")
 		quit(1)
 		return
 	var preview_id: int = view.room_preview.get_instance_id()
+	if find_button(view.detail, "Подтвердить").get_index() > view.room_preview.get_index():
+		print("FAIL quick offer confirmation below the preview on compact Android screens")
+		quit(1)
+		return
 	find_button(view.detail, "Подтвердить").pressed.emit()
 	for i in 240:
 		await process_frame
@@ -86,6 +96,25 @@ func run() -> void:
 		print("FAIL confirmed coffee licence did not open real management flow")
 		quit(1)
 		return
+	if view.room_preview.get_instance_id() != preview_id:
+		print("FAIL ordinary commercial acknowledgements recreated the 3D viewport")
+		quit(1)
+		return
+	find_button(view.detail, "Управлять кофейной точкой").pressed.emit()
+	await process_frame
+	var remote_summary := false
+	for label in game.mobile.body.find_children("*", "Label", true, false):
+		if label.text.begins_with("Выручка"): remote_summary = true
+	if not remote_summary or find_button(game.mobile.body, "К кафе «Липа»") == null or find_button(game.mobile.body, "Продать партию") != null:
+		print("FAIL coffee management outside café hides status or permits local-only operation")
+		quit(1)
+		return
+	game.mobile.hide()
+	view = CommercialScreen.new()
+	view.launch(game)
+	view.select_unit(41)
+	await process_frame
+	preview_id = view.room_preview.get_instance_id()
 	find_button(view.detail, "Закрыть кофейную точку").pressed.emit()
 	find_button(view.detail, "Подтвердить").pressed.emit()
 	for i in 240:

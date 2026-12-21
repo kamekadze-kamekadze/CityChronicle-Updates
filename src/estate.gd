@@ -209,6 +209,7 @@ func btn(parent, txt, fn):
 	return b
 
 func refresh():
+	upper_editing = false
 	plot_active = false
 	last_stamp = ""
 	lease_label = null
@@ -705,7 +706,7 @@ func _process(_dt):
 		awaiting = -1
 		feedback = g.me.msg
 		refresh()
-	if visible and not active and not stairs and not plot_active:
+	if visible and not active and not stairs and not plot_active and not upper_editing:
 		var rec = g.latest.get("estate", {}).get(str(n), {})
 		var stamp = str([rec, g.latest.occupied.has(float(n)), int(g.latest.minutes / 1440)])
 		if last_stamp != "" and stamp != last_stamp:
@@ -781,12 +782,15 @@ func area_of(record: Dictionary) -> int:
 	var ground: int = record.get("tiles", "").count("1")
 	return ground + (record.get("upper_tiles", "").count("1") if record.has("upper_tiles") else ground if record.get("upper", false) else 0)
 
+var upper_editing := false
+
 func upper_editor():
 	if n < 30 or not mine(n) or awaiting >= 0: return
 	var record: Dictionary = g.latest.estate.get(str(n), {})
 	if (record.get("upper", false) and not record.has("upper_tiles")) or not record.has("tiles") or record.has("lease") or record.get("listed", false): return
 	var ground: Dictionary = g.me.get("plans", {}).get(str(n), Lots.plan(record.tiles))
 	var layout: Dictionary = g.me.get("layouts", {}).get(str(n), {})
+	upper_editing = true
 	plot_active = false
 	for child in body.get_children():
 		body.remove_child(child)

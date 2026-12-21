@@ -273,6 +273,7 @@ func step(index: int) -> void:
 	_snapshot()
 	route.append(index)
 	if route.size() == Build.STEPS:
+		placing = false
 		mask = ground
 		for i in range(1, route.size() - 1): mask[route[i]] = "0"
 	repaint()
@@ -365,8 +366,10 @@ func repaint() -> void:
 	project_cost.text = "Площадь %d м² • Наличные %d ₽ • Смета %d ₽" % [mask.count("1"), cash, amount]
 	status.text = "Проект готов к подтверждению" if error.is_empty() else error
 	if stairs_mode and route.is_empty() and projected.is_empty(): status.text = "Выберите место начала лестницы."
-	status.modulate = Color("9ee8cc") if error.is_empty() else Color("ffd39a")
-	commit_button.disabled = not error.is_empty()
+	var selecting_position := stairs_mode and placing and not stair_locked
+	if selecting_position and not route.is_empty(): status.text = "Выберите новое место для начала лестницы."
+	status.modulate = Color("9ee8cc") if error.is_empty() and not selecting_position else Color("ffd39a")
+	commit_button.disabled = not error.is_empty() or selecting_position
 	undo_button.disabled = undo_states.is_empty()
 	redo_button.disabled = redo_states.is_empty()
 	if not projected.is_empty(): path_cells.assign(projected)

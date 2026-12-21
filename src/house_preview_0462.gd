@@ -87,7 +87,7 @@ func show_house(game, lot: int, record: Dictionary, draft: String = "") -> void:
 	elif shell != null:
 		if roof != roof_selection:
 			# The selected roof changes the slope and gable fills, so replace
-			# only those batched shell meshes, not the house or preview world.
+			# the generated shell batches, not the house or preview world.
 			Shell.add(house, model, COLORS[lot], shell)
 			_request_frame()
 		elif Shell.update_facade(shell, facade, COLORS[lot]):

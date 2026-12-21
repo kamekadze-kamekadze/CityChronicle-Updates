@@ -168,6 +168,10 @@ func rebuild() -> void:
 	var terms := Market.offer(rec, selected, id, now)
 	action(detail, "← К списку объектов", show_list).disabled = pending >= 0
 	add_line(detail, "%s • %s" % [row[0], row[2]], 18).add_theme_color_override("font_color", Color("8fe0ca"))
+	if pending < 0 and not confirmed.is_empty():
+		add_line(detail, confirm_label)
+		action(detail, "Подтвердить", send.bind(confirmed))
+		action(detail, "Отмена", func(): confirmed = ""; rebuild())
 	var entrance := Market.may_visit(estate(), selected, id, now)
 	var inside := entrance and int(game.me.get("commercial_inside", 0)) == selected
 	var preview_key := Vector2i(selected, int(rec.get("finish", 0)))
@@ -187,12 +191,7 @@ func rebuild() -> void:
 	add_line(detail, "%s • %d м² • %s" % [row[1], row[4], terms.status])
 	add_line(detail, "Покупка %d ₽ • аренда %d ₽ / 7 игровых дней" % [terms.price, terms.fee])
 	if not feedback.is_empty(): add_line(detail, feedback).add_theme_color_override("font_color", Color("ffd69c"))
-	if pending >= 0: return
-	if not confirmed.is_empty():
-		add_line(detail, confirm_label)
-		action(detail, "Подтвердить", send.bind(confirmed))
-		action(detail, "Отмена", func(): confirmed = ""; rebuild())
-		return
+	if pending >= 0 or not confirmed.is_empty(): return
 	if inside:
 		action(detail, "Выйти из помещения", request.bind("leave", "Выйти из помещения", -1))
 	elif entrance:
@@ -253,8 +252,8 @@ func add_card(unit: int, id: int, now: int) -> void:
 	add_line(card, "Покупка %d ₽ • аренда %d ₽ / 7 дн." % [terms.price, terms.fee], 14)
 	add_line(card, str(terms.status), 14)
 	action(card, "Осмотреть", select_unit.bind(unit)).disabled = pending >= 0
-	if terms.buy: action(card, "Купить", select_offer.bind(unit, "buy", "Купить за %d ₽" % terms.price)).disabled = pending >= 0
-	if terms.rent: action(card, "Арендовать", select_offer.bind(unit, "rent", "Арендовать на 7 игровых дней за %d ₽" % terms.fee)).disabled = pending >= 0
+	if terms.buy: action(card, "Купить", select_offer.bind(unit, "buy", "Купить за %d ₽" % terms.price, int(rec.get("commercial_revision", 0)))).disabled = pending >= 0
+	if terms.rent: action(card, "Арендовать", select_offer.bind(unit, "rent", "Арендовать на 7 игровых дней за %d ₽" % terms.fee, int(rec.get("commercial_revision", 0)))).disabled = pending >= 0
 
 func cafe_details(id: int, now: int, rec: Dictionary, lease: Dictionary) -> void:
 	var entitled := Market.operator(estate(), Market.COFFEE, id, now)
@@ -326,8 +325,12 @@ func show_list(reset := false) -> void:
 	rebuild()
 	scroll.set_deferred("scroll_vertical", list_offset)
 
-func select_offer(key: int, op: String, caption: String) -> void:
+func select_offer(key: int, op: String, caption: String, revision: int) -> void:
 	select_unit(key)
+	if source_revision != revision:
+		feedback = "Объявление изменилось. Проверьте новые условия ниже."
+		rebuild()
+		return
 	request(op, caption, -1)
 
 func select_unit(key: int) -> void:
