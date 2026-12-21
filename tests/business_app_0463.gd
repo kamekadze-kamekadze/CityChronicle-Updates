@@ -73,6 +73,7 @@ func run():
 	check(game.queue.count("business3:buy:3") == 1, "double click commits one authoritative command with revision")
 	game.queue.clear()
 	phone.social_seq = -1
+	game.latest.company_0463 = fixture()
 	game.latest.company_0463.company = company()
 	game.latest.company_0463.candidates = [{"id":1,"name":"Мила Орлова","age":19,"qualification":"Начинающий","wage":219,"skills":{"craft":35,"speed":46,"quality":42,"social":60,"reliability":58,"learning":82},"experience":0,"start":480,"end":1080,"days":31}]
 	phone.business_screen()

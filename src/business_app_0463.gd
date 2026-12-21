@@ -144,26 +144,26 @@ func cup_style() -> StyleBoxFlat:
 
 func market(col, offer: Dictionary):
 	var intro := card(col)
-	cafe_icon(intro)
-	label(intro, "У вас пока нет бизнеса", 19, Mint)
-	label(intro, "Предприятие имеет свой баланс. Право работы в помещении и лицензия кофейной точки учитываются отдельно.")
+	label(intro, "У вас пока нет бизнеса", 18, Mint)
+	label(intro, "Откройте кофейную точку и управляйте её счётом, запасами и сотрудниками.", 13)
 	var biz := card(col)
 	label(biz, "Кофейная точка «Липа»", 18, Mint)
-	label(biz, "Кофейня • Центральная, 5 • 18 м²")
-	label(biz, "Рабочее место: бариста • 1 сотрудник")
-	label(biz, str(offer.get("status", "")), 13, Warm)
-	if not offer.get("premises", false):
-		label(biz, "Нужно помещение. Цена предложения учитывает право работы в помещении, если оно ещё не оформлено.", 12)
-	else:
-		label(biz, "Право пользования помещением уже оформлено.", 12)
-	label(biz, "Подготовьте 500 ₽ на первую партию ингредиентов. Доход зависит от спроса и расходов.", 12)
+	label(biz, "Центральная, 5 • Кофейня", 13)
 	var revision := int(offer.get("revision", 0))
 	var buy := int(offer.get("buy_price", 0))
 	var rent := int(offer.get("rent_price", 0))
 	var b := button(biz, "Купить бизнес · %d ₽" % buy if buy > 0 else "Купить бизнес", confirm.bind("Покупка предприятия", "Стоимость по предложению: %d ₽. Подтвердить покупку кофейной точки?" % buy, "buy:%d" % revision), true)
-	var r := button(biz, "Арендовать · %d ₽" % rent if rent > 0 else "Арендовать бизнес", confirm.bind("Аренда предприятия", "К оплате по предложению: %d ₽. При окончании права аренды продажи остановятся." % rent, "rent:%d" % revision))
+	var r := button(biz, "Арендовать бизнес · %d ₽" % rent if rent > 0 else "Арендовать бизнес", confirm.bind("Аренда предприятия", "К оплате по предложению: %d ₽ за 7 игровых дней. После окончания аренды продажи остановятся." % rent, "rent:%d" % revision))
 	b.disabled = not offer.get("buy", false)
 	r.disabled = not offer.get("rent", false)
+	cafe_icon(biz)
+	label(biz, "18 м² • 1 рабочее место бариста", 13)
+	label(biz, str(offer.get("status", "")), 13, Warm)
+	if not offer.get("premises", false):
+		label(biz, "Нужно помещение. Предложение включает право работы в помещении, если оно ещё не оформлено.", 12)
+	else:
+		label(biz, "Право пользования помещением уже оформлено.", 12)
+	label(biz, "Необходимы 500 ₽ на первую партию. Доход зависит от спроса и расходов.", 12)
 	button(biz, "Открыть недвижимость", phone.business_property)
 
 func overview(col, data: Dictionary, company: Dictionary, day: int):
