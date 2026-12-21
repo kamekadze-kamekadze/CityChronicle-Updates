@@ -561,7 +561,7 @@ func _has_target(name: String) -> bool:
 	return name == "street" or assets.has(_target_asset(name))
 
 func _visibility():
-	var only := _target_asset(scene_name) if (isolated_run or is_instance_valid(old_model)) and scene_name != "street" else ""
+	var only := _target_asset(scene_name) if isolated_run and scene_name != "street" else ""
 	for id in assets:
 		assets[id].visible = (only.is_empty() or id == only) and (_in_apartment() == (id == "apartment")) and not (is_instance_valid(old_model) and id == comparison_id)
 	for x in extras: x.visible = scene_name == "street" and only.is_empty()
