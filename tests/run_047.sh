@@ -30,6 +30,10 @@ while read -r script name; do
   else cat "$root/$script.log"; echo "FAIL $script"; exit 1; fi
 done <<'TESTS'
 npc_life_047 CityChronicle-QA-NPCLife047
+npc_capacity_0471 CityChronicle-QA-NPCCapacity0471
+npc_service_0471 CityChronicle-QA-NPCService0471
+npc_avoidance_0471 CityChronicle-QA-NPCAvoidance0471
+npc_city_flow_0471 CityChronicle-QA-NPCCityFlow0471
 npc_employment_047 CityChronicle-QA-NPCEmployment047
 npc_recruitment_047 CityChronicle-QA-NPCRecruitment047
 npc_hire_host_047 CityChronicle-QA-NPCHireHost047

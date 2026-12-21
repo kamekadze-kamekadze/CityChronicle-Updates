@@ -33,6 +33,10 @@ func _initialize():
 	var token := str(apps.keys()[0])
 	var resident := str(int(token)-1000)
 	var before := int(h.world.npc_047.agents[resident].cash)
+	# Isolate the employer's payroll from actual grocery purchases en route.
+	h.prices = h.prices.duplicate()
+	h.prices["bread"] = 99999
+	h.prices["groceries"] = 99999
 	command(h,"business3:offer_resident:%s:%d" % [token,int(apps[token].minute)])
 	demand(staff.contract.is_empty(),"offer itself does not create contract")
 	advance(h,535,660)
