@@ -31,6 +31,7 @@ while read -r script name; do
 done <<'TESTS'
 npc_life_047 CityChronicle-QA-NPCLife047
 npc_capacity_0471 CityChronicle-QA-NPCCapacity0471
+npc_alternatives_0472 CityChronicle-QA-NPCAlternatives0472
 npc_service_0471 CityChronicle-QA-NPCService0471
 npc_avoidance_0471 CityChronicle-QA-NPCAvoidance0471
 npc_city_flow_0471 CityChronicle-QA-NPCCityFlow0471
