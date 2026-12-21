@@ -3,6 +3,7 @@ extends RefCounted
 const APP = "0.4.0"
 const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
+const Commercial = preload("res://commercial_0461.gd")
 const SCHEMA = 2
 const MAX_BYTES = 32 * 1024 * 1024
 const MAX_INT = 9007199254740991
@@ -52,6 +53,7 @@ static func valid(data):
 	for player in data.players.values():
 		if not player is Dictionary or not player.get("name") is String or not player.get("place") is String or not player.get("shift") is bool: return false
 		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
+		if player.has("commercial_inside") and (not integer(player.commercial_inside, 40, 44) or not Commercial.UNITS.has(int(player.commercial_inside)) or player.place != Commercial.UNITS[int(player.commercial_inside)][3]): return false
 		if ids.has(int(player.id)): return false
 		ids[int(player.id)] = true
 		if player.has("house_floor_0461"):
@@ -76,13 +78,15 @@ static func valid(data):
 			if not typed_fields(family.other, ["name"], TYPE_STRING): return false
 			for child in family.get("children", []):
 				if not child is Dictionary or not child.get("name") is String or not money_fields(child, ["born", "look", "health", "grade"]): return false
-	for rec in data.get("estate", {}).values():
+	for address in data.get("estate", {}):
+		var rec = data.estate[address]
 		if not rec is Dictionary or not rec.get("lease", {}) is Dictionary: return false
 		if not integer(rec.get("construction_revision", 0)): return false
 		if rec.has("sale_asking") and (not integer(rec.sale_asking, 1) or not integer(rec.get("sale_revision"), 1)): return false
 		if not valid_facade(rec.get("facade_openings", {})) or not valid_facade(rec.get("upper_facade_openings", {})): return false
 		if not Construction.valid_record(rec): return false
 		if rec.has("owner") and (not integer(rec.owner, 1) or not ids.has(int(rec.owner))): return false
+		if str(address).is_valid_int() and Commercial.UNITS.has(int(address)) and not Commercial.valid_record(rec, ids): return false
 		if not typed_fields(rec, ["extras"], TYPE_DICTIONARY) or not typed_fields(rec, ["tiles"], TYPE_STRING): return false
 		if not money_fields(rec, ["spent", "finish"]) or not money_fields(rec.get("lease", {}), ["rate", "next", "paid"]): return false
 	if data.version == SCHEMA:

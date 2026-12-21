@@ -1514,13 +1514,28 @@ func business_screen():
 	line("Кафе «Липа» • одна партия в игровой день", 15)
 	if game.me.place != "cafe":
 		key(body, "К кафе «Липа»", send.bind("cafe"), "315e97")
+		key(body, "Коммерческая недвижимость", business_property)
 		return
 	var cafe := Business.book(game.me)
+	var estate: Dictionary = game.latest.get("estate", {})
+	var minute := int(game.latest.get("minutes", 480))
+	var commercial = preload("res://commercial_0461.gd")
+	var entitled: bool = commercial.operator(estate, commercial.COFFEE, int(game.me.id), minute)
+	if not entitled:
+		key(body, "Купить или арендовать помещение", business_property)
 	if cafe.is_empty():
 		line("Лицензия • 4 000 ₽ · закупка • 500 ₽", 15)
 		var btn = key(body, "Открыть стойку • подтвердить 4 000 ₽", business_confirm)
-		btn.disabled = game.me.cash < Business.LICENSE
+		btn.disabled = not entitled or game.me.cash < Business.LICENSE
+	elif not Business.can_operate(game.me, estate, minute):
+		line("Стойка закрыта или право на помещение закончилось. История и запасы сохранены.", 14)
+		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
+		if entitled: key(body, "Возобновить работу в помещении", business_send.bind("bind"))
 	else:
+		if cafe.has("commercial_unit"): line("Помещение: кофейная точка «Липа»")
+		elif entitled: key(body, "Привязать действующую лицензию к помещению", business_send.bind("bind"))
+		else: line("Действующая лицензия прежней версии", 14)
+		key(body, "Закрыть стойку (лицензия сохранится)", business_send.bind("close"))
 		line("Выручка %d ₽ • затраты %d ₽ • итог %+d ₽" % [cafe.income, cafe.expenses, cafe.income - cafe.expenses], 14)
 		line("Партия готова" if cafe.stock else "Запас не закуплен")
 		if cafe.stock:
@@ -1536,6 +1551,10 @@ func business_screen():
 	for offer in game.latest.get("business_offers", []):
 		key(body, "Помочь: %s • +250 ₽" % offer.name, business_send.bind("work:%d" % int(offer.id)), "116c63")
 	scroll_content()
+
+func business_property():
+	hide()
+	preload("res://commercial_view_0461.gd").new().launch(game)
 
 func business_confirm():
 	screen("Лицензия")

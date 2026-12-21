@@ -3,6 +3,7 @@ const Fashion = preload("res://fashion.gd")
 const Housing = preload("res://housing.gd")
 const City = preload("res://city.gd")
 const Business = preload("res://business_045.gd")
+const Commercial = preload("res://commercial_0461.gd")
 const Bank = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
 const Life = preload("res://life.gd")
@@ -345,7 +346,7 @@ func request(q, remote = false):
 		# World commands can change money, inventory and more than one player.
 		# Ordinary coordinate updates and session votes keep the lightweight path.
 		# Leaving a visited home can change occupancy even on a movement command.
-		var transactional = action not in ["fast", "normal"] and (not action.begins_with("go:") or p.has("return_room"))
+		var transactional = action not in ["fast", "normal"] and (not action.begins_with("go:") or p.has("return_room") or p.has("commercial_inside"))
 		var previous = world.duplicate(true) if transactional else {}
 		var previous_history = history.duplicate(true) if transactional else {}
 		var previous_voice = community.voice
@@ -392,7 +393,7 @@ func request(q, remote = false):
 	var occupied = []
 	for k in online:
 		var view = users[k].duplicate()
-		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045"]: view.erase(field)
+		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside"]: view.erase(field)
 		if view.has("household"): view.erase("household")
 		var uniform := Career.work_uniform(users[k], working_minute)
 		view.erase("work_uniform")
@@ -403,7 +404,7 @@ func request(q, remote = false):
 	for u in users.values():
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
-	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": world.get("estate", {}), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
+	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": Commercial.view_for(world.get("estate", {}), int(p.id)), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
 	var own_uniform := Career.work_uniform(p, working_minute)
 	if not own_uniform.is_empty():
 		response.me = p.duplicate()
@@ -414,7 +415,7 @@ func request(q, remote = false):
 		for other_key in online:
 			var other: Dictionary = users[other_key]
 			var plan := Business.book(other)
-			if other_key != key and other.place == "cafe" and plan.get("staff") == p.id and plan.get("stock", false):
+			if other_key != key and other.place == "cafe" and plan.get("staff") == p.id and plan.get("stock", false) and Business.can_operate(other, world.estate, working_minute):
 				offers.append({"id":other.id, "name":other.name})
 		response.business_offers = offers
 		response.cafe_modifier = labor_market.cafe_modifier(working_minute, users)
@@ -445,7 +446,7 @@ func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: Str
 	var actor: Dictionary = after[actor_key]
 	var category := "other"
 	match action.get_slice(":", 0):
-		"estate", "rent", "build", "flat", "supply", "delivery": category = "housing"
+		"estate", "commercial", "rent", "build", "flat", "supply", "delivery": category = "housing"
 		"community", "career", "shift", "serve": category = "work"
 		"business": category = "business"
 		"family": category = "family"
@@ -543,6 +544,10 @@ const Household = preload("res://household.gd")
 const Messages = preload("res://messages.gd")
 func act(p, a):
 	var result = apply_action(p, a)
+	if p.has("commercial_inside"):
+		var unit := int(p.commercial_inside)
+		if not Commercial.UNITS.has(unit) or p.place != Commercial.UNITS[unit][3] or not Commercial.may_visit(world.get("estate", {}), unit, int(p.id), Commercial.minute(world)):
+			p.erase("commercial_inside")
 	if p.has("return_room") and p.place != "home":
 		if p.get("upstairs", false): Housing.Market.switch_level(p)
 		p.room = p.return_room
@@ -554,6 +559,7 @@ func act(p, a):
 
 func apply_action(p, a):
 	if a.begins_with("mail:"): return Messages.act(p, a, 480 + int(world.seconds * 0.8))
+	if a.begins_with("commercial:"): return Commercial.apply(p, a, world)
 	if a.begins_with("business:"):
 		var minute := 480 + int(world.seconds * 0.8)
 		if a.begins_with("business:work:"):
@@ -562,7 +568,7 @@ func apply_action(p, a):
 			for account in online:
 				if world.players[account].get("id") == proprietor.get("id"): connected = true
 			if not connected: return "Владелец стойки недоступен"
-		return Business.apply(p, a, minute, world.players, labor_market.cafe_modifier(minute, world.players))
+		return Business.apply(p, a, minute, world.players, labor_market.cafe_modifier(minute, world.players), world.estate)
 	if a.begins_with("finance:"):
 		var day := int((480 + world.seconds * 0.8) / 1440)
 		var parts := str(a).split(":")

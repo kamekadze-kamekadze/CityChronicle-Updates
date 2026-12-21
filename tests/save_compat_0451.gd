@@ -27,6 +27,8 @@ func _initialize():
 		host.world.estate["1"] = {"owner":p.id,"listed":false}
 		p.furniture = {"art":true}
 		act("cafe")
+		# This fixture must also run on the preceding source to produce a legacy world.
+		if ResourceLoader.exists("res://commercial_0461.gd"): act("commercial:rent:41:0")
 		act("business:open")
 		act("business:stock")
 		act("finance:deposit_open:500")
@@ -40,7 +42,8 @@ func _initialize():
 		quit(6)
 		return
 	var me = host.request({"key":KEY}).get("me", {})
-	var passed: bool = me.get("cash") == 4500 and me.get("look") == 1 and me.get("style", []).map(func(v): return int(v)) == [1,2,3,1,2,0,1,2] and me.get("seq") == 8
+	var linked: bool = me.get("business_045", {}).has("commercial_unit")
+	var passed: bool = me.get("cash") == (3310 if linked else 4500) and me.get("look") == 1 and me.get("style", []).map(func(v): return int(v)) == [1,2,3,1,2,0,1,2] and me.get("seq") == (9 if linked else 8)
 	passed = passed and me.get("career_045", {}).get("active", {}).get("step") == 1 and me.career_045.xp.barista == 40 and me.career_045.certificates.barista and me.get("work_uniform") == "barista"
 	passed = passed and me.finance_045.deposit.principal == 500 and me.finance_045.loan.balance == 1050 and me.finance_045.history.size() >= 2
 	passed = passed and me.household.fund == 300 and me.household.goal_045 == 5000 and me.household.children[0].name == "Мира"

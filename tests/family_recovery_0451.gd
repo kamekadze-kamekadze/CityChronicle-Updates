@@ -24,10 +24,11 @@ func test_economy_restore():
 	h.request({"key":GUEST,"resume":true}, true)
 	h.world.players[OWNER].cash = 6000
 	cmd(GUEST, "cafe")
+	cmd(OWNER, "commercial:rent:41:0")
 	cmd(OWNER, "business:open")
 	var balance = h.world.players[OWNER].cash
 	cmd(OWNER, "business:open")
-	check(balance == 6000 - Business.LICENSE and h.world.players[OWNER].cash == balance, "no second license debit")
+	check(balance == 6000 - 1190 - Business.LICENSE and h.world.players[OWNER].cash == balance, "no second license debit")
 	cmd(OWNER, "business:stock")
 	cmd(OWNER, "business:hire:2")
 	var snapshot = h.world.duplicate(true)

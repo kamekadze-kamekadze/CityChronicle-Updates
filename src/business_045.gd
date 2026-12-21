@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Commercial = preload("res://commercial_0461.gd")
 const LICENSE := 4000
 const STOCK_COST := 500
 const STAFF_PAY := 250
@@ -15,6 +16,8 @@ static func book(p: Dictionary) -> Dictionary:
 	for key in ["staff","sale_day","income","expenses"]:
 		var v = data.get(key)
 		if not (v is int or v is float) or not is_finite(v) or v < -1 or v > CASH_CAP or v != int(v): return {}
+	if data.has("commercial_unit") and data.commercial_unit != Commercial.COFFEE: return {}
+	if data.has("closed") and not data.closed is bool: return {}
 	return data
 
 static func wallet_ok(p: Dictionary, delta: int) -> bool:
@@ -35,7 +38,15 @@ static func find_player(players: Dictionary, id: String) -> Dictionary:
 static func price(staffed: bool, modifier: int) -> int:
 	return int((STAFFED_SALES if staffed else SOLO_SALES) * (100 + clampi(modifier, -10, 10)) / 100)
 
-static func apply(p: Dictionary, action: String, m: int, players: Dictionary, modifier: int = 0) -> String:
+static func can_operate(p: Dictionary, estate, now: int) -> bool:
+	var b := book(p)
+	if b.is_empty() or b.get("closed", false): return false
+	# Existing street licenses remain usable. A premises-linked stand cannot
+	# operate once a lease ends or its owner sells it.
+	if not b.has("commercial_unit"): return true
+	return estate is Dictionary and Commercial.operator(estate, Commercial.COFFEE, int(p.id), now)
+
+static func apply(p: Dictionary, action: String, m: int, players: Dictionary, modifier: int = 0, estate = null) -> String:
 	var parts := action.split(":")
 	if parts.size() < 2: return "Нет действия"
 	var op := parts[1]
@@ -43,22 +54,35 @@ static func apply(p: Dictionary, action: String, m: int, players: Dictionary, mo
 	if p.get("place") != "cafe": return "Подойдите к кафе «Липа»"
 	var day := int(m / 1440.0)
 	var b := book(p)
-	if op == "open":
-		if p.has("business_045"): return "Кофейная стойка уже открыта"
+	if op == "close":
+		if b.is_empty() or b.get("closed", false): return "Кофейная стойка уже закрыта"
+		b.closed = true
+		b.staff = 0
+		return "Стойка закрыта • лицензия и запасы сохранены"
+	if op in ["bind", "open"]:
+		if not b.is_empty() and not b.get("closed", false) and op == "open": return "Кофейная стойка уже открыта"
+		if estate is Dictionary and not Commercial.operator(estate, Commercial.COFFEE, int(p.id), m): return "Купите или арендуйте кофейную точку в приложении «Недвижимость»"
+		if not b.is_empty():
+			if estate is Dictionary: b.commercial_unit = Commercial.COFFEE
+			b.closed = false
+			return "Стойка открыта в помещении"
+		if op == "bind" or p.has("business_045"): return "Лицензия недоступна"
 		if not wallet_ok(p, -LICENSE): return "Лицензия стоит %d ₽" % LICENSE
 		p.cash -= LICENSE
 		b = {"stock":false,"staff":0,"sale_day":-1,"income":0,"expenses":0,"history":[]}
+		if estate is Dictionary: b.commercial_unit = Commercial.COFFEE
 		log_event(b, day, "Лицензия", -LICENSE)
 		p.business_045 = b
 		return "Кофейная стойка открыта"
 	if op == "work":
 		var owner := find_player(players, parts[2])
 		var owned := book(owner)
-		if owned.is_empty() or owner.is_empty() or owner.id == p.id or owner.get("place") != "cafe" or owned.get("staff") != p.id:
+		if owned.is_empty() or owner.is_empty() or owner.id == p.id or owner.get("place") != "cafe" or owned.get("staff") != p.id or not can_operate(owner, estate, m):
 			return "Нет предложения о работе у этой стойки"
 		if int(p.get("cafe_staff_day_045", -1)) == day: return "Сегодня рабочая партия уже обслужена"
 		return sell(owner, owned, day, p, modifier)
 	if b.is_empty(): return "Откройте кофейную стойку"
+	if not can_operate(p, estate, m): return "Стойка закрыта или право на помещение закончилось"
 	match op:
 		"hire":
 			if parts[2] == "0":

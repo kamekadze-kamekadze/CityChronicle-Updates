@@ -73,5 +73,7 @@ mortgage_math_046 CityChronicle-QA-Mortgage-046
 mortgage_ui_046 CityChronicle-QA-Mortgage-UI-046
 property_sale_046 CityChronicle-QA-Property-Sale-046
 property_market_ui_046 CityChronicle-QA-Property-Market-UI-046
+commercial_host_0461 CityChronicle-QA-Commercial-0461
+commercial_ui_0461 CityChronicle-QA-Commercial-UI-0461
 TESTS
 exit "$failed"

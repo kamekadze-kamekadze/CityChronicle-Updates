@@ -22,6 +22,7 @@ func run():
 	p.cash = 10000
 	p.place = "cafe"
 	p.household = {"id":"1","fund":0,"due":0,"other":{"name":"Друг","cash":10},"children":[],"memory":[]}
+	if ResourceLoader.exists("res://commercial_0461.gd"): act("commercial:rent:41:0")
 	act("business:open")
 	act("business:stock")
 	act("career:hire:barista")

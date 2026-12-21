@@ -25,7 +25,7 @@ func _initialize():
 	check(h.start(OWNER, false).is_empty(), "host")
 	h.request({"key":OWNER,"start":1000,"look":0})
 	h.request({"key":GUEST,"start":500,"look":1})
-	h.world.players[OWNER].cash = 6000
+	h.world.players[OWNER].cash = 9000
 	action(OWNER, "mobile:deposit")
 	check(h.world.players[OWNER].finance_045.history[-1].type == "transfer", "old savings use factual history")
 	action(OWNER, "finance:deposit_open:500")
@@ -38,6 +38,7 @@ func _initialize():
 	action(OWNER, "finance:loan_pay:500", seq)
 	action(OWNER, "finance:loan_pay:500", seq)
 	check(h.world.players[OWNER].finance_045.loan.balance == 550, "loan retry only charged once")
+	action(OWNER, "commercial:rent:41:0")
 	action(OWNER, "cafe")
 	action(GUEST, "cafe")
 	action(OWNER, "business:open")

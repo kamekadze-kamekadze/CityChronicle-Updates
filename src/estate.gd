@@ -104,6 +104,7 @@ func refresh():
 			btn(head, "Магазин", switch_to.bind(1))
 			btn(head, "Ремонт", switch_to.bind(2))
 	if not active and not stairs: btn(head, "Все дома" if portfolio else "Мои объекты", toggle)
+	if not active and not stairs: btn(head, "Коммерция", open_commercial)
 	btn(head, "Закрыть", hide)
 	var main = HBoxContainer.new()
 	body.add_child(main)
@@ -322,6 +323,10 @@ func toggle():
 func visit():
 	hide()
 	g.go_building(Housing.building(n))
+
+func open_commercial():
+	hide()
+	preload("res://commercial_view_0461.gd").new().launch(g)
 
 func inside_view():
 	hide()
