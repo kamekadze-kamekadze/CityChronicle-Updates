@@ -13,7 +13,9 @@ const TIME_NAMES := ["Рассвет", "Утро", "День", "Вечер", "З
 const TEST_TARGETS := ["house", "cafe", "bus", "taxi", "actor", "apartment"]
 const COMPLEX := ["street", "house", "cafe_inner", "bus", "taxi", "actor", "apartment", "living", "street", "street"]
 const POS := {"house": Vector3(-10,0,-7), "cafe": Vector3(6,0,-7), "bus": Vector3(-5,0,5.0), "taxi": Vector3(4,0,7.8), "actor": Vector3(2,0,0.6), "apartment": Vector3(0,0,-58)}
-const REPORT_PATH := "user://cc_graphics_lab_482_latest.json"
+const REPORT_PATH := "user://cc_graphics_lab_483_latest.json"
+const GENERATIONS := [481, 482, 483]
+const CURRENT_GENERATION := 483
 var assets := {}
 var originals := {}
 var lights: Array[Light3D] = []
@@ -88,7 +90,15 @@ var capture_id := 0
 var old_model: Node3D
 var comparison_id := ""
 var legacy_script: Script
-var comparison_button: Button
+var generation_picker := OptionButton.new()
+var photo_controls := HFlowContainer.new()
+var photo_rate := OptionButton.new()
+var more := HFlowContainer.new()
+var bottom_panel := VBoxContainer.new()
+var last_device := -10.0
+var photo_original_fov := 49.0
+var capturing := false
+var comparison_generation := CURRENT_GENERATION
 var elapsed_load_ms := {}
 var is_limits := false
 var stage_data := {}
@@ -132,7 +142,7 @@ func _ready():
 
 func _exit_tree():
 	if previous_view.is_empty(): return
-	if was_timing: RenderingServer.viewport_set_measure_render_time(render_id,false)
+	if was_timing and render_id.is_valid(): RenderingServer.viewport_set_measure_render_time(render_id,false)
 	var vp := get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = previous_view.scale
@@ -157,9 +167,15 @@ func _asset(script_name: String, method: String, id: String):
 	_scan(model)
 	elapsed_load_ms[id] = float(Time.get_ticks_usec() - since) / 1000.0
 
-func _generation_path(kind: String) -> String:
-	var new := ASSET_DIR + kind + "_482.gd"
-	return new if ResourceLoader.exists(new) else ASSET_DIR + kind + "_481.gd"
+func _generation_path(kind: String, generation: int = CURRENT_GENERATION) -> String:
+	for candidate in [483, 482, 481]:
+		if candidate > generation: continue
+		var path := ASSET_DIR + kind + "_%d.gd" % candidate
+		if ResourceLoader.exists(path): return path
+	return ""
+
+func model_version() -> String:
+	return "0.4.8.%d" % (comparison_generation % 10)
 
 func _scan(node: Node):
 	if node is Light3D: lights.append(node)
@@ -253,45 +269,74 @@ func _make_ui():
 	_select(top,pick_preset,Profile.LABELS,preset,_preset_selected)
 	_select(top,pick_time,TIME_NAMES,selected_clock,func(i): if not is_benchmark_running(): _time(i))
 	_button(top,"Графика",func(): panel.visible = not panel.visible)
-	comparison_button = _button(top,"Сравнить 0.4.8.1",func(): _use_legacy(not is_instance_valid(old_model)))
+	_select(top,generation_picker,["0.4.8.1", "0.4.8.2", "0.4.8.3"],2,
+		func(i): if not select_generation(GENERATIONS[i]): generation_picker.select(GENERATIONS.find(comparison_generation)))
+	generation_picker.tooltip_text = "Сравнение на одной камере, с тем же светом и профилем"
 	_button(top,"Фото",_photo)
-	_button(top,"Кадр",func(): _screenshot(false))
-	_button(top,"Свет в квартире",func(): if not is_benchmark_running(): interior_lamps = not interior_lamps; _lights())
-	_button(top,"Двери транспорта",func(): if not is_benchmark_running(): doors = not doors)
-	_button(top,"Движение",func(): if not is_benchmark_running(): animation = not animation)
-	_button(top,"Поза",_cycle_actor_motion)
+	_button(top,"Ещё",func(): more.visible = not more.visible)
+	bar.add_child(more)
+	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	more.hide()
+	_button(more,"Свет",func(): if not is_benchmark_running(): interior_lamps = not interior_lamps; _lights())
+	_button(more,"Двери",func(): if not is_benchmark_running(): doors = not doors)
+	_button(more,"Движение",func(): if not is_benchmark_running(): animation = not animation)
+	_button(more,"Поза",_cycle_actor_motion)
+	_button(more,"Тесты",func(): actions.visible = not actions.visible)
+	_button(more,"Метрики",_toggle_monitor)
+	_button(more,"Данные телефона",_show_device)
+	_button(more,"Копировать JSON",_copy_report)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_color_override("font_color",Color("e5dfcb"))
 	bar.add_child(note)
-	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel",Interface.card(Color("172733e8"),10,8))
-	ui_root.add_child(box)
-	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	box.offset_left = 10; box.offset_right = -10; box.offset_bottom = -7
-	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var lower := VBoxContainer.new()
-	box.add_child(lower)
-	lower.add_child(monitor)
+	note.hide()
+	var notice_timer := Timer.new()
+	notice_timer.one_shot = true
+	notice_timer.wait_time = 3.8
+	add_child(notice_timer)
+	note.draw.connect(func(): if not note.text.is_empty(): notice_timer.start())
+	notice_timer.timeout.connect(func(): note.text = ""; note.hide())
+	ui_root.add_child(bottom_panel)
+	bottom_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_panel.offset_left = 10; bottom_panel.offset_right = -10; bottom_panel.offset_bottom = -7
+	bottom_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var meter := PanelContainer.new()
+	meter.add_theme_stylebox_override("panel",Interface.card(Color("172733e8"),8,5))
+	meter.set_meta("diagnostics_card",true)
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_panel.add_child(meter)
+	meter.add_child(monitor)
+	meter.hide()
 	monitor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	monitor.add_theme_font_size_override("font_size",15)
-	lower.add_child(actions)
+	monitor.add_theme_font_size_override("font_size",14)
+	bottom_panel.add_child(actions)
+	actions.hide()
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_select(actions,pick_run,["Все сцены","Выбранный объект"],0,func(_i): pass)
 	_select(actions,pick_duration,["1 мин","5 мин","15 мин","30 мин"],0,func(_i): pass)
 	_button(actions,"Пуск",func(): start_benchmark(pick_run.selected == 0,Bench.DURATIONS[pick_duration.selected]))
 	_button(actions,"Стоп",stop_benchmark)
 	_button(actions,"Максимальный потенциал GPU",func(): _confirm_load(_start_limit))
-	_button(actions,"Данные телефона",_show_device)
-	_button(actions,"Копировать JSON",_copy_report)
-	_button(actions,"Метрики",func(): monitor.visible = not monitor.visible)
+	ui_root.add_child(photo_controls)
+	photo_controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	photo_controls.offset_left = 8; photo_controls.offset_right = -8; photo_controls.offset_bottom = -6
+	photo_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	photo_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	photo_controls.hide()
+	_button(photo_controls,"← Из фото",_photo)
+	_button(photo_controls,"Снять кадр",func(): _screenshot(true))
+	_select(photo_controls,photo_rate,TIME_NAMES,selected_clock,_time)
+	_button(photo_controls,"Уже",func(): _photo_fov(-6.0))
+	_button(photo_controls,"Шире",func(): _photo_fov(6.0))
 	ui_root.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.offset_left = -264; panel.offset_right = 264
-	panel.offset_top = -164; panel.offset_bottom = 164
+	panel.offset_top = -140; panel.offset_bottom = 140
 	panel.add_theme_stylebox_override("panel",Interface.card(Color("1b2b37fa"),14,12))
 	panel.hide()
 	panel.add_child(panel_body)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 250
+	scroll.custom_minimum_size.y = 160
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel_body.add_child(scroll)
@@ -381,7 +426,9 @@ func _headroom() -> bool:
 	if device_metrics.get("critical",false):
 		note.text = "Телефон сообщает о перегреве или нехватке памяти."
 		return false
-	var available := int(device_metrics.get("available_memory_bytes") if device_metrics.get("available_memory_bytes") != null else OS.get_memory_info().get("available",0))
+	var available: int = int(device_metrics.get("available_memory_bytes", 0)) if device_metrics.get("available_memory_bytes") != null else 0
+	if available == 0 and OS.get_name() != "Android":
+		available = int(OS.get_memory_info().get("available",0))
 	if available > 0 and available < 192*1024*1024:
 		note.text = "Недостаточно свободной памяти для повышенной нагрузки."
 		return false
@@ -498,6 +545,7 @@ func _apply():
 func _time(idx: int):
 	selected_clock = clampi(idx,0,HOURS.size()-1)
 	pick_time.select(selected_clock)
+	photo_rate.select(selected_clock)
 	var state := Lighting.sample(HOURS[selected_clock],0.23)
 	Lighting.exterior(sun,environment,backdrop,state,{"lighting":1,"atmosphere":1 if preset < 3 else 2})
 	var inside := _in_apartment() or scene_name == "cafe_inner"
@@ -595,7 +643,7 @@ func set_target(name: String) -> bool:
 		"cafe":
 			target = POS.cafe + Vector3(0,1.8,0.8); view_axis = Vector3(8,3,13)
 		"cafe_inner":
-			target = POS.cafe + Vector3(0,1.25,-1.5); view_axis = Vector3(1.4,0.4,4.3)
+			target = POS.cafe + Vector3(0,1.36,-2.0); view_axis = Vector3(-0.6,0.21,4.1)
 		"bus":
 			target = POS.bus + Vector3(0,1.45,0); view_axis = Vector3(8,3.8,10.5)
 		"bus_inner":
@@ -655,7 +703,6 @@ func _unhandled_input(event: InputEvent):
 	if is_benchmark_running(): return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if photo_mode: _photo(); return
 			input_points[event.index] = event.position
 		else: input_points.erase(event.index)
 	elif event is InputEventScreenDrag and input_points.has(event.index):
@@ -679,7 +726,6 @@ func _unhandled_input(event: InputEvent):
 			target += camera.basis.y * event.relative.y * orbit_range*0.0017
 			_place_camera()
 	elif event is InputEventMouseButton and event.pressed:
-		if photo_mode and event.button_index == MOUSE_BUTTON_LEFT: _photo()
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.88)
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.14)
 
@@ -690,27 +736,58 @@ func _cycle_actor_motion():
 	note.text = "Анимация: " + {"idle":"ожидание","walk":"ходьба","run":"бег","turn":"поворот","sit":"сидение"}[actor_move]
 
 func _photo():
-	if is_benchmark_running(): return
+	if is_benchmark_running() or capturing: return
 	photo_mode = not photo_mode
-	ui.visible = not photo_mode
-	if photo_mode: _screenshot(true)
+	if photo_mode:
+		photo_original_fov = camera.fov
+		panel.hide()
+	else:
+		camera.fov = photo_original_fov
+	input_points.clear()
+	bar.visible = not photo_mode
+	bottom_panel.visible = not photo_mode
+	photo_controls.visible = photo_mode
+	_set_render_timing()
 
-func _screenshot(preserve_hidden: bool):
-	if DisplayServer.get_name() == "headless" or is_benchmark_running(): return
-	ui.visible = false
-	await get_tree().process_frame
-	await get_tree().process_frame
+func _photo_fov(delta: float):
+	if photo_mode: camera.fov = clampf(camera.fov + delta, 22.0, 80.0)
+
+func _screenshot(_preserve_photo: bool):
+	if DisplayServer.get_name() == "headless" or is_benchmark_running() or capturing: return
+	capturing = true
+	ui.hide()
+	await RenderingServer.frame_post_draw
 	if not is_inside_tree(): return
 	DirAccess.make_dir_recursive_absolute("user://benchmark_photos")
 	capture_id += 1
 	var path := "user://benchmark_photos/%s-%s-%d-%d.png" % [scene_name,renderer,Time.get_ticks_msec(),capture_id]
 	var picture := get_viewport().get_texture().get_image()
 	var okay := picture != null and picture.save_png(path) == OK
-	if not preserve_hidden: ui.visible = true
-	note.text = "Кадр сохранён: " + path.get_file() if okay else "Не удалось сохранить кадр."
+	ui.show()
+	capturing = false
+	if photo_mode:
+		photo_controls.get_child(1).text = "Сохранено" if okay else "Ошибка записи"
+		await get_tree().create_timer(2.0).timeout
+		if is_instance_valid(photo_controls): photo_controls.get_child(1).text = "Снять кадр"
+	else:
+		note.text = "Кадр сохранён: " + path.get_file() if okay else "Не удалось сохранить кадр."
+
+func _toggle_monitor():
+	var card := monitor.get_parent() as Control
+	card.visible = not card.visible
+	_set_render_timing()
+	if card.visible: _poll_android()
+
+func _set_render_timing():
+	var supported := OS.get_name() == "Android" and renderer in ["mobile", "forward_plus"]
+	var desired: bool = supported and (monitor.is_visible_in_tree() or is_benchmark_running())
+	if was_timing == desired or not render_id.is_valid(): return
+	RenderingServer.viewport_set_measure_render_time(render_id, desired)
+	was_timing = desired
 
 func _poll_android():
 	var metrics = load(_generation_path("android_metrics"))
+	last_device = lab_clock
 	var previous := device_metrics
 	device_metrics = metrics.sample()
 	if metrics.has_method("process_cpu_one_core_pct"):
@@ -722,6 +799,16 @@ func _poll_android():
 		diag.vulkan = "поддерживается" if device_metrics.vulkan_supported else "не заявлен устройством"
 	if device_metrics.get("total_memory_bytes") != null: diag.physical_memory_bytes = device_metrics.total_memory_bytes
 	diag.thermal = device_metrics.get("thermal_status")
+	diag["pss_bytes"] = device_metrics.get("pss_bytes")
+	diag["pss_source"] = device_metrics.get("pss_source")
+	diag["rss_bytes"] = device_metrics.get("rss_bytes")
+	diag["memory_available_bytes"] = device_metrics.get("available_memory_bytes")
+	diag["memory_source"] = device_metrics.get("memory_source")
+	diag["current_fps_cap"] = Engine.max_fps
+	diag["vsync"] = DisplayServer.window_get_vsync_mode()
+	diag["gpu_memory_source"] = "Учёт ресурсов RenderingServer; не свободная и не выделенная VRAM"
+	diag["static_memory_source"] = "Учёт аллокатора Godot; недоступен на части release-сборок"
+	diag["frame_timer_source"] = "Таймеры рендера Viewport; не полное время CPU/GPU всего процесса" if was_timing else null
 
 func _show_device():
 	_poll_android()
@@ -748,24 +835,22 @@ func start_benchmark(complex: bool, minutes: int):
 	_poll_android()
 	if not _headroom(): return
 	panel.hide()
-	if photo_mode:
-		photo_mode = false
-		ui.visible = true
+	if photo_mode: _photo()
+	actions.show()
 	stages = COMPLEX.duplicate() if complex else [scene_name]
 	isolated_run = not complex
 	_visibility()
 	run_started = lab_clock
 	# Query collection can stall software Vulkan and adds overhead. Only request
 	# renderer timestamps during an explicit phone benchmark.
-	was_timing = OS.get_name() == "Android" and renderer != "gl_compatibility"
-	if was_timing: RenderingServer.viewport_set_measure_render_time(render_id,true)
+	_set_render_timing()
 	run_seconds = float(minutes*60)
 	run_stage = -1
 	last_measure_second = -1
 	measured.clear()
 	snapshots.clear()
 	stage_results.clear()
-	run_initial = {"asset_load_ms":elapsed_load_ms.duplicate(),"version":"0.4.8.1" if is_instance_valid(old_model) else "0.4.8.2","start_scene":scene_name,"start_time":selected_clock, "lamp":interior_lamps, "quality":quality.duplicate(),"load":load_counts.duplicate(),"preset":preset}
+	run_initial = {"asset_load_ms":elapsed_load_ms.duplicate(),"version":model_version(),"start_scene":scene_name,"start_time":selected_clock, "lamp":interior_lamps, "quality":quality.duplicate(),"load":load_counts.duplicate(),"preset":preset}
 	note.text = "Тест запущен. Нажмите «Стоп», чтобы прервать."
 
 func stop_benchmark():
@@ -777,13 +862,11 @@ func _finish(status: String):
 	var results := Bench.statistics(measured)
 	_flush_stage()
 	var limit_run := is_limits
-	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.2","per_stage":stage_results.duplicate(true),"stepped_gpu":limit_run,"state":status,
+	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.3","per_stage":stage_results.duplicate(true),"stepped_gpu":limit_run,"state":status,
 		"duration_sec":lab_clock-run_started,"plan":plan,"route":stages.duplicate(), "render":diag.duplicate(),
 		"measures":results,"series":snapshots.duplicate(),"sample_limit":Bench.MAX_SAMPLES}
 	run_started = -1.0
-	if was_timing:
-		RenderingServer.viewport_set_measure_render_time(render_id,false)
-		was_timing = false
+	_set_render_timing()
 	run_stage = -1
 	is_limits = false
 	isolated_run = false
@@ -804,6 +887,7 @@ func _animate(seconds: float, stage_time: float):
 	for id in ["bus","taxi"]:
 		if not assets.has(id): continue
 		var vehicle: Node3D = assets[id]
+		if not vehicle.is_visible_in_tree(): continue
 		var travel := 0.0
 		if moving and scene_name == "street":
 			travel = sin(seconds*0.22 + (0.6 if id=="taxi" else 0.0))*12.0
@@ -811,7 +895,7 @@ func _animate(seconds: float, stage_time: float):
 			vehicle.rotation.y = PI*0.5 if cos(seconds*0.22+(0.6 if id=="taxi" else 0.0)) > 0.0 else -PI*0.5
 		if mode_flags.vehicles != null and mode_flags.vehicles.has_method("pose"):
 			mode_flags.vehicles.pose(vehicle,seconds,moving,doors or is_benchmark_running() and fmod(stage_time,4.0) > 2.5,night)
-	if active_actor != null and mode_flags.actor != null and mode_flags.actor.has_method("pose"):
+	if active_actor != null and active_actor.is_visible_in_tree() and mode_flags.actor != null and mode_flags.actor.has_method("pose"):
 		var mode := actor_move if animation and scene_name in ["street","actor"] else "idle"
 		if scene_name=="street" and mode in ["walk","run"]:
 			active_actor.position.x = originals.actor.x + sin(seconds*0.42)*3.6
@@ -825,6 +909,7 @@ func _process(dt: float):
 	var now := Time.get_ticks_usec()
 	var elapsed_ms := float(now - frame_at) / 1000.0 if frame_at > 0 else 0.0
 	frame_at = now
+	if not note.text.is_empty() and not note.visible and not photo_mode: note.show()
 	lab_clock += elapsed_ms / 1000.0
 	animation_clock += minf(dt,0.1)
 	if elapsed_ms > 0.0:
@@ -843,7 +928,7 @@ func _process(dt: float):
 				_flush_stage()
 				run_stage = stage
 				if is_limits and not _limit_stage(stage): return
-				stage_data = {"name":stages[stage],"profile":preset,"model":"0.4.8.1" if is_instance_valid(old_model) else "0.4.8.2","frames":PackedFloat64Array(),"quality":quality.duplicate()}
+				stage_data = {"name":stages[stage],"profile":preset,"model":model_version(),"frames":PackedFloat64Array(),"quality":quality.duplicate()}
 				var desired: String = stages[stage]
 				if not set_target(desired): set_target("street")
 				base_azimuth = orbit_azimuth
@@ -871,12 +956,13 @@ func _process(dt: float):
 						_set_preset(0)
 						return
 				var point := Bench.render_counters(get_viewport())
-				point.merge({"second":second,"stage":stage,"target":scene_name,"scale":get_viewport().scaling_3d_scale, "frame_ms":elapsed_ms, "pss_bytes":device_metrics.get("pss_bytes"), "rss_bytes":device_metrics.get("rss_bytes"), "thermal_status":device_metrics.get("thermal_status"),"fps_cap":Engine.max_fps, "vsync":DisplayServer.window_get_vsync_mode(), "profile":preset})
+				point.merge({"second":second,"stage":stage,"target":scene_name,"scale":get_viewport().scaling_3d_scale, "frame_ms":elapsed_ms, "pss_bytes":device_metrics.get("pss_bytes"), "rss_bytes":device_metrics.get("rss_bytes"), "memory_available_bytes":device_metrics.get("available_memory_bytes"), "memory_source":device_metrics.get("memory_source"), "thermal_status":device_metrics.get("thermal_status"), "refresh_hz":diag.get("refresh_hz"),"fps_cap":Engine.max_fps, "vsync":DisplayServer.window_get_vsync_mode(), "profile":preset})
 				snapshots.append(point)
 	_animate(animation_clock,stage_time)
 	if lab_clock-last_monitor < 0.45: return
 	last_monitor = lab_clock
-	if not monitor.visible: return
+	if not monitor.is_visible_in_tree(): return
+	if lab_clock - last_device > 5.0: _poll_android()
 	var stats := Bench.statistics(recent)
 	var counters := Bench.render_counters(get_viewport())
 	var fps := Engine.get_frames_per_second()
@@ -886,13 +972,13 @@ func _process(dt: float):
 	var pss = device_metrics.get("pss_bytes")
 	var rss = device_metrics.get("rss_bytes")
 	var thermal = device_metrics.get("thermal_status")
-	monitor.text = "%s · %d FPS · ср %s · 1%% Low %s · P95 %s · P99 %s мс%s\nDraw %d · примитивов %d · CPU/GPU рендера %s/%s мс · учёт GPU %s МиБ\nGodot %s · PSS %s · RSS %s МиБ · Термальный статус %s" % [
+	monitor.text = "%s · %d FPS · ср %s · 1%% Low %s · P95/P99 %s/%s мс%s\nDraw %d · примитивов %d · CPU/GPU рендера %s/%s мс · GPU (учёт движка) %s МиБ\nGodot %s · PSS %s · RSS %s МиБ · Термальный статус %s · дисплей %s Гц / лимит %d / VSync %d" % [
 		renderer,fps,Bench.format_value(stats.get("fps")),Bench.format_value(stats.get("one_pct_low")),
 		Bench.format_value(stats.get("p95_ms")), Bench.format_value(stats.get("p99_ms")),suffix,
 		counters.draws,counters.primitives,Bench.format_value(counters.render_cpu_ms),Bench.format_value(counters.render_gpu_ms),
 		Bench.format_value(float(video)/1048576.0 if video != null else null),Bench.format_value(float(memory)/1048576.0 if memory != null else null),
 		Bench.format_value(float(pss)/1048576.0 if pss != null else null),Bench.format_value(float(rss)/1048576.0 if rss != null else null),
-		str(thermal) if thermal != null else "н/д"]
+		str(thermal) if thermal != null else "н/д", Bench.format_value(diag.get("refresh_hz")), Engine.max_fps, DisplayServer.window_get_vsync_mode()]
 
 func _drop_legacy():
 	if is_instance_valid(old_model):
@@ -901,32 +987,45 @@ func _drop_legacy():
 	old_model = null
 	legacy_script = null
 	comparison_id = ""
+	comparison_generation = CURRENT_GENERATION
 	lights = lights.filter(func(l): return is_instance_valid(l))
 	marked_details = marked_details.filter(func(o): return is_instance_valid(o))
-	if is_instance_valid(comparison_button): comparison_button.text = "Сравнить 0.4.8.1"
+	generation_picker.select(2)
 
 func _use_legacy(enable: bool) -> bool:
-	if is_benchmark_running(): return false
-	_drop_legacy()
+	# Keep the previous API for regression/capture tooling.
+	return select_generation(481 if enable else CURRENT_GENERATION)
+
+func select_generation(generation: int) -> bool:
+	if is_benchmark_running() or generation not in GENERATIONS: return false
 	var id := _target_asset(scene_name)
-	if enable:
-		if not id in ["house","cafe","bus","taxi","actor","apartment"]:
-			note.text = "Для сравнения выберите один из шести объектов."
-			return false
-		var asset_script = load(ASSET_DIR + ("character" if id == "actor" else "vehicles" if id in ["bus","taxi"] else "architecture") + "_481.gd")
+	if generation != CURRENT_GENERATION and id not in TEST_TARGETS:
+		note.text = "Чтобы сравнить модели, выберите один из шести объектов."
+		return false
+	if generation == comparison_generation: return true
+	var mounted: Node3D
+	var script: Script
+	if generation != CURRENT_GENERATION:
+		var kind := "character" if id == "actor" else "vehicles" if id in ["bus","taxi"] else "architecture"
+		var path := ASSET_DIR + kind + "_%d.gd" % generation
+		if not ResourceLoader.exists(path): return false
+		script = load(path)
 		var started := Time.get_ticks_usec()
-		var scene: Node3D = asset_script.build(quality.detail > 0) if id=="actor" else asset_script.call("build_"+id)
-		if scene == null: return false
-		old_model = scene
-		add_child(scene)
-		scene.position = POS[id]
+		mounted = script.build(quality.detail > 0) if id == "actor" else script.call("build_" + id)
+		if not is_instance_valid(mounted): return false
+		elapsed_load_ms["%d_%s" % [generation,id]] = float(Time.get_ticks_usec() - started) / 1000.0
+	_drop_legacy()
+	comparison_generation = generation
+	generation_picker.select(GENERATIONS.find(generation))
+	if mounted != null:
+		old_model = mounted
+		add_child(mounted)
+		mounted.position = POS[id]
 		comparison_id = id
-		elapsed_load_ms["legacy_"+id] = float(Time.get_ticks_usec()-started)/1000.0
-		_scan(scene)
-		legacy_script = asset_script
+		legacy_script = script
+		_scan(mounted)
 		_refresh_legacy(true)
-		comparison_button.text = "Вернуть 0.4.8.2"
-	note.text = "Сравнение: " + ("0.4.8.1" if enable else "0.4.8.2") + " · камера и профиль не изменены."
+	note.text = "Модель " + model_version() + " · камера и профиль не изменены."
 	_visibility()
 	_lights()
 	return true
