@@ -21,7 +21,7 @@ func run() -> void:
 	updates.fallback = args[1]
 	if args.size() == 4 and args[3] == "check-live-fallback":
 		var meta: Dictionary = await updates.read_version(updates.fallback + "&t=" + str(Time.get_ticks_usec()))
-		var ok := int(meta.get("code", 0)) == 64 and meta.get("version") == "0.4.6.2" and meta.get("sha256") == args[2]
+		var ok: bool = int(meta.get("code", 0)) == 64 and meta.get("version") == "0.4.6.2" and meta.get("sha256") == args[2]
 		print("PASS live fallback delivered signed 0.4.6.2 manifest" if ok else "FAIL live fallback signature or version")
 		quit(0 if ok else 1)
 		return
