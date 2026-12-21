@@ -93,9 +93,10 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stair_panel.add_child(sidebar)
 	preview.set_floor(0 if stairs_mode else 1)
-	var tools_row := HFlowContainer.new()
+	var tools_row := HBoxContainer.new()
 	add_child(tools_row)
 	camera_row = HFlowContainer.new()
+	camera_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools_row.add_child(camera_row)
 	_action(camera_row, "Сверху", preview.set_top.bind(true))
 	_action(camera_row, "Перспектива", preview.set_top.bind(false))
@@ -117,7 +118,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	_action(stair_tools, "Отменить установку", reset_stair)
 	stair_hint = _line(15, sidebar)
 	preview.cell_selected.connect(place_anchor)
-	var history := HFlowContainer.new()
+	var history := HBoxContainer.new()
 	tools_row.add_child(history)
 	undo_button = _action(history, "Шаг назад", undo)
 	redo_button = _action(history, "Повторить", redo)
@@ -126,7 +127,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	commit_button = _action(self, "Подтвердить проект", confirm)
 	preview.visible = stairs_mode and not stair_locked
 	preview.set_context(lower, lower_objects)
-	if not stair_locked: preview.zoom(0.8)
+	if not stair_locked: preview.zoom(0.9)
 	_layout_mode()
 	repaint()
 

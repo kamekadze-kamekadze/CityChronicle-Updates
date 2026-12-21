@@ -69,7 +69,7 @@ func launch(g) -> void:
 	filters.add_child(budget)
 	var area := SpinBox.new()
 	area.max_value = 100
-	area.prefix = "Площадь от"
+	area.prefix = "От м²"
 	area.custom_minimum_size.x = 150
 	filters.add_child(area)
 	action(filters, "Фильтровать", func():
