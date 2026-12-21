@@ -468,7 +468,9 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 		if retries.has(key) or (closed(context,goal) and task not in HOME_TASKS): continue
 		# Completing a discretionary action must not masquerade as a fresh choice
 		# at the same location. A real next destination may still be nearby.
-		if task in DISCRETIONARY and goal == a.place and (task == a.task or a.task == "wait"): continue
+		if task in DISCRETIONARY and task == a.task and goal == a.place:
+			remember_retry(retries,key,m+20)
+			continue
 		var is_private := private_shift(a,goal)
 		var pool := Capacity.pool(task,goal,is_private)
 		var available := 1
@@ -488,6 +490,7 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 		var next_room := int(a.home_id) if task in HOME_TASKS and goal == a.home and int(a.home_id) >= 1 and int(a.home_id) <= 33 else 0
 		var slots := Capacity.vacancies(book,task,goal,option[4],int(a.id))
 		for slot in slots:
+			if a.task == "wait" and task in DISCRETIONARY and goal == a.place and int(slot) == old_slot: continue
 			var route := duration(a.place,goal,context,int(a.id),old_room,next_room,old_slot,int(slot))
 			if route < 0:
 				if int(slot) >= 24: break # workplace positions share a single door
