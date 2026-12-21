@@ -52,6 +52,6 @@ func run():
 	if OS.get_environment("CC481_COMPARE")=="1":
 		all=[["street_high","street",3,2],["cafe_inner","cafe_inner",3,2]]
 	for c in all:
-		if not await shot(lab,c[0],c[1],c[2],c[3]):
+		if not await shot(lab,c[0],c[1],c[2],c[3],8 if OS.get_environment("CC481_SHORT")=="1" else 16):
 			quit(1); return
 	quit()

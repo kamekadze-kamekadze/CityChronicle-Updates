@@ -14,7 +14,19 @@ static func sample() -> Dictionary:
 		"vulkan_supported": null,
 		"critical": false,
 	}
-	if OS.get_name() != "Android" or not Engine.has_singleton("JavaClassWrapper") or not Engine.has_singleton("AndroidRuntime"):
+	if OS.get_name() != "Android":
+		return result
+	# Godot's Android Unix backend supplies the device-level memory accounting.
+	# This is a conservative watchdog threshold, not the Android OS low-memory flag.
+	var memory := OS.get_memory_info()
+	var available := int(memory.get("available", -1))
+	var total := int(memory.get("physical", -1))
+	if total > 0: result.total_memory_bytes = total
+	if available >= 0 and total > 0 and available <= total:
+		result.available_memory_bytes = available
+		result.low_memory = available < maxi(128 * 1024 * 1024, total / 32)
+		result.critical = result.low_memory
+	if not Engine.has_singleton("JavaClassWrapper") or not Engine.has_singleton("AndroidRuntime"):
 		return result
 	var java = Engine.get_singleton("JavaClassWrapper")
 	var runtime = Engine.get_singleton("AndroidRuntime")
@@ -39,26 +51,7 @@ static func sample() -> Dictionary:
 				var level = power.getCurrentThermalStatus()
 				if java.get_exception() == null and typeof(level) == TYPE_INT and level >= 0 and level <= 6:
 					result.thermal_status = level
-					result.critical = level >= THERMAL_CRITICAL
-
-	var memory = context.getSystemService("activity")
-	if java.get_exception() == null and _method(memory, "getMemoryInfo"):
-		var memory_class = java.wrap("android.app.ActivityManager$MemoryInfo")
-		if memory_class != null:
-			var info = memory_class.MemoryInfo()
-			if java.get_exception() == null and info != null:
-				memory.getMemoryInfo(info)
-				if java.get_exception() == null:
-					var available = info.availMem
-					var total = info.totalMem
-					var low = info.lowMemory
-					if typeof(available) == TYPE_INT and available >= 0:
-						result.available_memory_bytes = available
-					if typeof(total) == TYPE_INT and total > 0:
-						result.total_memory_bytes = total
-					if typeof(low) == TYPE_BOOL:
-						result.low_memory = low
-						result.critical = result.critical or low
+					result.critical = result.critical or level >= THERMAL_CRITICAL
 
 	if _method(context, "getPackageManager"):
 		var manager = context.getPackageManager()
@@ -69,7 +62,4 @@ static func sample() -> Dictionary:
 	return result
 
 static func _method(value, method: StringName) -> bool:
-	if value == null or not value is Object or not value.has_method("get_java_class"):
-		return false
-	var typ = value.get_java_class()
-	return typ != null and typ.has_java_method(method)
+	return value != null and value is Object and value.has_method("has_java_method") and value.has_java_method(method)
