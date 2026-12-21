@@ -955,9 +955,31 @@ func receive_network(data):
 	pending.resume = true
 	show_world(data)
 
+var company_transfer_notice := ""
+
+func notify_company_transfer(d: Dictionary, acknowledgement: String) -> void:
+	if not is_instance_valid(mobile) or not pending.has("seq"): return
+	var action := str(pending.get("action",""))
+	if not action.begins_with("business3:transfer:"): return
+	var seq := int(pending.seq)
+	var state := "unknown"
+	var detail := "Не удалось подтвердить перевод. Проверьте историю перед повтором."
+	if acknowledgement == "rejected":
+		state = "declined"
+		detail = "Перевод не выполнен: не удалось сохранить мир. Остатки не изменились."
+	elif acknowledgement == "confirmed":
+		var result = d.get("company_transfer_0465", {})
+		if result is Dictionary and result.get("seq") == seq and result.get("action") == action and result.get("state") in ["success", "declined"]:
+			state = result.state
+			detail = str(result.get("detail",detail))
+	company_transfer_notice = detail
+	mobile.note_company_transfer_result(action,seq,state,detail)
+
 func show_world(d):
 	if is_instance_valid(mail_banner): mail_banner.hide()
 	if d.has("error"):
+		var transfer_awaiting := str(pending.get("action","")).begins_with("business3:transfer:")
+		notify_company_transfer(d,"error")
 		if host_server and host_server.primary_uncertain:
 			if link: link.socket.close()
 			host_server.listener.stop()
@@ -991,7 +1013,9 @@ func show_world(d):
 			street_btn.hide()
 			queue.clear()
 			signature = ""
-		failure(d.error)
+		var reason := str(d.error)
+		if transfer_awaiting and not company_transfer_notice.is_empty(): reason += "\n" + company_transfer_notice
+		failure(reason)
 		return
 	menu.hide()
 	menu_frame.hide()
@@ -1013,6 +1037,7 @@ func show_world(d):
 	tools_bar.show()
 	upcoming.show()
 	var acknowledgement = NetworkSession.acknowledgement(pending, d)
+	if not acknowledgement.is_empty(): notify_company_transfer(d,acknowledgement)
 	if acknowledgement == "gap":
 		queue.clear()
 		pending.erase("seq")
@@ -1788,6 +1813,7 @@ func update_queue():
 		if a == "enter_flat": label = "Войти"
 		if a == "leave_flat": label = "Выйти"
 		if a.begins_with("mobile:"): label = "Банк"
+		if a.begins_with("business3:transfer:"): label = "Перевод"
 		if a == "ride": label = "В автобусе" if riding else "Автобус"
 		if City.PLACES.has(a): label = City.PLACES[a][0]
 		for group in City.SERVICES.values():

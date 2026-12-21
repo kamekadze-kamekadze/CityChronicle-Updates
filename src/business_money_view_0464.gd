@@ -80,39 +80,69 @@ func snapshots(app) -> Dictionary:
 		"Расчётный счёт":int(c.get("balance", 0)), "Касса предприятия":int(c.get("cashbox", 0))}
 
 func picker(app, route: String, in_bank: bool, refresh: Callable) -> void:
-	var funds := snapshots(app)
 	var terms: Array = ROUTES[route]
-	var company: Dictionary = app.view().get("company", {})
-	var max_amount := mini(LIMIT, int(funds[terms[0]]))
-	if route.begins_with("account_to"):
-		max_amount = mini(LIMIT, int(company.get("available", 0)))
 	app.phone.screen("Перевод бизнеса")
 	app.phone.back_to(refresh)
 	var col: VBoxContainer = app.phone.mail_scroll()
 	var head: VBoxContainer = app.card(col)
 	app.label(head, "%s → %s" % [terms[0], terms[1]], 17, Mint)
+	var data: Dictionary = app.view()
+	var company: Dictionary = data.get("company", {})
+	if company.is_empty():
+		app.label(head, "Нет свежих данных счёта. Обновите и повторите.", 14, Warm)
+		app.button(col, "Обновить", picker.bind(app, route, in_bank, refresh), true)
+		return
+	var funds := snapshots(app)
+	var from_account := route.begins_with("account_to")
+	var balance := int(company.get("balance", 0))
+	var reserved := int(company.get("reserved", 0))
+	var max_amount := clampi(int(company.get("available", balance)) if from_account else int(funds[terms[0]]), 0, LIMIT)
+	if from_account:
+		app.label(head, "Расчётный счёт: %d ₽ · Зарезервировано %d ₽" % [balance, reserved], 14)
+	if route == "account_to_personal_bank":
+		app.label(head, "Получатель: личный счёт № %06d" % int(app.phone.game.me.id), 14)
 	app.label(head, "Доступно: %d ₽" % max_amount, 14)
-	if max_amount <= 0: return
-	var amount := SpinBox.new()
-	amount.min_value = 1
-	amount.max_value = max_amount
-	amount.step = 1
-	amount.value = mini(500, max_amount)
+	if max_amount <= 0:
+		app.label(head, "Средства зарезервированы для зарплаты." if from_account and reserved > 0 else "Недостаточно средств на счёте-источнике.", 14, Warm)
+		app.button(col, "Назад", refresh)
+		return
+	var amount := LineEdit.new()
+	amount.placeholder_text = "Сумма в рублях"
+	amount.text = str(mini(500, max_amount))
+	amount.max_length = 12
+	amount.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	amount.custom_minimum_size.y = 44
 	col.add_child(amount)
+	var feedback: Label = app.label(col, "", 14, Warm)
 	app.button(col, "Проверить перевод", func():
-		amount.apply()
-		var value := int(amount.value)
-		app.phone.screen("Подтверждение перевода")
+		var raw := amount.text.strip_edges()
+		if not raw.is_valid_int() or int(raw) <= 0:
+			feedback.text = "Некорректная сумма. Введите целое число больше нуля."
+			return
+		var current := snapshots(app)
+		var c: Dictionary = app.view().get("company", {})
+		var value := int(raw)
+		var limit := mini(LIMIT, int(c.get("available",0)) if from_account else int(current[terms[0]]))
+		if c.is_empty() or value > limit:
+			feedback.text = "Недостаточно доступных средств. Часть денег зарезервирована." if from_account and int(c.get("reserved",0)) > 0 else "Недостаточно доступных средств или превышен лимит."
+			return
+		app.phone.screen("Подтверждение перевода бизнеса")
 		app.phone.back_to(picker.bind(app, route, in_bank, refresh))
 		var confirm: VBoxContainer = app.phone.mail_scroll()
 		var box: VBoxContainer = app.card(confirm)
 		app.label(box, "%s → %s" % [terms[0], terms[1]], 16, Mint)
 		app.label(box, "Сумма: %d ₽" % value)
+		if route == "account_to_personal_bank":
+			app.label(box, "Получатель: личный счёт № %06d" % int(app.phone.game.me.id), 14)
+		if from_account:
+			app.label(box, "Баланс %d ₽ · резерв %d ₽ · доступно %d ₽" %
+				[int(c.get("balance",0)), int(c.get("reserved",0)), int(c.get("available",0))], 14)
 		app.label(box, "После перевода:\n%s — %d ₽\n%s — %d ₽" %
-			[terms[0], int(funds[terms[0]]) - value, terms[1], int(funds[terms[1]]) + value])
-		app.button(confirm, "Подтвердить", app.phone.company_send.bind("transfer:%s:%d" % [route, value], refresh), true)
-		app.button(confirm, "Отмена", refresh), true)
+			[terms[0], int(current[terms[0]]) - value, terms[1], int(current[terms[1]]) + value])
+		var status: Label = app.label(confirm, "", 14, Warm)
+		var submit: Button = app.button(confirm, "Подтвердить", func(): pass, true)
+		var cancel: Button = app.button(confirm, "Отмена", refresh)
+		submit.pressed.connect(func(): app.phone.send_company_transfer("transfer:%s:%d" % [route, value], refresh, status, submit, cancel)), true)
 
 func transactions(parent: VBoxContainer, app, company: Dictionary) -> void:
 	var log: VBoxContainer = app.card(parent)

@@ -78,13 +78,16 @@ func run():
 	if not tap(phone, "Проверить перевод"): quit(1); return
 	check(game.queue.is_empty() and has_label(phone.body, "Личный счёт — 100 ₽") and has_label(phone.body, "1370 ₽"), "confirmation previews balances before dispatch")
 	tap(phone, "Подтвердить")
-	tap(phone, "Подтвердить")
+	var submit := button(phone.body, "Подтвердить")
+	check(submit != null and submit.disabled and has_label(phone.body, "обрабатывается"), "pending state is visible and double tap disabled")
+	if submit: submit.pressed.emit()
 	check(game.queue.count("business3:transfer:personal_bank_to_account:500") == 1, "one pending command despite double tap")
 	game.queue.clear()
 	game.latest.company_0463.company.balance = 1370
 	game.latest.company_0463.company.serial = 4
 	game.me.seq = phone.social_seq
 	game.me.msg = "Средства переведены"
+	phone.note_company_transfer_result("business3:transfer:personal_bank_to_account:500",int(game.me.seq),"success","Средства переведены")
 	phone._process(0.0)
 	check(phone.page == "Счета бизнеса" and has_label(phone.body, "1370 ₽") and has_label(phone.body, "Средства переведены"), "ACK refreshes same Bank page and result")
 	phone.business_screen()

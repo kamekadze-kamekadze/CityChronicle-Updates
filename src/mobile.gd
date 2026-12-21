@@ -15,6 +15,7 @@ const UI_PANEL := Color("192c38")
 const UI_MINT := Color("8fe0ca")
 var back_action: Callable
 var back_button: Button
+var close_phone_button: Button
 
 func fit_phone(available: Vector2i):
 	var room := Vector2i(maxi(1, available.x - 16), maxi(1, available.y - 16))
@@ -114,12 +115,16 @@ func screen(title_text):
 		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(title_label)
 	else: top.add_spacer(true)
-	var close_button = key(top, "×", hide, "263e49")
-	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close_button.tooltip_text = "Закрыть телефон"
+	close_phone_button = key(top, "×", hide, "263e49")
+	close_phone_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close_phone_button.tooltip_text = "Закрыть телефон"
+	if page in ["Бизнес", "Счета бизнеса", "Перевод бизнеса", "Подтверждение перевода бизнеса"] and not game.company_transfer_notice.is_empty():
+		line(game.company_transfer_notice,13)
+		game.company_transfer_notice = ""
 	if page != "Телефон": shell.animate_content(body)
 
 func back_in_app():
+	if not company_transfer_action.is_empty(): return
 	if back_action.is_valid(): back_action.call()
 
 func home():
@@ -161,7 +166,7 @@ func bank():
 var business_bank_signature: Array = []
 
 func wants_company_snapshot() -> bool:
-	return page in ["Бизнес", "Счета бизнеса"] or (social_seq >= 0 and social_target == -11)
+	return page in ["Бизнес", "Счета бизнеса", "Перевод бизнеса", "Подтверждение перевода бизнеса"] or (social_seq >= 0 and social_target == -11)
 
 func bank_business_accounts():
 	company_app.phone = self
@@ -634,12 +639,14 @@ func update_shop():
 	if waiting: total_label.text = "Заказ обрабатывается…" if order_seq >= 0 else "Завершите текущее действие"
 
 func _process(_dt):
-	if not visible or game == null or game.me.is_empty(): return
+	if game == null: return
+	if not company_transfer_action.is_empty(): update_company_transfer()
+	if not visible or game.me.is_empty(): return
 	if page == "Бизнес": company_app.sync(_dt)
 	if page == "Счета бизнеса" and social_seq < 0 and business_bank_signature != company_app.view_signature(company_app.view()): bank_business_accounts()
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
-	if social_seq >= 0 and (game.me.seq >= social_seq or (social_target == -11 and game.latest.get("rejected_seq", -1) == social_seq)):
+	if company_transfer_action.is_empty() and social_seq >= 0 and (game.me.seq >= social_seq or (social_target == -11 and game.latest.get("rejected_seq", -1) == social_seq)):
 		social_seq = -1
 		social_result = game.me.msg
 		if social_target == -3:
@@ -1559,6 +1566,72 @@ func company_shift(employer: int):
 
 var company_return := Callable()
 var company_action_revision := -1
+
+# Transfer state is tied to the exact gameplay command, not to any new player sequence.
+# A queue cancellation has no host ACK; do not leave the phone waiting forever.
+var company_transfer_action := ""
+var company_transfer_state := ""
+var company_transfer_detail := ""
+var company_transfer_status: Label
+
+func send_company_transfer(action: String, return_to: Callable, feedback: Label, confirm: Button, cancel: Button) -> void:
+	if social_seq >= 0 or company_transfer_queued():
+		feedback.text = "Операция уже выполняется. Дождитесь ответа."
+		return
+	if game.moving() or not game.queue.is_empty() or game.pending.has("seq"):
+		feedback.text = "Завершите текущее действие, затем повторите."
+		return
+	company_transfer_action = "business3:" + action
+	company_transfer_state = ""
+	company_transfer_detail = ""
+	company_transfer_status = feedback
+	company_send(action, return_to)
+	feedback.text = "Перевод обрабатывается…"
+	confirm.disabled = true
+	cancel.disabled = true
+	if is_instance_valid(back_button): back_button.disabled = true
+	if is_instance_valid(close_phone_button): close_phone_button.disabled = true
+
+func company_transfer_queued() -> bool:
+	if str(game.pending.get("action", "")).begins_with("business3:transfer:"): return true
+	for action in game.queue:
+		if str(action).begins_with("business3:transfer:"): return true
+	return false
+
+func note_company_transfer_result(action: String, seq: int, state: String, detail: String) -> void:
+	if company_transfer_action != action or social_seq != seq: return
+	company_transfer_state = state
+	company_transfer_detail = detail
+
+func update_company_transfer() -> void:
+	if company_transfer_state.is_empty():
+		if game.pending.get("action") == company_transfer_action:
+			if is_instance_valid(company_transfer_status) and game.session.active() and not game.session.reason.is_empty():
+				company_transfer_status.text = "Связь прервана. Проверяем статус операции."
+			return
+		if game.queue.has(company_transfer_action): return
+		company_transfer_state = "cancelled"
+		company_transfer_detail = "Перевод не отправлен: действие отменено."
+	var origin := company_action_revision
+	var refresh := company_return
+	var detail := company_transfer_detail
+	if detail.is_empty():
+		detail = "Не удалось подтвердить результат перевода. Проверьте историю." if company_transfer_state == "unknown" else "Перевод не выполнен."
+	company_transfer_action = ""
+	company_transfer_state = ""
+	company_transfer_detail = ""
+	company_transfer_status = null
+	company_return = Callable()
+	company_action_revision = -1
+	social_seq = -1
+	game.company_transfer_notice = detail
+	if visible and not game.me.is_empty():
+		if screen_revision == origin and refresh.is_valid():
+			game.company_transfer_notice = ""
+			social_result = detail
+			refresh.call()
+		elif page == "Счета бизнеса": bank_business_accounts()
+		elif page == "Бизнес": company_app.open(self, false)
 
 func company_send(action: String, return_to := Callable()):
 	if social_seq >= 0: return
