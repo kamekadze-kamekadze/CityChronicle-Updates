@@ -14,7 +14,9 @@ const STEP := 5
 const MAX_STEPS := 12
 const NEEDS := ["hunger","thirst","energy","hygiene","social","rest","comfort","fun"]
 const TRAITS := ["social","kind","responsible","diligent","ambitious","patient","thrifty","curious","resilient"]
-const TASKS := ["sleep","hygiene","meal_home","rest_home","eat","order","eat_cafe","work","social","leisure","rest","household"]
+const TASKS := ["sleep","hygiene","meal_home","rest_home","eat","order","eat_cafe","work","social","leisure","rest","household","wait"]
+const DISCRETIONARY := ["rest","social","leisure"]
+const RETRIES_MAX := 24
 const HOME_TASKS := ["sleep","hygiene","meal_home","rest_home"]
 const HOMES := ["yard","linden","birch","dawn"]
 const SURNAMES := ["Орлов","Волков","Соколов","Кузнецов","Яковлев","Петров","Ковалёв","Смирнов","Морозов","Белов","Романов","Николаев","Лебедев","Рыбаков","Фёдоров","Васильев"]
@@ -126,6 +128,10 @@ static func valid(state) -> bool:
 			if a.has(field) and not number(a[field],-1,64): return false
 		if a.has("cafe_retry") and not number(a.cafe_retry,0,MAX_MINUTE): return false
 		if a.has("social_pair") and not a.social_pair is bool: return false
+		var retries = a.get("activity_retries",{})
+		if not retries is Dictionary or retries.size() > RETRIES_MAX: return false
+		for goal in retries:
+			if not goal is String or goal.length() > 80 or not City.PLACES.has(goal.get_slice("/",0)) or goal.get_slice("/",1) not in TASKS or not number(retries[goal],0,MAX_MINUTE): return false
 		if a.has("emotion") and not number(a.emotion,-40,40): return false
 		for anchor in ["place_home_id","from_home_id","target_home_id"]:
 			if a.has(anchor) and not number(a[anchor],0,33): return false
@@ -389,6 +395,25 @@ static func activate(a: Dictionary, m: int, context: Dictionary) -> void:
 		"rest": time = 18+sample(int(a.id),70)%18
 	a.until = m + maxi(STEP,time)
 
+static func remember_retry(retries: Dictionary, goal: String, until: int) -> void:
+	if not retries.has(goal) and retries.size() >= RETRIES_MAX:
+		var oldest = retries.keys()[0]
+		for key in retries:
+			if int(retries[key]) < int(retries[oldest]): oldest = key
+		retries.erase(oldest)
+	retries[goal] = mini(MAX_MINUTE,until)
+
+static func wait_in_place(a: Dictionary, m: int) -> void:
+	a.task = "wait"
+	a.from = a.place
+	a.target = a.place
+	a.point_slot = -1
+	a.phase = "active"
+	a.start = m
+	a.eta = m
+	a.is_inside = a.is_inside or a.place == a.home
+	a.until = m + 6 + int(a.traits.patient)/6 + sample(int(a.id),71)%6
+
 static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	var local := posmod(m,1440)
 	var n: Dictionary = a.needs
@@ -405,9 +430,17 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 		for place in Capacity.SocialPlaces:
 			var favored: bool = place == ("square" if int(a.id)%2==0 else "park")
 			opts.append(["social",place,social_base + (5 if favored else -6)])
-		opts.append(["rest","park",(int(n.rest)+int(n.comfort))/2+20])
-		var alternate := str(Capacity.Locations[sample(int(a.id),69)%Capacity.Locations.size()])
-		if alternate != a.favorite: opts.append(["leisure",alternate,int(n.fun)+int(t.curious)/7])
+		var rest_score := (int(n.rest)+int(n.comfort))/2+20
+		for place in Capacity.RestPlaces:
+			opts.append(["rest",place,rest_score - (0 if place == "park" else 8)])
+		# Two local outdoor fallback points and a rotating personal visit.
+		var alternate := str(Capacity.Locations[(sample(int(a.id),69)+int(m/30))%Capacity.Locations.size()])
+		var walk_score := int(n.fun)+int(t.curious)/7
+		var walk_places := ["square","park",alternate]
+		for i in walk_places.size():
+			var walking_goal: String = walk_places[i]
+			if walking_goal != a.favorite and walk_places.find(walking_goal) == i:
+				opts.append(["leisure",walking_goal,walk_score-10])
 	var want_food := maxi(int(n.hunger),int(n.thirst))
 	if want_food >= 45:
 		for shop in ["market","bakery"]:
@@ -421,23 +454,41 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	if available_work(a,m,context) and (private_shift(a,a.work) or local >= int(a.schedule.start)-45+(sample(int(a.id),73)%5)*5):
 		opts.append(["work",a.work,85+int(t.responsible)/5+int(t.diligent)/8+(8 if int(a.cash) < 800 else 0)])
 	var book: Dictionary = context.get("capacity_book",{})
+	var old_room := int(a.get("place_home_id",0))
+	var old_slot := int(a.get("place_point_slot",-1))
+	var retries: Dictionary = a.get("activity_retries",{})
+	for key in retries.keys():
+		if m >= int(retries[key]): retries.erase(key)
+	var start_point: Vector2 = City.PLACES[a.place][1]
+	var ranked: Array = []
 	for option in opts:
-		option[2] += mood_bias(a,option[0])
-		option[2] -= mini(26,int(City.PLACES[a.place][1].distance_to(City.PLACES[option[1]][1])/4))
-		var pool := Capacity.pool(option[0],option[1],private_shift(a,option[1]))
+		var task: String = option[0]
+		var goal: String = option[1]
+		var key := "%s/%s" % [goal,task]
+		if retries.has(key) or (closed(context,goal) and task not in HOME_TASKS): continue
+		# Completing a discretionary action must not masquerade as a fresh choice
+		# at the same location. A real next destination may still be nearby.
+		if task in DISCRETIONARY and task == a.task and goal == a.place: continue
+		var is_private := private_shift(a,goal)
+		var pool := Capacity.pool(task,goal,is_private)
+		var available := 1
 		if not pool.is_empty():
-			var available := Capacity.vacancies(book,option[0],option[1],private_shift(a,option[1]),int(a.id)).size()
-			# Small penalty means nearby popular venues can still be popular.
-			option[2] -= (int(pool[1])-available)*12/int(pool[1])
-	opts.sort_custom(func(x,y): return int(x[2]) > int(y[2]))
-	for option in opts:
-		if closed(context,option[1]) and option[0] not in HOME_TASKS: continue
-		var old_room := int(a.get("place_home_id",0))
-		var old_slot := int(a.get("place_point_slot",-1))
-		var next_room := int(a.home_id) if option[0] in HOME_TASKS and option[1] == a.home and int(a.home_id) >= 1 and int(a.home_id) <= 33 else 0
-		var slots := Capacity.vacancies(book,option[0],option[1],private_shift(a,option[1]),int(a.id))
+			available = Capacity.free_count(book,goal,int(pool[0]),int(pool[1]))
+			if available == 0:
+				remember_retry(retries,key,m+STEP)
+				continue
+		var score := int(option[2])+mood_bias(a,task)
+		score -= mini(26,int(start_point.distance_to(City.PLACES[goal][1])/4))
+		if not pool.is_empty(): score -= (int(pool[1])-available)*12/int(pool[1])
+		ranked.append([task,goal,score,key,is_private])
+	ranked.sort_custom(func(x,y): return int(x[2]) > int(y[2]))
+	for option in ranked:
+		var task: String = option[0]
+		var goal: String = option[1]
+		var next_room := int(a.home_id) if task in HOME_TASKS and goal == a.home and int(a.home_id) >= 1 and int(a.home_id) <= 33 else 0
+		var slots := Capacity.vacancies(book,task,goal,option[4],int(a.id))
 		for slot in slots:
-			var route := duration(a.place,option[1],context,int(a.id),old_room,next_room,old_slot,int(slot))
+			var route := duration(a.place,goal,context,int(a.id),old_room,next_room,old_slot,int(slot))
 			if route < 0:
 				if int(slot) >= 24: break # workplace positions share a single door
 				continue
@@ -446,21 +497,22 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 			a.from_point_slot = old_slot
 			a.point_slot = slot
 			a.erase("social_pair")
-			a.task = option[0]
+			a.task = task
 			a.from = a.place
-			a.target = option[1]
+			a.target = goal
 			a.start = m
 			a.eta = m + route
 			a.until = a.eta
 			a.is_inside = false
+			if retries.is_empty(): a.erase("activity_retries")
+			else: a.activity_retries = retries
 			if route == 0: activate(a,m,context)
 			else: a.phase = "travel"
 			return
-	a.task = "rest_home" if a.place == a.home else "leisure"
-	a.point_slot = -1
-	a.phase = "active"
-	a.is_inside = a.place == a.home
-	a.until = m + 12 + sample(int(a.id),71)%13
+		remember_retry(retries,option[3],m+(20 if task == "work" else 30)+sample(int(a.id),72)%15)
+	if retries.is_empty(): a.erase("activity_retries")
+	else: a.activity_retries = retries
+	wait_in_place(a,m)
 
 static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) -> void:
 	if excluded:
@@ -472,7 +524,7 @@ static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) 
 		a.place_home_id = 0
 		a.from_home_id = 0
 		a.target_home_id = 0
-		for field in ["point_slot","from_point_slot","place_point_slot"]: a.erase(field)
+		for field in ["point_slot","from_point_slot","place_point_slot","activity_retries"]: a.erase(field)
 		a.is_inside = true
 		a.erase("order_id")
 		a.erase("order_owner")
@@ -487,10 +539,13 @@ static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) 
 	a.mood = mood(a)
 	if a.phase == "travel" and m >= int(a.eta):
 		if duration(a.from,a.target,context,int(a.id),int(a.get("from_home_id",0)),int(a.get("target_home_id",0)),int(a.get("from_point_slot",-1)),int(a.get("point_slot",-1))) < 0:
+			var retries: Dictionary = a.get("activity_retries",{})
+			remember_retry(retries,"%s/%s" % [a.target,a.task],m+30+sample(int(a.id),72)%15)
+			a.activity_retries = retries
 			a.phase = "active"
-			a.task = "leisure"
+			a.task = "wait"
 			a.point_slot = -1
-			a.until = m + STEP + sample(int(a.id),72)%15
+			plan(a,m,context)
 		else: activate(a,m,context)
 	if a.phase == "active":
 		if a.task == "work" and private_shift(a,a.place): a.is_inside = true
@@ -518,12 +573,12 @@ static func step(world: Dictionary, minute: int, context: Dictionary = {}) -> bo
 	var ids: Array = state.agents.keys()
 	for m in range(previous+STEP,stop+1,STEP):
 		var book := {}
-		for key in ids:
-			if not excluded.has(key): Capacity.reserve(book,state.agents[key],1)
 		var pairs := {}
 		for key in ids:
+			if excluded.has(key): continue
 			var actor: Dictionary = state.agents[key]
-			if actor.get("phase") == "active" and actor.get("task") == "social" and m < int(actor.until) and not excluded.has(key):
+			Capacity.reserve(book,actor,1)
+			if actor.get("phase") == "active" and actor.get("task") == "social" and m < int(actor.until):
 				var slot := int(actor.get("point_slot",-1))
 				if slot in range(6,12): pairs["%s/%d" % [actor.place,slot]] = actor
 		for pair_key in pairs:
@@ -535,8 +590,12 @@ static func step(world: Dictionary, minute: int, context: Dictionary = {}) -> bo
 		for i in ids.size():
 			var key = ids[(i+offset)%ids.size()]
 			var actor: Dictionary = state.agents[key]
-			if not excluded.has(key): Capacity.reserve(book,actor,-1)
-			advance(actor,m,tick_context,excluded.has(key))
-			if not excluded.has(key): Capacity.reserve(book,actor,1)
+			var not_external := not excluded.has(key)
+			var can_change: bool = not_external and (
+				m >= int(actor.until if actor.phase == "active" else actor.eta)
+				or actor.task in ["work","order","household"])
+			if can_change: Capacity.reserve(book,actor,-1)
+			advance(actor,m,tick_context,not not_external)
+			if can_change: Capacity.reserve(book,actor,1)
 		state.minute = m
 	return true

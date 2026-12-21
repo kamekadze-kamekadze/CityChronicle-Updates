@@ -5,7 +5,7 @@ const City = preload("res://city.gd")
 const Capacity = preload("res://npc_capacity_0471.gd")
 const Posture = preload("res://npc_posture_047.gd")
 const NpcHousing = preload("res://npc_housing_047.gd")
-const CACHE_LIMIT := 256
+const CACHE_LIMIT := 768
 const MAX_ROWS := 32
 const VISIBLE_RADIUS := 30.0
 const GAME_MINUTES_PER_SECOND := 0.8
@@ -21,10 +21,10 @@ const TASKS := {
 	"work":"На работе","food":"Ищет еду","eat":"Ест","meal":"Обедает",
 	"drink":"Пьёт","buy":"Покупки","shop":"Покупки","cafe":"Посетитель кафе",
 	"order":"Ждёт заказ","coffee":"Посетитель кафе","social":"Общается",
-	"rest":"Отдыхает","leisure":"Гуляет","culture":"На прогулке","idle":"Отдыхает"
+	"wait":"Ожидает","rest":"Отдыхает","leisure":"Гуляет","culture":"На прогулке","idle":"Отдыхает"
 }
 var cache: Dictionary = {}
-var lru: Array[String] = []
+var route_keys: Array[Vector4i] = []
 var entrances: Dictionary = {}
 var active_grid: AStarGrid2D
 var active_revision := -1
@@ -34,7 +34,7 @@ func reset_for(roads) -> void:
 	active_grid = roads.grid
 	active_revision = roads.revision
 	cache.clear()
-	lru.clear()
+	route_keys.clear()
 	entrances.clear()
 
 static func accommodation(place: String, room: int) -> Vector2:
@@ -79,36 +79,41 @@ func entrance(place: String, roads, id := 0, room := 0, point_slot := -1) -> Var
 	entrances[key] = cell
 	return cell
 
+static func route_record(cells: Array[Vector2i]) -> Dictionary:
+	if cells.is_empty(): return {}
+	var corners := PackedVector2Array([Vector2(cells.front())/4.0])
+	var lengths := PackedFloat32Array([0.0])
+	var total := 0.0
+	for i in range(1,cells.size()):
+		if i < cells.size()-1 and cells[i]-cells[i-1] == cells[i+1]-cells[i]: continue
+		var point := Vector2(cells[i])/4.0
+		total += corners[-1].distance_to(point)
+		corners.append(point)
+		lengths.append(total)
+	return {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
+
 func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
 	reset_for(roads)
-	if not City.PLACES.has(from) or not City.PLACES.has(target): return {}
-	var slot := posmod(id,4)
-	var fs := from_slot if from_slot < 24 else -1
-	var ts := to_slot if to_slot < 24 else -1
-	var key := "%d:%s/%d>%s/%d" % [slot if fs < 0 or ts < 0 else 0,endpoint_key(from,from_room),fs,endpoint_key(target,to_room),ts]
-	if cache.has(key):
-		lru.erase(key)
-		lru.append(key)
-		return cache[key]
-	var a = entrance(from,roads,id,from_room,fs)
-	var b = entrance(target,roads,id,to_room,ts)
+	var a = entrance(from,roads,id,from_room,from_slot if from_slot < 24 else -1)
+	var b = entrance(target,roads,id,to_room,to_slot if to_slot < 24 else -1)
+	if a == null or b == null: return {}
+	# Plans that map to the same walkable cells share the route. Walking is
+	# symmetric on this unweighted grid, so a known return path needs no A*.
+	var key := Vector4i(a.x,a.y,b.x,b.y)
+	if cache.has(key): return cache[key]
+	var reverse := Vector4i(b.x,b.y,a.x,a.y)
 	var result := {}
-	if a != null and b != null:
-		var cells: Array[Vector2i] = active_grid.get_id_path(a,b)
-		if not cells.is_empty():
-			var corners := PackedVector2Array([Vector2(cells.front())/4.0])
-			var lengths := PackedFloat32Array([0.0])
-			var total := 0.0
-			for i in range(1,cells.size()):
-				if i < cells.size()-1 and cells[i]-cells[i-1] == cells[i+1]-cells[i]: continue
-				var point := Vector2(cells[i])/4.0
-				total += corners[-1].distance_to(point)
-				corners.append(point)
-				lengths.append(total)
-			result = {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
+	if cache.has(reverse):
+		var prior: Dictionary = cache[reverse]
+		if not prior.is_empty():
+			var cells: Array[Vector2i] = prior.cells.duplicate()
+			cells.reverse()
+			result = route_record(cells)
+	else:
+		result = route_record(active_grid.get_id_path(a,b))
 	cache[key] = result
-	lru.append(key)
-	if lru.size() > CACHE_LIMIT: cache.erase(lru.pop_front())
+	route_keys.append(key)
+	if route_keys.size() > CACHE_LIMIT: cache.erase(route_keys.pop_front())
 	return result
 
 func duration(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> int:

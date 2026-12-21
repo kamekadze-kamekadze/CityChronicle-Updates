@@ -3,6 +3,7 @@ extends RefCounted
 const CafeSlots := 6
 const ShopSlots := 4
 const Locations := ["square","park","lilac","east_exit","west_exit","quay","court","vista","gallery","arcade","roses","pines","camp","marina","peak"]
+const RestPlaces := ["park","square","lilac","quay","court"]
 const SocialPlaces := ["square","park","lilac","quay","court","vista"]
 
 static func pool(task: String, place: String, private_job := false) -> Array:
@@ -11,7 +12,7 @@ static func pool(task: String, place: String, private_job := false) -> Array:
 		"eat": return [0,ShopSlots] if place in ["market","bakery"] else []
 		"social": return [6,6] if place in SocialPlaces else []
 		"leisure": return [12,6] if place in Locations else []
-		"rest": return [18,4] if place == "park" else []
+		"rest": return [18,4] if place in RestPlaces else []
 		"work": return [24,1] if private_job else [25,40]
 	return []
 
@@ -31,9 +32,17 @@ static func reserve(book: Dictionary, a: Dictionary, delta: int) -> void:
 	if value <= 0: entries.erase(key)
 	else: entries[key] = value
 
+static func free_count(book: Dictionary, place: String, first: int, count: int) -> int:
+	var entries: Dictionary = book.get(place,{})
+	var occupied := int(entries.get(-1-first,0))
+	for key in entries:
+		if int(key) >= first and int(key) < first+count: occupied += 1
+	return maxi(0,count-occupied)
+
 static func vacancies(book: Dictionary, task: String, place: String, private_job: bool, id: int) -> Array:
 	var limits := pool(task,place,private_job)
 	if limits.is_empty(): return [-1]
+	if free_count(book,place,int(limits[0]),int(limits[1])) == 0: return []
 	var entries: Dictionary = book.get(place,{})
 	var first := int(limits[0])
 	var count := int(limits[1])
@@ -60,4 +69,8 @@ static func defined_point(place: String, slot: int, base: Vector2) -> Vector2:
 	if slot in range(12,18):
 		var anchor := Vector2(3.75,2.6) if place=="square" else Vector2(2.25,13.6) if place=="park" else base
 		return anchor+Vector2(0.86*((slot-12)%3-1),1.05*int((slot-12)/3))
+	if slot in range(18,22) and place in RestPlaces:
+		# Outdoor standing rest pads, separate from social/leisure pads and paths.
+		var anchor := Vector2(5.8,3.1) if place=="square" else base+Vector2(1.6,-0.65)
+		return anchor+Vector2(0.9*(slot%2),0.9*int((slot-18)/2))
 	return Vector2.INF

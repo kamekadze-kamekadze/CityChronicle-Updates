@@ -19,7 +19,8 @@ static func park_seat(slot: int, y: float) -> Vector3:
 
 static func park_approach(slot: int) -> Vector2:
 	var p := park_seat(slot,0.0)
-	return Vector2(signf(p.x)*4.68,p.z)
+	# These are the nearest distinct cells that survive indexing actual park furniture.
+	return Vector2(signf(p.x)*4.5,15.5 if posmod(slot,4)<2 else 16.5)
 
 static func seat_heading(slot: int) -> float:
 	return PI*0.5 if posmod(slot,2)==0 else -PI*0.5
