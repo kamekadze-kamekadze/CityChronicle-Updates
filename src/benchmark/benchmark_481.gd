@@ -105,9 +105,6 @@ func _ready():
 	diag = Bench.device()
 	var vp := get_viewport()
 	render_id = vp.get_viewport_rid()
-	if DisplayServer.get_name() != "headless":
-		RenderingServer.viewport_set_measure_render_time(render_id,true)
-		was_timing = true
 	previous_view = {"scale":vp.scaling_3d_scale, "aa":vp.msaa_3d, "fps":Engine.max_fps}
 	baseline_atlas = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",4096))
 	add_child(camera)
@@ -758,6 +755,10 @@ func start_benchmark(complex: bool, minutes: int):
 	isolated_run = not complex
 	_visibility()
 	run_started = lab_clock
+	# Query collection can stall software Vulkan and adds overhead. Only request
+	# renderer timestamps during an explicit phone benchmark.
+	was_timing = OS.get_name() == "Android" and renderer != "gl_compatibility"
+	if was_timing: RenderingServer.viewport_set_measure_render_time(render_id,true)
 	run_seconds = float(minutes*60)
 	run_stage = -1
 	last_measure_second = -1
@@ -780,6 +781,9 @@ func _finish(status: String):
 		"duration_sec":lab_clock-run_started,"plan":plan,"route":stages.duplicate(), "render":diag.duplicate(),
 		"measures":results,"series":snapshots.duplicate(),"sample_limit":Bench.MAX_SAMPLES}
 	run_started = -1.0
+	if was_timing:
+		RenderingServer.viewport_set_measure_render_time(render_id,false)
+		was_timing = false
 	run_stage = -1
 	is_limits = false
 	isolated_run = false
