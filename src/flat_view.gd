@@ -22,6 +22,25 @@ var last_lighting := []
 var sun: DirectionalLight3D
 signal used
 signal arrived(index)
+signal floor_arrived(level: int)
+
+var floor_index := 0
+var ground_plan: Dictionary
+var top_plan: Dictionary
+var ground_layout: Dictionary
+var top_layout: Dictionary
+var floor_roots: Array[Node3D] = []
+var floor_walls: Array = []
+var floor_nav: Array = []
+var stairs: Array[Vector2i] = []
+var climb_target := -1
+
+func floor_y() -> float:
+	return floor_index * I.FLOOR_HEIGHT
+
+func physical_levels() -> bool:
+	return stairs.size() == 5 and not top_plan.is_empty()
+
 
 func block(x, y, z, w, h, d, color):
 	return game.block(stage, Vector3(x, y, z), Vector3(w, h, d), color)
@@ -87,6 +106,23 @@ func setup(g, n, finish, live):
 	var rec = g.latest.get("estate", {}).get(str(int(n)), {})
 	if rec.has("tiles") and g.me.room != n:
 		plan = g.me.get("plans", {}).get(str(int(n)), I.L.plan(rec.tiles)) if rec.owner == g.me.id else I.L.plan(rec.tiles)
+	ground_plan = plan
+	top_plan = I.design(g.me, n + I.UPPER_OFFSET) if g.me.get("plans", {}).has(str(int(n) + I.UPPER_OFFSET)) else {}
+	stairs = I.stair_cells(ground_plan)
+	if g.me.room != n and rec.get("stair", "") != "" and rec.get("upper_tiles", "").length() == I.L.W * I.L.D:
+		ground_plan = plan.duplicate(true)
+		ground_plan.stair = rec.stair
+		stairs = I.stair_cells(ground_plan)
+		if stairs.size() == 5 and (rec.owner != g.me.id or top_plan.is_empty()):
+			top_plan = I.L.plan(rec.upper_tiles)
+			top_plan.stair = rec.stair
+			top_plan.entry_index = I.L.index(stairs[-1].x, stairs[-1].y)
+	if not top_plan.has("entry_index"): stairs.clear()
+	floor_index = I.floor_from_state(g.me, int(n)) if visiting and physical_levels() else 0
+	climb_target = -1
+	floor_roots.clear()
+	floor_walls.clear()
+	floor_nav.clear()
 	var width = I.span(n, plan)
 	var depth = I.depth(n, plan)
 	var mid = depth * 0.5 - 4
@@ -119,15 +155,53 @@ func setup(g, n, finish, live):
 		preload("res://decor.gd").new().garden(self, width, depth)
 	for group in [stage, solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east]:
 		preload("res://decor.gd").batch(group)
-	layout = I.layout(g.me if g.me.room == n else {}, n)
-	if plan.has("tiles") and g.me.room != n: layout = I.layout(g.me, n) if rec.owner == g.me.id else {}
-	for k in layout: furniture(k, layout[k])
+	ground_layout = I.layout(g.me if g.me.room == n else {}, n)
+	if plan.has("tiles") and g.me.room != n: ground_layout = I.layout(g.me, n) if rec.owner == g.me.id else {}
+	top_layout = I.layout(g.me, n + I.UPPER_OFFSET) if physical_levels() and (visiting or rec.owner == g.me.id) else {}
+	if physical_levels():
+		# Keep the viewport and camera. Only real topology updates build these
+		# two static roots; selecting a level just changes visibility.
+		var lower := Node3D.new()
+		stage.add_child(lower)
+		for child in stage.get_children():
+			if child != camera and child != sun and child != actor and child != lower: child.reparent(lower, false)
+		floor_roots.append(lower)
+		floor_walls.append([solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east])
+		solid_walls = Node3D.new()
+		cut_walls = Node3D.new()
+		rear = Node3D.new()
+		west = Node3D.new()
+		east = Node3D.new()
+		cut_rear = Node3D.new()
+		cut_west = Node3D.new()
+		cut_east = Node3D.new()
+		var first := stage.get_child_count()
+		plan = top_plan
+		construct(width, paint, finish)
+		var upper := Node3D.new()
+		stage.add_child(upper)
+		for child in stage.get_children().slice(first, -1): child.reparent(upper, false)
+		upper.position.y = I.FLOOR_HEIGHT
+		floor_roots.append(upper)
+		floor_walls.append([solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east])
+		for group in [upper] + floor_walls[1]: preload("res://decor.gd").batch(group)
+		build_stair_model()
+		plan = ground_plan
+	for k in ground_layout: furniture(k, ground_layout[k])
+	if physical_levels():
+		plan = top_plan
+		for k in top_layout: furniture(k, top_layout[k])
+		plan = ground_plan
+	layout = ground_layout
 	dust_root = Node3D.new()
 	stage.add_child(dust_root)
 	fixture_lights = Node3D.new()
 	stage.add_child(fixture_lights)
 	if live:
-		nav = I.grid(n, layout, plan)
+		nav = I.grid(n, ground_layout, ground_plan)
+		floor_nav.append(nav)
+		if physical_levels(): floor_nav.append(I.grid(n, top_layout, top_plan))
+		set_floor_view(floor_index)
 		if not is_instance_valid(actor): refresh_actor()
 		refresh_room_state()
 		view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -139,7 +213,7 @@ func scoped_shadows():
 
 func refresh_actor():
 	var old = actor
-	var pose: Transform3D = old.transform if is_instance_valid(old) else Transform3D(Basis.IDENTITY,Vector3(I.entry(plan).x,0.1,I.entry(plan).y))
+	var pose: Transform3D = old.transform if is_instance_valid(old) else Transform3D(Basis.IDENTITY,Vector3(I.entry(plan).x, floor_y() + 0.1, I.entry(plan).y))
 	var years: int = game.CharacterAppearance.years(game.me, int(game.latest.get("minutes", 0)))
 	actor = game.person("", game.me.get("look"), game.me.get("style"), years, str(game.me.get("work_uniform", "")))
 	actor.reparent(stage, false)
@@ -172,10 +246,11 @@ func refresh_room_state():
 			var i := dust_root.get_child_count()
 			var point := Vector2(fmod(i * 3.17 + 1.5, width), fmod(i * 2.33 + 0.5, depth) - 4)
 			var stain = game.block(dust_root, Vector3(point.x, 0.031, point.y), Vector3(0.23, 0.009, 0.16), "786555", true)
-			if plan.has("tiles") and not I.L.has(plan, floori(point.x), floori(point.y)): stain.set_meta("outside_floor", true)
+			stain.set_meta("tile_location", Vector2i(point.floor()))
 		for i in range(dust_root.get_child_count()):
 			var stain := dust_root.get_child(i) as Node3D
-			stain.visible = i < spots and not stain.get_meta("outside_floor", false)
+			var cell: Vector2i = stain.get_meta("tile_location", Vector2i.ZERO)
+			stain.visible = i < spots and (not plan.has("tiles") or I.L.has(plan, cell.x, cell.y))
 	var flags := [game.me.get("light", false), game.me.get("dim", false)]
 	if flags == last_lighting: return
 	var initial := last_lighting.is_empty()
@@ -232,27 +307,112 @@ func furniture(k, v):
 		child.reparent(group, false)
 	var ratio = I.footprint(k, plan) / I.SIZES[I.base(k)]
 	group.scale = Vector3(ratio.x, 1, ratio.y)
-	group.position = Vector3(v[0], 0, v[1])
+	group.position = Vector3(v[0], I.FLOOR_HEIGHT if top_layout.has(k) else 0.0, v[1])
 	group.rotation.y = int(v[2]) * PI * 0.5
 	models[k] = group
 
 func ghost(k, v, ok):
 	if not models.has(k): furniture(k, v)
-	models[k].position = Vector3(v[0], 0, v[1])
+	models[k].position = Vector3(v[0], floor_y(), v[1])
+	models[k].show()
 	models[k].rotation.y = int(v[2]) * PI * 0.5
 	if focus_item: focus_item.queue_free()
 	var rect = I.bounds(k, v, plan)
-	focus_item = block(v[0], 0.06, v[1], rect.size.x + 0.16, 0.06, rect.size.y + 0.16, "53df9a" if ok else "ff544d")
+	focus_item = block(v[0], floor_y() + 0.06, v[1], rect.size.x + 0.16, 0.06, rect.size.y + 0.16, "53df9a" if ok else "ff544d")
+
+func set_floor_view(level: int):
+	floor_index = clampi(level, 0, floor_nav.size() - 1)
+	if physical_levels():
+		plan = top_plan if floor_index else ground_plan
+		layout = top_layout if floor_index else ground_layout
+		for i in range(floor_roots.size()): floor_roots[i].visible = i == floor_index
+		for k in models: models[k].visible = layout.has(k)
+		if is_instance_valid(dust_root):
+			dust_root.position.y = floor_y()
+			dust_count = -1
+			last_lighting = []
+	nav = floor_nav[floor_index]
+
+func points_on(level: int, origin: Vector2, point: Vector2) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var grid: AStarGrid2D = floor_nav[level]
+	var from := Vector2i((origin * 4).round())
+	var goal := Vector2i((point * 4).round())
+	if not grid.region.has_point(from) or grid.is_point_solid(from) or not grid.region.has_point(goal) or grid.is_point_solid(goal): return result
+	for c in grid.get_id_path(from, goal): result.append(Vector3(c.x * 0.25, level * I.FLOOR_HEIGHT + 0.1, c.y * 0.25))
+	return result
+
+func route_for(from: Vector3, level: int, point: Vector2, destination: int) -> Array[Vector3]:
+	if level == destination: return points_on(level, Vector2(from.x, from.z), point)
+	if not physical_levels(): return []
+	var first := I.landing(stairs[-1] if level else stairs[0])
+	var last := I.landing(stairs[-1] if destination else stairs[0])
+	var initial := points_on(level, Vector2(from.x, from.z), first)
+	if initial.is_empty(): return []
+	var tail := points_on(destination, last, point)
+	if tail.is_empty(): return []
+	for i in range(1, stairs.size()):
+		var index := stairs.size() - 1 - i if level else i
+		var step := I.landing(stairs[index])
+		initial.append(Vector3(step.x, 0.1 + I.FLOOR_HEIGHT * index / (stairs.size() - 1.0), step.y))
+	tail.pop_front()
+	initial.append_array(tail)
+	return initial
 
 func route(point):
-	var origin = Vector2i(roundi(actor.position.x * 4), roundi(actor.position.z * 4))
-	var goal = Vector2i((point * 4).round())
-	if not nav.region.has_point(goal) or nav.is_point_solid(goal): return false
-	var cells = nav.get_id_path(origin, goal)
-	if cells.is_empty(): return false
-	path = []
-	for c in cells: path.append(Vector3(c.x * 0.25, 0.1, c.y * 0.25))
+	if climb_target != -1: return false
+	var points := route_for(actor.position, floor_index, point, floor_index)
+	if points.is_empty(): return false
+	path = points
 	return true
+
+func climb_to(level: int) -> bool:
+	if not physical_levels() or level == floor_index or climb_target != -1 or doing != "" or editing != "": return false
+	var destination := I.landing(stairs[-1] if level else stairs[0])
+	var points := route_for(actor.position, floor_index, destination, level)
+	if points.is_empty(): return false
+	path = points
+	climb_target = level
+	return true
+
+func show_climb_complete():
+	var level := climb_target
+	climb_target = -1
+	set_floor_view(level)
+	floor_arrived.emit(level)
+
+## Render separate treads along the same segments used by navigation. A
+## two-flight turn shares its central landing instead of teleporting.
+func build_stair_model():
+	var root := Node3D.new()
+	root.name = "ConnectedStairs"
+	stage.add_child(root)
+	var steps := 4
+	for i in range(stairs.size() - 1):
+		var a := I.landing(stairs[i])
+		var b := I.landing(stairs[i + 1])
+		var direction := (b - a).normalized()
+		var axis := Vector2(-direction.y, direction.x)
+		var long_x := absf(direction.x) > 0.5
+		var rise := I.FLOOR_HEIGHT / (stairs.size() - 1)
+		for j in range(steps):
+			var t := (float(j) + 0.5) / steps
+			var point := a.lerp(b, t)
+			var y := (i + t) * rise
+			panel(root, point.x, y - 0.085, point.y, 0.25 if long_x else 0.82, 0.17, 0.82 if long_x else 0.25, "aa7951")
+			if j % 2 == 0:
+				for side in [-1.0, 1.0]:
+					var post: Vector2 = point + axis * 0.43 * side
+					panel(root, post.x, y + 0.47, post.y, 0.045, 0.95, 0.045, "334650")
+		# Rail bars run uphill; the return corners are visible as two
+		# adjacent flights while the walker follows the same center line.
+		for side in [-1.0, 1.0]:
+			var mid: Vector2 = a.lerp(b, 0.5) + axis * 0.43 * side
+			var visual = panel(root, mid.x, (i + 0.5) * rise + 0.94, mid.y, Vector2(1.0, rise).length() if long_x else 0.055, 0.055, 0.055 if long_x else Vector2(1.0, rise).length(), "334650")
+			var angle := atan(rise)
+			if long_x: visual.rotation.z = angle * signf(direction.x)
+			else: visual.rotation.x = -angle * signf(direction.y)
+	preload("res://decor.gd").batch(root)
 
 func perform(i, key, item = ""):
 	if doing != "" or editing != "": return false
@@ -329,7 +489,7 @@ func add_door(mid, vertical, style = 0):
 				panel(pivot, 0.78, 1.04, side * 0.07, 0.07, 0.21, 0.055, "59351e")
 			panel(pivot, 0.73, h * 0.5 + 0.05, side * 0.105, 0.17, 0.052, 0.06, "ffcc69")
 		pair.append(pivot)
-	leaves.append([mid, pair, - PI / 2 if vertical else 0.0])
+	leaves.append([mid, pair, - PI / 2 if vertical else 0.0, int(plan.has("entry_index"))])
 
 var mop_handle
 func gesture():
@@ -434,7 +594,8 @@ func _process(dt):
 	if actor and actor.visible:
 		var pos = Vector2(actor.position.x, actor.position.z)
 		for leaf in leaves:
-			var goal = leaf[2] + (PI / 2 if pos.distance_to(leaf[0]) < 1.35 else 0.0)
+			var same_floor := absf(leaf[3] * I.FLOOR_HEIGHT - actor.position.y) < 0.55
+			var goal = leaf[2] + (PI / 2 if same_floor and pos.distance_to(leaf[0]) < 1.35 else 0.0)
 			for pivot in leaf[1]:
 				pivot.rotation.y = move_toward(pivot.rotation.y, goal, dt * 6.5)
 	if path.is_empty():
@@ -490,7 +651,8 @@ func _process(dt):
 		actor.set_meta("character_action", "")
 	if diff.length() > 0.01: actor.rotation.y = atan2(diff.x, diff.z)
 	var origin: Vector3 = actor.position
-	actor.position = actor.position.move_toward(path[0], dt * 4.8)
+	var pace := 2.0 if climb_target >= 0 and absf(diff.y) > 0.015 else 4.8
+	actor.position = actor.position.move_toward(path[0], dt * pace)
 	# Indoors the controller's 4.8 m/s keeps navigation snappy; visually it is
 	# a brisk walk, not the separate sprint action used outdoors.
 	game.publish_character_motion(actor, origin, dt)
@@ -498,7 +660,9 @@ func _process(dt):
 	if actor.position.distance_to(path[0]) < 0.01: path.pop_front()
 	var swing = 0 if path.is_empty() else sin(phase) * 0.5
 	for i in range(4): actor.get_child(i).rotation.x = swing if i in [0, 3] else - swing
-	if path.is_empty() and doing == "": arrived.emit(selected)
+	if path.is_empty() and doing == "":
+		if climb_target >= 0: show_climb_complete()
+		else: arrived.emit(selected)
 
 var plan = {}
 var solid_walls = Node3D.new()
@@ -511,15 +675,19 @@ var cut_rear = Node3D.new()
 var cut_west = Node3D.new()
 var cut_east = Node3D.new()
 
+func apply_cut(groups: Array, high: bool, angle: float):
+	groups[0].visible = high
+	groups[1].visible = not high
+	groups[2].visible = high or cos(angle) > 0.08
+	groups[3].visible = high or sin(angle) > 0.12
+	groups[4].visible = high or sin(angle) < -0.12
+	for i in range(3): groups[i + 5].visible = not groups[i + 2].visible
+
 func reveal(high, angle):
-	solid_walls.visible = high
-	cut_walls.visible = not high
-	rear.visible = high or cos(angle) > 0.08
-	west.visible = high or sin(angle) > 0.12
-	east.visible = high or sin(angle) < - 0.12
-	cut_rear.visible = not rear.visible
-	cut_west.visible = not west.visible
-	cut_east.visible = not east.visible
+	if floor_walls.is_empty():
+		apply_cut([solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east], high, angle)
+	else:
+		for groups in floor_walls: apply_cut(groups, high, angle)
 func panel(parent, x, y, z, sx, sy, sz, tint):
 	return game.block(parent, Vector3(x, y, z), Vector3(sx, sy, sz), tint)
 
@@ -527,10 +695,16 @@ func construct(width, paint, finish):
 	stage.add_child(solid_walls)
 	stage.add_child(cut_walls)
 	for h in [rear, west, east, cut_rear, cut_west, cut_east]: stage.add_child(h)
-	reveal(false, 0)
+	apply_cut([solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east], false, 0)
 	var edges = I.L.outline(plan) if plan.has("tiles") else plan.edges
 	for id in edges:
 		var r = I.segment(id)
+		if plan.has("entry_index") and I.L.edge(plan, id) == 1:
+			# A stair opening has a rail, not an extra contour wall.
+			var bits: PackedStringArray = id.split(",")
+			var cell := Vector2i(int(bits[1]), int(bits[2]))
+			var other := cell - (Vector2i.RIGHT if bits[0] == "v" else Vector2i.DOWN)
+			if cell in stairs.slice(1, -1) or other in stairs.slice(1, -1): continue
 		var mid = r.get_center()
 		var c = I.COLORS[int(plan.paint[id])] if plan.paint.has(id) else (paint if mid.y == -4 else "e9d4b4")
 		var vertical = id.begins_with("v")
@@ -594,8 +768,9 @@ func construct(width, paint, finish):
 				for j in range(strips):
 					for m in range(2 if tile else 1):
 						block(x + (0.5 * m - 0.25 if tile else 0), 0.012, z - 0.5 + (j + 0.5) / strips, 0.49 if tile else 0.994, 0.024, 1.0 / strips - 0.009, Color(I.FLOORS[shade]).darkened(0.035 * (j % 2)).to_html(false))
-		panel(solid_walls, 5.5, 1.03, 6, 0.91, 2.06, 0.085, "885639")
-		panel(solid_walls, 5.8, 1.02, 5.91, 0.13, 0.05, 0.12, "efc67a")
+		if not plan.has("entry_index"):
+			panel(solid_walls, 5.5, 1.03, 6, 0.91, 2.06, 0.085, "885639")
+			panel(solid_walls, 5.8, 1.02, 5.91, 0.13, 0.05, 0.12, "efc67a")
 		return
 	var depth = I.depth(room_no, plan)
 	for z in range(-4, 1 if plan.get("short_bath", false) else 2):

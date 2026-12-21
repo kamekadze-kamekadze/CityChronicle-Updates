@@ -32,7 +32,7 @@ static func title(key):
 static func interact(p, choice, prices):
 	var k = choice.get_slice(".", 0)
 	var key = choice.get_slice(".", 1)
-	if not key in USES.get(base(k), []) or not layout(p, p.room).has(k): return "Действие недоступно"
+	if not key in USES.get(base(k), []) or not layout(p, active_address(p)).has(k): return "Действие недоступно"
 	var wear = int(p.get("wear", {}).get(k, 0))
 	if wear >= 100: return "Поломка • нужен ремонт"
 	var result = execute(p, k, key, prices)
@@ -133,7 +133,47 @@ static func product(k):
 	if not k.contains("~"): return ITEMS.has(b) and k == sku
 	var number = int(k.get_slice("~", 1))
 	return number >= 1 and number <= 99 and k == sku + "~" + str(number)
-static func entry(plan): return L.ENTRY if plan.has("tiles") else ENTRY
+const FLOOR_HEIGHT := 2.6
+const UPPER_OFFSET := 100
+
+## A physical construction never swaps plans. Older two-storey houses
+## without a stair route retain their original one-plan-at-a-time behavior.
+static func active_floor(p) -> int:
+	var n := int(p.get("room", 0))
+	var saved = p.get("house_floor_0461", {})
+	if not saved is Dictionary or saved.get("room") != n or saved.get("floor") != 1: return 0
+	var plans: Dictionary = p.get("plans", {})
+	var lower: Dictionary = plans.get(str(n), {})
+	var top: Dictionary = plans.get(str(n + UPPER_OFFSET), {})
+	return 1 if stair_cells(lower).size() == 5 and top.has("entry_index") else 0
+
+static func active_address(p) -> int:
+	return int(p.get("room", 0)) + active_floor(p) * UPPER_OFFSET
+
+static func stair_cells(plan: Dictionary) -> Array[Vector2i]:
+	var path: Array[Vector2i] = []
+	var raw = plan.get("stair", "")
+	if not raw is String: return path
+	var parts: PackedStringArray = raw.split(",")
+	if parts.size() != 5: return path
+	for part in parts:
+		if not part.is_valid_int() or part.length() > 3: return []
+		var i := int(part)
+		if i < 0 or i >= L.W * L.D: return []
+		path.append(L.cell(i))
+	return path
+
+static func landing(cell: Vector2i) -> Vector2:
+	return Vector2(cell) + Vector2(0.5, 0.5)
+
+static func entry(plan):
+	if plan.has("entry_index") and int(plan.entry_index) >= 0 and int(plan.entry_index) < L.W * L.D:
+		return landing(L.cell(int(plan.entry_index)))
+	return L.ENTRY if plan.has("tiles") else ENTRY
+
+static func floor_from_state(p, n: int) -> int:
+	return active_floor(p) if int(p.get("room", 0)) == n else 0
+
 const ENTRY = Vector2(5, 3.25)
 static func compact(p, n):
 	var id = str(int(n))
@@ -252,7 +292,13 @@ static func walls(n, plan = {}):
 	if plan.has("tiles"):
 		for i in range(L.W * L.D):
 			if plan.tiles[i] == "0": rects.append(Rect2(Vector2(L.cell(i)), Vector2.ONE))
-		rects.append(Rect2(5, 5.88, 1, 0.12))
+		if not plan.has("entry_index"):
+			rects.append(Rect2(5, 5.88, 1, 0.12))
+			var stairs := stair_cells(plan)
+			# Normal ground paths may reach the first landing but may not
+			# cross the stair structure at ground height.
+			for cell in stairs.slice(1):
+				rects.append(Rect2(Vector2(cell) + Vector2(0.2, 0.2), Vector2(0.6, 0.6)))
 	for z in range(-4, -4 if plan.has("tiles") else (1 if plan.get("short_bath", false) else 2)):
 		if plan.get("bath", {}).get(str(z), "wall") not in ["remove", "door"]: rects.append(Rect2(2.58, z, 0.14, 1))
 	for id in edges:
@@ -272,7 +318,7 @@ static func put_section(plan, id, value):
 	else: plan.edges[id] = value
 
 static func relocate(p, plan, src, dst):
-	var n = int(p.room)
+	var n = active_address(p)
 	for key in [src, dst]:
 		var parts = key.split(",")
 		if parts.size() != 3 or parts[0] not in ["v", "h"] or not parts[1].is_valid_int() or not parts[2].is_valid_int(): return "Укажите участок"
@@ -311,7 +357,7 @@ static func run_wall(p, parts):
 	if parts.size() != 7 or parts[2] not in ["v", "h"]: return "Укажите направление"
 	for i in range(3, 7):
 		if not parts[i].is_valid_int() or parts[i].length() > 3: return "Проверьте размеры"
-	var n = int(p.room)
+	var n = active_address(p)
 	var plan = design(p, n).duplicate(true)
 	var length = int(parts[5])
 	var gap = int(parts[6])
@@ -345,11 +391,11 @@ static func door_blocked(p, n, id):
 
 static func edit(p, parts):
 	if parts.size() > 1 and parts[1] in ["run", "door_run"]: return run_wall(p, parts)
-	var n = int(p.room)
+	var n = active_address(p)
 	var plan = design(p, n).duplicate(true)
 	if parts.size() == 4 and parts[1] == "shift": return relocate(p, plan, parts[2], parts[3])
 	if parts.size() == 2 and parts[1] == "renew":
-		if plan.get("compact", false): return "Уже новая планировка"
+		if plan.get("compact", false) or not stair_cells(plan).is_empty(): return "Уже новая планировка"
 		var id = str(n)
 		if p.has("layouts"): p.layouts.erase(id)
 		if not p.has("plans"): p.plans = {}
@@ -473,6 +519,7 @@ static func front(k, v, plan = {}):
 static func valid(n, d, k, v, plan = {}):
 	if plan.is_empty(): plan = design({}, n)
 	var r = bounds(k, v, plan)
+	if not clear_stairs(plan, r): return "Оставьте лестницу и площадки свободными"
 	if not Rect2(0.09, -3.91, span(n, plan) - 0.18, depth(n, plan) - 0.18).encloses(r): return "За стеной"
 	for wall in walls(n, plan):
 		if wall.intersects(r) or (plan.has("tiles") and wall.intersects(r.grow(0.035))): return "Стена или сантехника"
@@ -483,10 +530,16 @@ static func valid(n, d, k, v, plan = {}):
 	return accessible(n, test, plan)
 
 
+static func clear_stairs(plan: Dictionary, r: Rect2) -> bool:
+	for cell in stair_cells(plan):
+		if Rect2(Vector2(cell), Vector2.ONE).intersects(r): return false
+	return true
+
 static func reachable_area(n, plan):
 	var limits = Rect2i(0, -4, span(n, plan), depth(n, plan))
-	var todo = [Vector2i(entry(plan))]
-	var seen = {Vector2i(entry(plan)): true}
+	var first := Vector2i(Vector2(entry(plan)).floor())
+	var todo = [first]
+	var seen = {first: true}
 	while not todo.is_empty():
 		var cell = todo.pop_back()
 		for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -507,6 +560,13 @@ static func accessible(n, test, plan):
 	var nav = grid(n, test, plan)
 	var start = Vector2i(nav.get_meta("entry", ENTRY) * 4)
 	if nav.is_point_solid(start): return "Оставьте место у входа"
+	var stairs := stair_cells(plan)
+	if not stairs.is_empty():
+		var step := Vector2i(landing(stairs[-1] if plan.has("entry_index") else stairs[0]) * 4)
+		if nav.get_id_path(start, step).is_empty(): return "Оставьте проход к лестнице"
+		for id in plan.edges:
+			if plan.edges[id] != "door" and not clear_stairs(plan, segment(id)):
+				return "Нельзя перекрывать лестницу стеной"
 	for item in test:
 		if approach(nav, item, test[item]) == null: return "Оставьте проход • " + name_of(item)
 	return ""
@@ -528,7 +588,7 @@ static func approach(nav, k, v):
 	return null
 
 static func change(p, op, k, value):
-	var n = int(p.room)
+	var n = active_address(p)
 	var d = layout(p, n)
 	var current = design(p, n)
 	var bag = p.get("furniture", {})
@@ -573,9 +633,17 @@ static func apply(p, a, prices):
 	if v.size() not in [5, 8] or not v[1].is_valid_int() or int(v[1]) != p.room or not p.room or p.place != "home": return "Войдите в свою квартиру"
 	if not v[2].is_valid_int(): return "Нет комнаты"
 	var room = int(v[2])
-	if room < 0 or room > kind(p.room): return "Нет места"
 	var op = v[3]
 	var key = v[4]
+	var physical := not stair_cells(p.get("plans", {}).get(str(int(p.room)), {})).is_empty()
+	if op == "level":
+		if not physical or v.size() != 5 or key != "stairs" or room not in [0, 1]: return "Нет лестницы"
+		if not p.get("plans", {}).get(str(int(p.room) + UPPER_OFFSET), {}).has("entry_index"): return "Нет лестницы"
+		p.house_floor_0461 = {"room": int(p.room), "floor": room}
+		return "Второй этаж" if room == 1 else "Первый этаж"
+	if physical and room != active_floor(p): return "Сначала поднимитесь или спуститесь"
+	if room < 0 or room > kind(p.room): return "Нет места"
+	var address := active_address(p)
 	if op in ["buy", "place", "store", "sell", "fine", "finebuy"]:
 		var value = []
 		if v.size() == 8:
@@ -586,7 +654,7 @@ static func apply(p, a, prices):
 		return change(p, op, key, value)
 	if op == "mop": return Dream.clean(p)
 	if op == "repair":
-		if not layout(p, p.room).has(key): return "Нет предмета"
+		if not layout(p, address).has(key): return "Нет предмета"
 		var wear = int(p.get("wear", {}).get(key, 0))
 		if wear == 0: return "Ремонт не нужен"
 		var cost = repair_cost(key, wear)
@@ -610,7 +678,7 @@ static func apply(p, a, prices):
 				return "Занятие завершено" if key == "study" else "Вы почитали"
 		return Life.apply(p, key, prices)
 	if not ITEMS.has(base(key)): return "Нет предмета"
-	if not layout(p, p.room).has(key): return "Предмета здесь нет"
+	if not layout(p, address).has(key): return "Предмета здесь нет"
 	if op != "use": return "Нет действия"
 	return interact(p, key + "." + base(key), prices)
 

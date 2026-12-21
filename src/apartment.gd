@@ -97,11 +97,11 @@ func reset_camera():
 	angle = 0.47
 	tilt = 0.72
 	scale_view = 1
-	var plan = I.design(g.me, n)
+	var plan = I.design(g.me, I.active_address(g.me))
 	center = Vector3(I.span(n, plan) * 0.5, 0.72, I.depth(n, plan) * 0.5 - 4)
 	if plan.has("tiles"):
 		var mid = I.L.bounds(plan).get_center()
-		center = Vector3(mid.x, 0.64, mid.y)
+		center = Vector3(mid.x, 0.64 + I.active_floor(g.me) * I.FLOOR_HEIGHT, mid.y)
 		if mode != "live":
 			angle = 0
 			tilt = PI / 2
@@ -131,14 +131,14 @@ func draw_grid():
 	var unit = surface.size.x / cam.size
 	var dx = Vector2(cos(angle), sin(angle)) * unit
 	var dz = Vector2( - sin(angle), cos(angle)) * unit
-	var corner = cam.unproject_position(Vector3(box.position.x, 0, box.position.y))
+	var corner = cam.unproject_position(Vector3(box.position.x, flat.floor_y(), box.position.y))
 	var font = ThemeDB.fallback_font
 	for i in range(plan.tiles.length()):
 		if plan.tiles[i] != "1": continue
 		var cell = I.L.cell(i)
 		var p = corner + dx * (cell.x - box.position.x) + dz * (cell.y - box.position.y)
 		var poly = PackedVector2Array([p, p + dx, p + dx + dz, p + dz])
-		var tint = Color("ffc35e88") if i == I.L.GATE else Color("24baad33")
+		var tint = Color("ffc35e88") if i == int(plan.get("entry_index", I.L.GATE)) else Color("24baad33")
 		if not plan.floor.has(str(i)): surface.draw_colored_polygon(poly, tint)
 		for j in range(4):
 			var a = poly[j]
@@ -149,7 +149,7 @@ func draw_grid():
 
 	for id in plan.edges:
 		var r = I.segment(id)
-		var mid = cam.unproject_position(Vector3(r.get_center().x, 0, r.get_center().y))
+		var mid = cam.unproject_position(Vector3(r.get_center().x, flat.floor_y(), r.get_center().y))
 		var half = (dx if id.begins_with("h") else dz) * 0.5
 		var thick = maxf(4, unit * 0.14)
 		if plan.edges[id] == "door":
@@ -200,14 +200,15 @@ var last_geometry := []
 func geometry_inputs() -> Array:
 	var key := str(int(n))
 	return [g.me.get("finish", 0), g.me.get("lighting", 0), I.compact(g.me, n),
-		g.me.get("plans", {}).get(key, {}), g.me.get("layouts", {}).get(key, {})]
+		g.me.get("plans", {}).get(key, {}), g.me.get("layouts", {}).get(key, {}), g.me.get("plans", {}).get(str(n + I.UPPER_OFFSET), {}),
+		g.me.get("layouts", {}).get(str(n + I.UPPER_OFFSET), {})]
 
 
 func rebuild():
 	clear_marks()
 	run_start = null
 	var parent = surface.get_parent()
-	var pos = I.entry(I.design(g.me, n))
+	var pos = I.entry(I.design(g.me, I.active_address(g.me)))
 	if is_instance_valid(flat):
 		if flat.actor and flat.actor.rotation.x == 0: pos = Vector2(flat.actor.position.x, flat.actor.position.z)
 		if flat.return_spot != null: pos = Vector2(flat.return_spot.x, flat.return_spot.z)
@@ -217,6 +218,7 @@ func rebuild():
 		parent.move_child(flat, 0)
 		flat.external = true
 		flat.used.connect(finish_task)
+		flat.floor_arrived.connect(floor_transition_done)
 	flat.setup(g, n, g.me.finish, true)
 	last_geometry = geometry_inputs().duplicate(true)
 	var look: String = g.character_key(g.me, int(g.latest.get("minutes", 0)))
@@ -231,10 +233,10 @@ func rebuild():
 	flat.mouse_filter = MOUSE_FILTER_IGNORE
 	var goal = Vector2i((pos * 4).round())
 	if flat.nav.region.has_point(goal) and not flat.nav.is_point_solid(goal) and not flat.nav.get_id_path(Vector2i(I.entry(flat.plan) * 4), goal).is_empty():
-		flat.actor.position = Vector3(goal.x * 0.25, 0.1, goal.y * 0.25)
+		flat.actor.position = Vector3(goal.x * 0.25, flat.floor_y() + 0.1, goal.y * 0.25)
 	else:
 		var entry := Vector2(I.entry(flat.plan))
-		flat.actor.position = Vector3(entry.x, 0.1, entry.y)
+		flat.actor.position = Vector3(entry.x, flat.floor_y() + 0.1, entry.y)
 	flat.actor.visible = mode == "live"
 	item = ""
 	tool = ""
@@ -355,7 +357,7 @@ func show_run():
 		var r = I.segment("%s,%d,%d" % [axis, x + (0 if along_z else j), z + (j if along_z else 0)])
 		if not flat.plan.has("tiles") and along_z and x == 3 and z + j < 2: r.position.x = 2.58
 		var c = r.get_center()
-		marks.append(flat.block(c.x, 0.27, c.y, r.size.x, 0.05 if j == cut else 0.54, r.size.y, "ffc36a" if j == cut else ("53df9a" if run_command != "" else "ed6554")))
+		marks.append(flat.block(c.x, flat.floor_y() + 0.27, c.y, r.size.x, 0.05 if j == cut else 0.54, r.size.y, "ffc36a" if j == cut else ("53df9a" if run_command != "" else "ed6554")))
 	note.text = "%d м • %d панелей • " % [run_length, count] + ("Зелёный контур готов к установке" if run_command != "" else check)
 
 func place_run():
@@ -377,7 +379,9 @@ func menu():
 		btn(top, "Повтор", send.bind("build:redo"))
 	else:
 		btn(top, "Телефон", g.open_mobile)
-		if n >= 30 and g.latest.estate.get(str(n), {}).get("upper", false):
+		if flat.physical_levels():
+			btn(top, "↓ 1 этаж" if flat.floor_index else "↑ 2 этаж", climb_house, true)
+		elif n >= 30 and g.latest.estate.get(str(n), {}).get("upper", false):
 			btn(top, "↓ 1 этаж" if g.me.get("upstairs", false) else "↑ 2 этаж", climb_house, true)
 		else: btn(top, "Карта", g.show_map)
 		if not flat.plan.get("compact", false): btn(top, "Новый дом", renew, true)
@@ -688,6 +692,7 @@ func rooms_menu():
 		btn(bottom, "В квартире", all_items)
 		btn(bottom, "Квартира", g.real_estate.bind(n, false))
 		note.text = "%d м²  •  Коснитесь предмета для действия или пола для ходьбы" % flat.plan.tiles.count("1")
+		if flat.physical_levels(): note.text = "%d этаж  •  " % (flat.floor_index + 1) + note.text
 		return
 	for i in range(flat.rooms.size()): btn(bottom, flat.rooms[i], go_room.bind(i))
 	btn(bottom, ["Свет выкл.", "Бра", "Весь свет"][int(g.me.get("lighting", 0))], send.bind("home_light"))
@@ -748,7 +753,7 @@ var task_ready = false
 func cancel_local_task() -> bool:
 	# Once queued, an action belongs to the host transaction and cannot
 	# be cancelled locally. Only abort the walking/animation prelude.
-	if pending.is_empty() or sequence >= 0 or not is_instance_valid(flat): return false
+	if pending.is_empty() or sequence >= 0 or not is_instance_valid(flat) or flat.climb_target >= 0: return false
 	pending = ""
 	task_ready = false
 	flat.cancel_task()
@@ -772,10 +777,36 @@ func send(cmd):
 	g.command(cmd)
 
 func leave():
-	if not busy(): g.command("leave_flat" if n > 5 else "old_lobby")
+	if busy(): return
+	if flat.physical_levels() and flat.floor_index > 0:
+		climb_house()
+		return
+	g.command("leave_flat" if n > 5 else "old_lobby")
+
+func floor_transition_done(level: int):
+	center.y = flat.floor_y() + 0.64
+	var focus: Vector2 = I.L.bounds(flat.plan).get_center()
+	center.x = focus.x
+	center.z = focus.y
+	camera_update()
+	menu()
+	if is_instance_valid(guest):
+		guest.visible = guest.get_meta("flat_placed", false) and int(guest.get_meta("floor_level", -1)) == level
+	for member in family_models:
+		member.visible = member.get_meta("flat_placed", false) and absf(member.position.y - flat.floor_y() - 0.1) <= I.FLOOR_HEIGHT * 0.52
+	remote_signature = ""
+	finish_task()
 
 func climb_house():
 	if busy(): return
+	if flat.physical_levels():
+		var target := 1 - int(flat.floor_index)
+		if not flat.climb_to(target):
+			note.text = "Проход к лестнице перекрыт"
+			return
+		pending = "flat:%d:%d:level:stairs" % [n, target]
+		note.text = "По лестнице…"
+		return
 	var veil = ColorRect.new()
 	veil.color = Color("0c2234db")
 	add_child(veil)
@@ -853,7 +884,7 @@ func update_remote_players():
 		for player in g.latest.get("players", []):
 			var id = player.get("id")
 			if id != null and id != g.me.id and player.get("place") == "home" and player.get("room") == n:
-				here[id] = g.character_key(player, minute)
+				here[id] = [g.character_key(player, minute), I.active_floor(player)]
 	var signature := str(here)
 	if remote_flat == flat and remote_signature == signature: return
 	remote_signature = signature
@@ -861,6 +892,7 @@ func update_remote_players():
 	for id in remote_players.keys():
 		var actor = remote_players[id]
 		if is_instance_valid(actor) and remote_flat == flat and here.has(id) and actor.get_meta("appearance") == here[id]:
+			actor.visible = actor.get_meta("flat_placed", false) and actor.get_meta("floor_level", 0) == flat.floor_index
 			if actor.visible: occupied.append(Vector2i((Vector2(actor.position.x, actor.position.z) * 4).round()))
 			continue
 		if is_instance_valid(actor):
@@ -879,18 +911,25 @@ func update_remote_players():
 		var years: int = g.CharacterAppearance.years(player, minute)
 		var actor = g.person(player.get("name", ""), player.get("look"), player.get("style"), years, str(player.get("work_uniform", "")))
 		actor.set_meta("appearance", here[id])
-		position_member(actor, occupied)
+		position_member(actor, occupied, int(here[id][1]))
 		remote_players[id] = actor
 
-func position_member(model, occupied):
+func position_member(model, occupied, level: int = -1):
 	model.reparent(flat.stage, false)
-	var start = Vector2i((I.entry(flat.plan) * 4).round())
+	if level < 0: level = flat.floor_index
+	if not flat.physical_levels(): level = 0
+	var physical = flat.floor_nav[level]
+	var active_plan = flat.top_plan if level else flat.ground_plan
+	var start = Vector2i((I.entry(active_plan) * 4).round())
 	for delta in [Vector2i(4, -4), Vector2i(4, 0), Vector2i(0, -4), Vector2i(-4, 0), Vector2i(-4, -4), Vector2i(4, 4), Vector2i(0, 4), Vector2i(-4, 4), Vector2i(1, 0), Vector2i.ZERO]:
 		var goal = start + delta
 		if goal in occupied: continue
-		if flat.nav.region.has_point(goal) and not flat.nav.is_point_solid(goal) and not flat.nav.get_id_path(start, goal).is_empty():
-			model.position = Vector3(goal.x * 0.25, 0.1, goal.y * 0.25)
-			occupied.append(goal)
+		if physical.region.has_point(goal) and not physical.is_point_solid(goal) and not physical.get_id_path(start, goal).is_empty():
+			model.position = Vector3(goal.x * 0.25, 0.1 + level * I.FLOOR_HEIGHT, goal.y * 0.25)
+			model.set_meta("flat_placed", true)
+			model.set_meta("floor_level", level)
+			model.visible = level == flat.floor_index
+			if level == flat.floor_index: occupied.append(goal)
 			return
 	model.hide()
 
@@ -911,7 +950,7 @@ func _process(_dt):
 		var geometry := geometry_inputs()
 		if last_geometry != geometry:
 			var previous: String = tool
-			var planned := I.design(g.me, n) as Dictionary
+			var planned := I.design(g.me, I.active_address(g.me)) as Dictionary
 			if planned.get("tiles", "") != flat.plan.get("tiles", "") or planned.get("compact", false) != flat.plan.get("compact", false): reset_camera()
 			rebuild()
 			if previous != "":
@@ -924,7 +963,17 @@ func _process(_dt):
 			flat.refresh_actor()
 			last_look = appearance
 		flat.refresh_room_state()
-	if completed: note.text = g.me.msg
+	if completed:
+		var confirmed_level := I.active_floor(g.me)
+		if flat.physical_levels() and flat.floor_index != confirmed_level:
+			# A failed host save can reject a completed local movement.
+			flat.set_floor_view(confirmed_level)
+			var entry: Vector2 = I.entry(flat.plan)
+			flat.actor.position = Vector3(entry.x, flat.floor_y() + 0.1, entry.y)
+			center.y = flat.floor_y() + 0.64
+			camera_update()
+			menu()
+		note.text = g.me.msg
 	update_guest()
 	update_remote_players()
 	move_family(_dt)
@@ -999,7 +1048,7 @@ func mop():
 	flat.doing = "mop"
 	flat.target = ""
 	flat.path.clear()
-	pending = "flat:%d:0:mop:floor" % n
+	pending = "flat:%d:%d:mop:floor" % [n, flat.floor_index]
 	note.text = "Моем пол…"
 
 func use_item(k, verb):
@@ -1007,7 +1056,7 @@ func use_item(k, verb):
 	if not flat.perform(0, verb, k):
 		note.text = "Подход перекрыт"
 		return
-	pending = "flat:%d:0:interact:%s.%s" % [n, k, verb]
+	pending = "flat:%d:%d:interact:%s.%s" % [n, flat.floor_index, k, verb]
 	note.text = "Выполняется • " + I.title(verb)
 
 func select(k):
@@ -1016,7 +1065,7 @@ func select(k):
 		clear(bottom)
 		btn(bottom, "Назад" if flat.plan.has("tiles") else "Комнаты", rooms_menu)
 		var wear = int(g.me.get("wear", {}).get(k, 0))
-		if wear > 0: btn(bottom, "Ремонт • %d ₽" % I.repair_cost(k, wear), send.bind("flat:%d:0:repair:%s" % [n, k]))
+		if wear > 0: btn(bottom, "Ремонт • %d ₽" % I.repair_cost(k, wear), send.bind("flat:%d:%d:repair:%s" % [n, flat.floor_index, k]))
 		for verb in ([] if wear >= 100 else I.USES[I.base(k)]):
 			var title = I.title(verb)
 			if verb == "lamp" and g.me.get("light", false): title = "Выключить свет"
@@ -1048,7 +1097,7 @@ func piece_menu():
 		btn(bottom, "Цвет", color_menu)
 		btn(bottom, "Материал", finish_menu)
 	if owned:
-		if flat.layout.has(item): btn(bottom, "На склад", send.bind("flat:%d:0:store:%s" % [n, item]))
+		if flat.layout.has(item): btn(bottom, "На склад", send.bind("flat:%d:%d:store:%s" % [n, flat.floor_index, item]))
 		btn(bottom, "Продать • %d ₽" % int(I.price(item) * 0.8), confirm_sale)
 
 func finish_menu():
@@ -1075,7 +1124,7 @@ func confirm_sale():
 	confirm.dialog_text = "Продать за %d ₽?" % int(I.price(item) * 0.8)
 	confirm.ok_button_text = "Продать"
 	confirm.cancel_button_text = "Отмена"
-	confirm.confirmed.connect(send.bind("flat:%d:0:sell:%s" % [n, item]))
+	confirm.confirmed.connect(send.bind("flat:%d:%d:sell:%s" % [n, flat.floor_index, item]))
 	confirm.visibility_changed.connect( func():
 		if not confirm.visible: confirm.queue_free())
 	confirm.popup_centered(Vector2i(420, 180))
@@ -1101,14 +1150,14 @@ func commit():
 	var op = "buy" if I.product(item) and not g.me.get("furniture", {}).has(item) else "place"
 	var factor = 100 if fine else 4
 	if fine: op = "finebuy" if op == "buy" else "fine"
-	var cmd = "flat:%d:0:%s:%s:%d:%d:%d" % [n, op, item, roundi(candidate[0] * factor), roundi(candidate[1] * factor), candidate[2]]
+	var cmd = "flat:%d:%d:%s:%s:%d:%d:%d" % [n, flat.floor_index, op, item, roundi(candidate[0] * factor), roundi(candidate[1] * factor), candidate[2]]
 	if op in ["buy", "finebuy"]:
 		preload("res://purchase.gd").ask(self, g, I.name_of(item), I.price(item), send.bind(cmd))
 	else: send(cmd)
 
 func floor_point(pos):
 	var eye = flat.camera.project_ray_origin(pos)
-	var hit = Plane(Vector3.UP, 0).intersects_ray(eye, flat.camera.project_ray_normal(pos))
+	var hit = Plane(Vector3.UP, flat.floor_y()).intersects_ray(eye, flat.camera.project_ray_normal(pos))
 	return Vector2(hit.x, hit.z) if hit != null else Vector2.ZERO
 
 func hit_segment(pos, p):
@@ -1129,7 +1178,7 @@ func hit_segment(pos, p):
 			snap = point.distance_to(p)
 			near = id
 		var h = 2.4 if high else 0.32
-		var hit = AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, h, r.size.y)).intersects_ray(eye, ray)
+		var hit = AABB(Vector3(r.position.x, flat.floor_y(), r.position.y), Vector3(r.size.x, h, r.size.y)).intersects_ray(eye, ray)
 		if hit != null and hit.distance_to(eye) < best:
 			best = hit.distance_to(eye)
 			hit_id = id
@@ -1194,7 +1243,7 @@ func tap(pos):
 	for k in flat.layout:
 		var r = I.bounds(k, flat.layout[k], flat.plan)
 		var height = {"runner": 0.06, "plant": 1.5, "bath": 1.1, "switcher": 1.5, "mirror": 2, "pc": 1.65, "art": 2, "hood": 2.4, "pendant": 2.48, "vacuum": 0.31, "fridge": 2.0, "shower": 2.36, "rug": 0.044, "mat": 0.045, "wc": 1.05, "stove": 1.08, "sink": 1.11, "bed": 0.85, "desk": 1.95, "shelf": 1.9, "lamp": 1.94, "low": 0.8, "table": 0.8}.get(I.base(k), 1.2)
-		var hit = AABB(Vector3(r.position.x, 1.72 if I.base(k) == "pendant" else 0.0, r.position.y), Vector3(r.size.x, 0.76 if I.base(k) == "pendant" else height, r.size.y)).intersects_ray(eye, ray)
+		var hit = AABB(Vector3(r.position.x, flat.floor_y() + (1.72 if I.base(k) == "pendant" else 0.0), r.position.y), Vector3(r.size.x, 0.76 if I.base(k) == "pendant" else height, r.size.y)).intersects_ray(eye, ray)
 		if hit != null and (found == "" or I.base(found) in I.MATS or (I.base(k) not in I.MATS and eye.distance_to(hit) < distance)):
 			distance = eye.distance_to(hit)
 			found = k
@@ -1287,14 +1336,13 @@ func move_family(dt):
 	var used = [flat.target]
 	for j in range(family_models.size()):
 		var actor = family_models[j]
-		if not actor.visible: continue
+		if not actor.get_meta("flat_placed", false): continue
 		var origin: Vector3 = actor.position
 		var task = {"Спит": "bed", "Готовит еду": "stove", "Умывается": "shower", "Убирает квартиру": "rug", "Кормит детей": "table"}.get(h.activity, "sofa") if j == 0 else ["desk", "table", "rug", "bed"][(slot + j) % 4]
 		var token = str([slot, task])
-		if actor.get_meta("task", "") != token:
+		if actor.get_meta("task", "") != token and absf(actor.position.y - (int(actor.get_meta("floor_level", 0)) * I.FLOOR_HEIGHT + 0.1)) < 0.05:
 			actor.set_meta("task", token)
-			var source = Vector2i(roundi(actor.position.x * 4), roundi(actor.position.z * 4))
-			var keys = flat.layout.keys()
+			var keys = flat.ground_layout.keys() + flat.top_layout.keys()
 			var choices = []
 			for k in keys:
 				if I.base(k) == task: choices.append(k)
@@ -1302,11 +1350,14 @@ func move_family(dt):
 				for offset in range(mini(5, keys.size())): choices.append(keys[(slot + j + offset) % keys.size()])
 			for k in choices:
 				if k in used: continue
-				var point = I.approach(flat.nav, k, flat.layout[k])
+				var level := int(flat.top_layout.has(k))
+				var level_layout: Dictionary = flat.top_layout if level else flat.ground_layout
+				var point = I.approach(flat.floor_nav[level], k, level_layout[k])
 				if point == null: continue
-				var path = flat.nav.get_id_path(source, Vector2i(point * 4))
+				var path = flat.route_for(actor.position, int(actor.get_meta("floor_level", 0)), point, level)
 				if path.is_empty(): continue
 				actor.set_meta("item", k)
+				actor.set_meta("route_floor", level)
 				actor.set_meta("route", path)
 				break
 		var item = actor.get_meta("item", "")
@@ -1316,13 +1367,15 @@ func move_family(dt):
 		used.append(item)
 		var route = actor.get_meta("route", [])
 		if not route.is_empty():
-			var cell = route[0]
-			var goal = Vector3(cell.x * 0.25, 0.1, cell.y * 0.25)
+			var goal: Vector3 = route[0]
 			var delta = goal - actor.position
-			if delta.length() < 0.02: route.pop_front()
+			if delta.length() < 0.02:
+				route.pop_front()
+				if route.is_empty(): actor.set_meta("floor_level", actor.get_meta("route_floor", 0))
 			else:
 				actor.rotation.y = atan2(delta.x, delta.z)
 				actor.position = actor.position.move_toward(goal, dt * 1.6)
+			actor.visible = absf(actor.position.y - (flat.floor_y() + 0.1)) <= I.FLOOR_HEIGHT * 0.52
 		elif flat.models.has(item):
 			var delta = flat.models[item].position - actor.position
 			actor.rotation.y = atan2(delta.x, delta.z)

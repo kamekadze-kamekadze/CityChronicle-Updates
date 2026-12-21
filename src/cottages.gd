@@ -35,7 +35,7 @@ static func create(g, parent, index, rec):
 	var levels = 2 if rec.get("upper", false) else 1
 	var width = 4.6 + rec.tiles.count("1") * 0.011
 	var color = ["c77b59", "579797", "cf9750", "899dc0"][index]
-	if levels == 1:
+	if levels == 1 or not Shell.visual_upper(rec).is_empty():
 		Shell.add(root, rec, color)
 	else:
 		for storey in range(levels):
@@ -95,7 +95,7 @@ func sync(g):
 		if id != "" and M.Residents.status(g.latest.me, int(id), int(g.latest.minutes))[1] == "Дома": resting[int(id)] = true
 	for i in range(4):
 		var rec = g.latest.get("estate", {}).get(str(30 + i), {})
-		var stamp = str([g.citizen_style(int(rec.lease.tenant)) if rec.get("lease", {}).has("tenant") else 0, rec.get("tiles", ""), rec.get("upper", false), rec.get("extras", {}), rec.get("facade_openings", {}), rec.get("lease", {}).get("tenant", "")])
+		var stamp = str([g.citizen_style(int(rec.lease.tenant)) if rec.get("lease", {}).has("tenant") else 0, rec.get("tiles", ""), rec.get("upper", false), rec.get("extras", {}), rec.get("facade_openings", {}), rec.get("upper_tiles", ""), rec.get("stair", ""), rec.get("upper_facade_openings", {}), rec.get("lease", {}).get("tenant", "")])
 		if stamps.get(i, "") == stamp:
 			if roots[i].has_node("Resident"): roots[i].get_node("Resident").visible = resting.has(int(rec.lease.tenant))
 			continue
