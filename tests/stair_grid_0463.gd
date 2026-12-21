@@ -15,6 +15,7 @@ func check(ok: bool, what: String) -> void:
 
 func run() -> void:
 	var camera_view = Preview.new()
+	camera_view.high_detail = true
 	camera_view.size = Vector2(480, 300)
 	root.add_child(camera_view)
 	await process_frame
@@ -41,9 +42,15 @@ func run() -> void:
 			camera_view.tap_origin = p
 			camera_view._finish_tap(p)
 	check(points.size() == 6 and points.count(Vector2i(7, 3)) == 6, "grid picks same cell through zoom and yaw")
+	camera_view.size = Vector2(768, 300)
+	await process_frame
+	var before_threshold: int = camera_view.viewport.size.x
+	camera_view.size = Vector2(769, 300)
+	await process_frame
+	check(camera_view.viewport.size.x >= before_threshold, "adding one pixel does not halve viewport resolution")
 	camera_view.size = Vector2(1920, 1200)
 	await process_frame
-	check(camera_view.viewport.size.x <= 768 and camera_view.viewport.size.y <= 512, "large previews have bounded raster cost")
+	check(camera_view.viewport.size.x <= 1024 and camera_view.viewport.size.y <= 640, "large previews have bounded raster cost")
 	check(camera_view.viewport.get_instance_id() == a, "resizing and camera changes reuse viewport")
 	camera_view.size = Vector2(480, 300)
 	await process_frame

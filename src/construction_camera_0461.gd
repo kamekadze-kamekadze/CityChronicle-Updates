@@ -1,4 +1,4 @@
-extends SubViewportContainer
+extends Control
 ## Local building preview; pointer gestures never emit a purchase or an edit.
 
 signal cell_selected(cell: Vector2i)
@@ -9,11 +9,13 @@ const MIN_DISTANCE := 4.0
 const MAX_DISTANCE := 30.0
 const CENTER := Vector3(7.5, 0.0, 1.0)
 const GRID_SHADER := preload("res://stair_grid_0463.gdshader")
-# Keep the phone-sized canvas native; cap only unusually large preview surfaces.
-const MAX_GRID_SIZE := Vector2(768, 512)
+# A continuous cap avoids the old 768 → 384 pixel cliff on a 1 px resize.
+const MAX_GRID_SIZE := Vector2(1024, 640)
+const MAX_LOT_GRID_SIZE := Vector2(768, 512)
 const GRID_TILE_TOP := 0.025
 const LOT_TOP := -0.095
 
+var high_detail := false
 var target := CENTER
 var yaw := 0.65
 var distance := 16.0
@@ -22,6 +24,7 @@ var top := false
 var inspecting := false
 var camera := Camera3D.new()
 var viewport := SubViewport.new()
+var surface := TextureRect.new()
 var blocks := MultiMeshInstance3D.new()
 var fingers: Dictionary = {}
 var pointer_drag := false
@@ -44,13 +47,20 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(220, 196)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	stretch = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	# The editor owns all gestures; the SubViewport is only a drawing surface.
 	viewport.gui_disable_input = true
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	viewport.msaa_3d = Viewport.MSAA_2X if high_detail else Viewport.MSAA_DISABLED
 	add_child(viewport)
+	surface.name = "PreviewImage"
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surface.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	surface.stretch_mode = TextureRect.STRETCH_SCALE
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(surface)
+	surface.texture = viewport.get_texture()
 	var backdrop := WorldEnvironment.new()
 	backdrop.environment = Environment.new()
 	backdrop.environment.background_mode = Environment.BG_COLOR
@@ -80,21 +90,28 @@ func _ready() -> void:
 	var ghost := StandardMaterial3D.new()
 	ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ghost.vertex_color_use_as_albedo = true
-	ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	overlay_mesh.material = ghost
 	overlay.mesh = overlay_mesh
 	stair_overlay.multimesh = overlay
 	visibility_changed.connect(_preview_visibility)
 	resized.connect(_fit_render_target)
+	get_viewport().size_changed.connect(_fit_render_target)
 	_fit_render_target()
 	_rebuild()
 	_sync()
 
 func _fit_render_target() -> void:
-	var ratio := maxf(size.x / MAX_GRID_SIZE.x, size.y / MAX_GRID_SIZE.y)
-	var desired := maxi(1, ceili(ratio))
-	if stretch_shrink != desired:
-		stretch_shrink = desired
+	# Window/container layout can finish after the preview begins leaving the tree.
+	var parent_viewport := get_viewport()
+	if not is_inside_tree() or not is_instance_valid(parent_viewport):
+		return
+	var transform := parent_viewport.get_final_transform() * get_global_transform_with_canvas()
+	var physical := size * transform.get_scale().abs().max(Vector2.ONE)
+	var limit := MAX_GRID_SIZE if high_detail else MAX_LOT_GRID_SIZE
+	var ratio := maxf(1.0, maxf(physical.x / limit.x, physical.y / limit.y))
+	var desired := Vector2i((physical / ratio).round()).max(Vector2i(2, 2))
+	if viewport.size != desired:
+		viewport.size = desired
 	_request_frame()
 
 
@@ -352,8 +369,8 @@ func _update_stairs() -> void:
 		var cell: Vector2i = stair_cells[i]
 		var y := float(i) / float(maxi(1, stair_cells.size() - 1)) * FLOOR_HEIGHT
 		route.append(Vector3(float(cell.x) + 0.5, y + 0.07, float(cell.y) + 0.5))
-	var body := Color(stair_color, 0.67)
-	var rails := Color(stair_color.lightened(0.32), 0.8)
+	var body := stair_color.darkened(0.10)
+	var rails := stair_color.lightened(0.32)
 	for i in range(route.size() - 1):
 		var a := route[i]
 		var b := route[i + 1]
@@ -373,7 +390,7 @@ func _update_stairs() -> void:
 		for side in [-0.13, 0.13]:
 			_beam(items, arrow, arrow - flat * 0.15 + perpendicular * float(side), 0.046, arrow_color)
 	if not route.is_empty():
-		_box(items, route.front(), Vector3(0.86, 0.08, 0.86), Color("ffce70", 0.80))
+		_box(items, route.front(), Vector3(0.86, 0.08, 0.86), Color("ffce70"))
 		_box(items, route.back(), Vector3(0.86, 0.10, 0.86), rails)
 	_apply_mesh(stair_overlay.multimesh, items)
 

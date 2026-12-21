@@ -126,6 +126,22 @@ func run() -> void:
 		print("FAIL market refresh discards the open staircase draft")
 		quit(1)
 		return
+	var fixed := button(estate, "Отменить установку")
+	if fixed == null or not estate.staircase_footer.is_ancestor_of(fixed) or estate.property_scroll.is_ancestor_of(fixed):
+		print("FAIL staircase actions are not pinned outside the full property scroll")
+		quit(1)
+		return
+	for _cycle in 3:
+		editor.place_anchor(Vector2i(7, 5))
+		fixed.pressed.emit()
+		await process_frame
+		if estate.staircase_footer.get_child_count() != 0 or estate.upper_editing or game.me.cash != funds or not game.queue.is_empty():
+			print("FAIL cancel leaked a toolbar, sent payment or failed to return to construction")
+			quit(1)
+			return
+		estate.upper_editor()
+		editor = estate.body.get_child(0)
+		fixed = button(estate, "Отменить установку")
 	print("METRIC headless estate nodes ", nodes_before, " -> ", nodes_after, "; static memory (bytes) ", memory_before, " -> ", memory_after)
 	print("PASS property preview: 100 yard toggles, 100 angles, 100 combined runs; stable viewport, texture, camera and shell")
 	quit()

@@ -14,6 +14,7 @@ const HouseShell = preload("res://cottage_shell_046.gd")
 var house_preview: SubViewportContainer
 var property_scroll: ScrollContainer
 var property_strip: VBoxContainer
+var staircase_footer: VBoxContainer
 var finish_actions: HFlowContainer
 var finish_title: Label
 var compare_button: Button
@@ -90,6 +91,10 @@ func launch(game, room = 0, inside = false):
 	# The real catalog is below the preview; pointer scroll never moves the camera.
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.theme = g.menu.theme
+	staircase_footer = VBoxContainer.new()
+	staircase_footer.name = "FixedStaircaseFooter"
+	staircase_footer.theme = g.menu.theme
+	split.add_child(staircase_footer)
 	body.add_theme_constant_override("separation", 8)
 	close_requested.connect(hide)
 	visibility_changed.connect( func():
@@ -800,7 +805,7 @@ func upper_editor():
 	body.add_child(editor)
 	editor.back.connect(refresh)
 	editor.requested.connect(order_upper.bind(n, int(record.get("construction_revision", 0))))
-	editor.configure(ground, layout, int(g.me.cash), record.get("upper_tiles", ""), record.get("stair", ""))
+	editor.configure(ground, layout, int(g.me.cash), record.get("upper_tiles", ""), record.get("stair", ""), staircase_footer)
 
 func order_upper(mask: String, staircase: String, address: int, revision: int):
 	if n != address or not mine(address) or awaiting >= 0 or g.moving() or not g.queue.is_empty(): return

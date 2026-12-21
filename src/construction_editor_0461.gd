@@ -32,6 +32,11 @@ var undo_button: Button
 var redo_button: Button
 var preview: Control
 var camera_row: HFlowContainer
+var stair_action_row: HFlowContainer
+var rotate_left_button: Button
+var rotate_right_button: Button
+var stair_confirm_button: Button
+var stair_cancel_button: Button
 var switching: Button
 var stair_panel: ScrollContainer
 var stair_tools: HFlowContainer
@@ -48,7 +53,7 @@ var placing := true
 var projected: Array[Vector2i] = []
 
 
-func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: String = "", staircase: String = "") -> void:
+func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: String = "", staircase: String = "", fixed_actions: Control = null) -> void:
 	lower = lower_plan.duplicate(true)
 	lower_objects = layout.duplicate(true)
 	cash = budget
@@ -84,6 +89,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	workspace.add_theme_constant_override("separation", 8)
 	add_child(workspace)
 	preview = Preview.new()
+	preview.high_detail = true
 	workspace.add_child(preview)
 	stair_panel = ScrollContainer.new()
 	stair_panel.custom_minimum_size = Vector2(246, 225)
@@ -93,6 +99,19 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stair_panel.add_child(sidebar)
 	preview.set_floor(0 if stairs_mode else 1)
+	# The estate window pins these outside its outer scroll; standalone editors keep
+	# the row directly below the workspace, outside the independently scrolling catalog.
+	stair_action_row = HFlowContainer.new()
+	stair_action_row.name = "StairPlacementActions"
+	stair_action_row.add_theme_constant_override("h_separation", 8)
+	var action_parent := fixed_actions if is_instance_valid(fixed_actions) else self
+	action_parent.add_child(stair_action_row)
+	if action_parent != self:
+		tree_exiting.connect(_remove_external_stair_actions)
+	rotate_left_button = _stair_rotation_button(false)
+	rotate_right_button = _stair_rotation_button(true)
+	stair_confirm_button = _action(stair_action_row, "Подтвердить установку", confirm)
+	stair_cancel_button = _action(stair_action_row, "Отменить установку", cancel_stair_installation)
 	var tools_row := HBoxContainer.new()
 	add_child(tools_row)
 	camera_row = HFlowContainer.new()
@@ -110,12 +129,9 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	corner_card = _stair_card(true, "Угловая", "Поворот на 90°")
 	stair_tools = HFlowContainer.new()
 	sidebar.add_child(stair_tools)
-	_action(stair_tools, "Повернуть влево", rotate_stair.bind(-1))
-	_action(stair_tools, "Повернуть вправо", rotate_stair.bind(1))
 	_action(stair_tools, "Изменить направление", reverse_stair)
 	_action(stair_tools, "Сменить угол", flip_corner)
 	move_button = _action(stair_tools, "Переместить", begin_move)
-	_action(stair_tools, "Отменить установку", reset_stair)
 	stair_hint = _line(15, sidebar)
 	preview.cell_selected.connect(place_anchor)
 	var history := HBoxContainer.new()
@@ -131,6 +147,12 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	_layout_mode()
 	repaint()
 
+func _remove_external_stair_actions() -> void:
+	if not is_instance_valid(stair_action_row):
+		return
+	stair_action_row.hide()
+	stair_action_row.queue_free()
+
 func _line(font_size: int, parent: Control = self) -> Label:
 	var line := Label.new()
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -144,6 +166,16 @@ func _action(parent: Control, caption: String, handler: Callable) -> Button:
 	if parent != grid: button.custom_minimum_size.y = 48
 	button.pressed.connect(handler)
 	parent.add_child(button)
+	return button
+
+func _stair_rotation_button(right: bool) -> Button:
+	var label := "Вправо" if right else "Влево"
+	var button := _action(stair_action_row, label, rotate_stair.bind(1 if right else -1))
+	button.tooltip_text = "Повернуть лестницу %s на 90°" % label.to_lower()
+	var image := Image.new()
+	var transform := "" if right else ' transform="translate(24 0) scale(-1 1)"'
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path%s d="M4 18a8 8 0 1 1 15.5-4M14 13l5.5 2 1.5-5.5" fill="none" stroke="#8fe0ca" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' % transform)
+	button.icon = ImageTexture.create_from_image(image)
 	return button
 
 func _stair_card(corner: bool, title: String, description: String) -> Button:
@@ -162,6 +194,8 @@ func _layout_mode() -> void:
 	grid.visible = not preview.visible
 	camera_row.visible = preview.visible
 	switching.text = "К сетке" if preview.visible else "3D-вид"
+	stair_action_row.visible = edit_stair
+	commit_button.visible = not edit_stair
 	stair_panel.visible = edit_stair
 	stair_catalog.visible = edit_stair
 	stair_tools.visible = edit_stair
@@ -249,6 +283,13 @@ func _reproject() -> void:
 			for i in range(1, route.size() - 1): mask[route[i]] = "0"
 	_layout_mode()
 	repaint()
+
+func cancel_stair_installation() -> void:
+	if stair_locked or not stairs_mode or is_instance_valid(confirm_dialog):
+		return
+	reset_stair()
+	# Return to the property construction screen, without dispatching a command.
+	back.emit()
 
 func reset_stair() -> void:
 	if stair_locked or (route.is_empty() and projected.is_empty()): return
@@ -377,6 +418,7 @@ func repaint() -> void:
 	if selecting_position and not route.is_empty(): status.text = "Выберите новое место для начала лестницы."
 	status.modulate = Color("9ee8cc") if error.is_empty() and not selecting_position else Color("ffd39a")
 	commit_button.disabled = not error.is_empty() or selecting_position
+	stair_confirm_button.disabled = commit_button.disabled
 	undo_button.disabled = undo_states.is_empty()
 	redo_button.disabled = redo_states.is_empty()
 	preview.set_plan(ground, mask, path_cells, geometry_valid, stair_tint)
