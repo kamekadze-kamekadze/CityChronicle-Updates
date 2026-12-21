@@ -1,6 +1,8 @@
 extends SubViewportContainer
 ## Local building preview; pointer gestures never emit a purchase or an edit.
 
+signal cell_selected(cell: Vector2i)
+
 const Lots = preload("res://lots.gd")
 const FLOOR_HEIGHT := 2.6
 const MIN_DISTANCE := 4.0
@@ -22,6 +24,16 @@ var ground_mask := ""
 var upper_mask := ""
 var stair_cells: Array = []
 var draft_ok := true
+var placement_enabled := false
+var tap_finger := -1
+var tap_origin := Vector2.ZERO
+var tap_mouse := false
+var tap_possible := false
+var stair_color := Color("e2ac66")
+var stair_overlay := MultiMeshInstance3D.new()
+var context_walls: Dictionary = {}
+var context_items: Array[Rect2] = []
+
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(220, 196)
@@ -54,6 +66,18 @@ func _ready() -> void:
 	box.material = mat
 	mm.mesh = box
 	blocks.multimesh = mm
+	viewport.add_child(stair_overlay)
+	var overlay := MultiMesh.new()
+	overlay.transform_format = MultiMesh.TRANSFORM_3D
+	overlay.use_colors = true
+	var overlay_mesh := BoxMesh.new()
+	var ghost := StandardMaterial3D.new()
+	ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ghost.vertex_color_use_as_albedo = true
+	ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay_mesh.material = ghost
+	overlay.mesh = overlay_mesh
+	stair_overlay.multimesh = overlay
 	visibility_changed.connect(_preview_visibility)
 	_rebuild()
 	_sync()
@@ -62,6 +86,7 @@ func _preview_visibility() -> void:
 	if not is_visible_in_tree():
 		fingers.clear()
 		pointer_drag = false
+		tap_possible = false
 	else:
 		_sync()
 
@@ -130,30 +155,72 @@ func touch_up(index: int) -> void:
 	fingers.erase(index)
 
 func _input(event: InputEvent) -> void:
-	# A finger or pointer can leave the drawing rectangle before release.
-	if event is InputEventScreenTouch and not event.pressed: touch_up(event.index)
-	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	# Releases reach us even if the finger leaves the preview.
+	if event is InputEventScreenTouch and not event.pressed and fingers.has(event.index):
+		if event.index == tap_finger and not event.canceled:
+			_finish_tap(get_global_transform_with_canvas().affine_inverse() * event.position)
+		touch_up(event.index)
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and pointer_drag:
 		pointer_drag = false
+		if tap_mouse: _finish_tap(get_global_transform_with_canvas().affine_inverse() * event.position)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed: touch_down(event.index, event.position)
+		if event.pressed:
+			touch_down(event.index, event.position)
+			tap_possible = fingers.size() == 1
+			tap_finger = event.index
+			tap_origin = event.position
 		else: touch_up(event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
-		touch_motion(event.index, event.position)
+		if tap_origin.distance_to(event.position) > 9.0: tap_possible = false
+		if not tap_possible or not placement_enabled: touch_motion(event.index, event.position)
 		accept_event()
 	elif event is InputEventMouseButton and fingers.is_empty() and event.device != InputEvent.DEVICE_ID_EMULATION:
 		match event.button_index:
-			MOUSE_BUTTON_LEFT: pointer_drag = event.pressed
+			MOUSE_BUTTON_LEFT:
+				pointer_drag = event.pressed
+				if event.pressed:
+					tap_mouse = true
+					tap_possible = true
+					tap_origin = event.position
 			MOUSE_BUTTON_WHEEL_UP:
 				if event.pressed: zoom(0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed: zoom(1.14)
 		accept_event()
 	elif event is InputEventMouseMotion and pointer_drag and fingers.is_empty() and event.device != InputEvent.DEVICE_ID_EMULATION:
-		pan(event.relative)
+		if tap_origin.distance_to(event.position) > 9.0: tap_possible = false
+		if not tap_possible or not placement_enabled: pan(event.relative)
 		accept_event()
+
+func _finish_tap(position: Vector2) -> void:
+	var select := tap_possible and placement_enabled and is_visible_in_tree() and tap_origin.distance_to(position) <= 9.0
+	tap_possible = false
+	if not select or not Rect2(Vector2.ZERO, size).has_point(position) or viewport.size.x <= 1 or viewport.size.y <= 1: return
+	var point := position * Vector2(viewport.size) / size
+	var hit = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
+	if hit is Vector3:
+		var cell := Vector2i(floori(hit.x), floori(hit.z))
+		if Lots.index(cell.x, cell.y) >= 0: cell_selected.emit(cell)
+
+func set_context(plan: Dictionary, layout: Dictionary) -> void:
+	context_walls = Lots.outline(plan) if plan.has("edges") and plan.has("tiles") else {}
+	context_items.clear()
+	if not layout.is_empty():
+		var interior = load("res://interior.gd")
+		for item in layout:
+			var placement: Variant = layout[item]
+			if placement is Array and placement.size() == 3 and interior.product(item):
+				context_items.append(interior.bounds(item, placement, plan))
+	_rebuild()
+
+func set_stair_tint(color: Color) -> void:
+	if stair_color == color: return
+	stair_color = color
+	_update_stairs()
+	_request_frame()
 
 func set_plan(ground: String, upper: String = "", stairs: Array = [], allowed: bool = true) -> void:
 	if ground_mask == ground and upper_mask == upper and stair_cells == stairs and draft_ok == allowed: return
@@ -192,16 +259,74 @@ func _rebuild() -> void:
 				if j >= 0 and mask[j] == "1": continue
 				_box(items, Vector3(x + float(d.x) * 0.46, y + 0.16, z + float(d.y) * 0.46),
 					Vector3(0.11 if d.x != 0 else 0.93, 0.36, 0.11 if d.y != 0 else 0.93), Color("9cb1ad"))
-	for i in stair_cells.size():
-		var cell: Vector2i = stair_cells[i]
-		var elevation := float(i) / float(maxi(1, stair_cells.size() - 1)) * FLOOR_HEIGHT
-		_box(items, Vector3(float(cell.x) + 0.5, elevation + 0.07, float(cell.y) + 0.5), Vector3(0.72, 0.13, 0.72), Color("e2ac66"))
-	var mesh := blocks.multimesh
+	if floor_index == 0:
+		for key: String in context_walls:
+			if context_walls[key] not in ["wall", "window", "door"]: continue
+			var axis := key.split(",")
+			if axis.size() != 3: continue
+			var horizontal := axis[0] == "h"
+			var point := Vector3(float(axis[1]) + (0.5 if horizontal else 0.0), 0.32, float(axis[2]) + (0.0 if horizontal else 0.5))
+			_box(items, point, Vector3(0.94 if horizontal else 0.09, 0.64, 0.09 if horizontal else 0.94), Color("65919d"))
+		for box in context_items:
+			var point := box.get_center()
+			_box(items, Vector3(point.x, 0.25, point.y), Vector3(box.size.x, 0.5, box.size.y), Color("a57259"))
+	_apply_mesh(blocks.multimesh, items)
+	_update_stairs()
+	_request_frame()
+
+func _apply_mesh(mesh: MultiMesh, items: Array) -> void:
 	mesh.instance_count = items.size()
 	for i in items.size():
 		mesh.set_instance_transform(i, items[i][0])
 		mesh.set_instance_color(i, items[i][1])
-	_request_frame()
+
+func _beam(items: Array, a: Vector3, b: Vector3, thickness: float, tint: Color) -> void:
+	var delta := b - a
+	if delta.length_squared() < 0.00001: return
+	var direction := delta.normalized()
+	var basis := Basis.looking_at(direction, Vector3.RIGHT if absf(direction.y) > 0.999 else Vector3.UP)
+	items.append([Transform3D(basis.scaled_local(Vector3(thickness, thickness, delta.length())), (a + b) * 0.5), tint])
+
+func _update_stairs() -> void:
+	if stair_overlay.multimesh == null: return
+	var items: Array = []
+	var route: Array[Vector3] = []
+	for i in stair_cells.size():
+		var cell: Vector2i = stair_cells[i]
+		var y := float(i) / float(maxi(1, stair_cells.size() - 1)) * FLOOR_HEIGHT
+		route.append(Vector3(float(cell.x) + 0.5, y + 0.07, float(cell.y) + 0.5))
+		var color := Color(stair_color, 0.4)
+		# Separate footprint and shaft marker: neither changes the floor model.
+		_box(items, Vector3(float(cell.x) + 0.5, 0.085, float(cell.y) + 0.5), Vector3(0.92, 0.025, 0.92), color)
+		if i > 0 and i < stair_cells.size() - 1:
+			var shaft_color := Color(stair_color, 0.6)
+			for offset in [-0.45, 0.45]:
+				_box(items, Vector3(cell.x + 0.5 + offset, FLOOR_HEIGHT + 0.025, cell.y + 0.5), Vector3(0.045, 0.025, 0.89), shaft_color)
+				_box(items, Vector3(cell.x + 0.5, FLOOR_HEIGHT + 0.027, cell.y + 0.5 + offset), Vector3(0.89, 0.025, 0.045), shaft_color)
+	var body := Color(stair_color, 0.67)
+	var rails := Color(stair_color.lightened(0.32), 0.8)
+	for i in range(route.size() - 1):
+		var a := route[i]
+		var b := route[i + 1]
+		var flat := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+		var perpendicular := Vector3(-flat.z, 0.0, flat.x)
+		for step in 4:
+			var at := a.lerp(b, float(step) / 4.0)
+			_box(items, at, Vector3(0.28, 0.15, 0.72) if absf(flat.x) > 0.5 else Vector3(0.72, 0.15, 0.28), body)
+		for side in [-0.39, 0.39]:
+			var base := perpendicular * float(side)
+			var post := Vector3.UP * 0.78
+			_beam(items, a + base, a + base + post, 0.045, rails)
+			_beam(items, a + base + post, b + base + post, 0.052, rails)
+		var arrow := a.lerp(b, 0.73) + Vector3.UP * 0.2
+		var arrow_color := Color("e4fff0")
+		_beam(items, arrow - flat * 0.32, arrow, 0.046, arrow_color)
+		for side in [-0.13, 0.13]:
+			_beam(items, arrow, arrow - flat * 0.15 + perpendicular * float(side), 0.046, arrow_color)
+	if not route.is_empty():
+		_box(items, route.front(), Vector3(0.86, 0.08, 0.86), Color("ffce70", 0.80))
+		_box(items, route.back(), Vector3(0.86, 0.10, 0.86), rails)
+	_apply_mesh(stair_overlay.multimesh, items)
 
 func _request_frame() -> void:
 	if is_inside_tree() and is_visible_in_tree(): viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
