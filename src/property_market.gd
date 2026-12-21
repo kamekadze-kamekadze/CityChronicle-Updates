@@ -141,6 +141,22 @@ static func sync_facade(p: Dictionary, world: Dictionary) -> void:
 	rec[field] = facade
 	advance_construction(rec, world)
 
+static func walkable_ground(nav: AStarGrid2D) -> Dictionary:
+	var start := Vector2i(nav.get_meta("entry", Lots.ENTRY) * 4)
+	if not nav.region.has_point(start) or nav.is_point_solid(start): return {}
+	var seen := {start: true}
+	var open: Array[Vector2i] = [start]
+	while not open.is_empty():
+		var point: Vector2i = open.pop_back()
+		# Interior allows diagonals only when both side cells are open, so
+		# cardinal flood fill has the same reachability as its paths.
+		for delta in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = point + delta
+			if seen.has(next) or not nav.region.has_point(next) or nav.is_point_solid(next): continue
+			seen[next] = true
+			open.append(next)
+	return seen
+
 static func build_upper(p: Dictionary, n: int, world: Dictionary, bits: String, stair_csv: String) -> String:
 	var id := str(n)
 	var second := str(n + 100)
@@ -168,20 +184,29 @@ static func build_upper(p: Dictionary, n: int, world: Dictionary, bits: String, 
 	if not err.is_empty(): return err
 	var cost := Construction.price(bits, old)
 	if p.cash < cost: return "Недостаточно денег"
-	# Validate continuous ground approach at the same resolution as the room actor.
+	# Validate the exact post-purchase grid, not its pre-stairs geometry.
+	# Keep the stored ground plan unmodified until all checks have passed.
 	var interior = load("res://interior.gd")
-	var nav: AStarGrid2D = interior.grid(n, ground_layout, lower)
-	var landing: Vector2 = Vector2(Construction.route(stair_csv).front()) + Vector2(0.5, 0.5)
-	var at := Vector2i(landing * 4)
-	var origin := Vector2i(nav.get_meta("entry", Lots.ENTRY) * 4)
-	if not nav.region.has_point(at) or nav.is_point_solid(at) or nav.get_id_path(origin, at).is_empty():
-		return "Оставьте проход от входа к лестнице"
+	var lower_after: Dictionary = lower.duplicate(true)
+	lower_after.stair = stair_csv
+	err = interior.accessible(n, ground_layout, lower_after)
+	if not err.is_empty(): return err
+	if old.is_empty():
+		var before := walkable_ground(interior.grid(n, ground_layout, lower))
+		var after := walkable_ground(interior.grid(n, ground_layout, lower_after))
+		var stairs := Construction.route(stair_csv)
+		for i in rec.tiles.length():
+			if rec.tiles[i] != "1": continue
+			var cell: Vector2i = Lots.cell(i)
+			if cell in stairs: continue
+			var center := cell * 4 + Vector2i(2, 2)
+			if before.has(center) and not after.has(center): return "Лестница перекрывает проход в помещение первого этажа"
 	var updated: Dictionary = Construction.plan_upper(bits, stair_csv) if old.is_empty() else upper.duplicate(true)
 	updated.tiles = bits
 	if not old.is_empty():
 		for edge in updated.edges:
 			if Lots.edge(upper, edge) == 1 and Lots.edge(updated, edge) == 2: return "Не расширяйте через окно или перегородку"
-	lower.stair = stair_csv
+	p.plans[id] = lower_after
 	p.plans[second] = updated
 	if not p.has("layouts"): p.layouts = {}
 	if not p.layouts.has(second): p.layouts[second] = {}

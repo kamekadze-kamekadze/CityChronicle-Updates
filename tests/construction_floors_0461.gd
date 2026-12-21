@@ -109,5 +109,25 @@ func _initialize() -> void:
 	request(OWNER, "estate:list:30")
 	var renter := request(GUEST, "estate:rent:30")
 	check(renter.me.get("plans", {}).get("130", {}).get("tiles") == slabs and renter.me.get("plans", {}).get("30", {}).get("stair") == straight, "renter gets supported geometry without owner's furniture")
+	# The far room and inner stair foot were accessible before purchase, but
+	# installing this staircase would eat the one-cell-wide connecting hall.
+	var narrow: String = bits([
+		Vector2i(5,5), Vector2i(6,5), Vector2i(7,5), Vector2i(7,4),
+		Vector2i(7,3), Vector2i(7,2), Vector2i(7,1), Vector2i(8,1), Vector2i(8,2)
+	])
+	var plot: Dictionary = request(OWNER, "estate:land:31").estate["31"]
+	plot = request(OWNER, "estate:plot_checked:31:%d:%s" % [plot.construction_revision, narrow]).estate["31"]
+	var guard_rev := int(plot.construction_revision)
+	var guard_cash := int(host.world.players[OWNER].cash)
+	var disconnected_foot := route_string([Vector2i(7,1), Vector2i(7,2), Vector2i(7,3), Vector2i(7,4), Vector2i(7,5)])
+	var reverse_route := route_string([Vector2i(7,5), Vector2i(7,4), Vector2i(7,3), Vector2i(7,2), Vector2i(7,1)])
+	for candidate in [
+		[bits([Vector2i(6,5), Vector2i(7,5)]), disconnected_foot],
+		[bits([Vector2i(7,1), Vector2i(8,1)]), reverse_route]
+	]:
+		var rejection: Dictionary = request(OWNER, "estate:upper_checked:31:%d:%s:%s" % [guard_rev, candidate[0], candidate[1]])
+		check(not rejection.estate["31"].has("upper") and int(rejection.estate["31"].construction_revision) == guard_rev
+			and not rejection.me.plans["31"].has("stair") and int(rejection.me.cash) == guard_cash,
+			"stairs cannot sever approach or trap lower rooms: " + rejection.me.msg)
 	if failed == 0: print("PASS authoritative two-storey construction")
 	quit(failed)
