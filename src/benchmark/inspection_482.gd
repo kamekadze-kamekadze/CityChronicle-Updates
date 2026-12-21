@@ -24,8 +24,8 @@ const CAMERAS := {
 	"taxi_rear":["taxi",Vector3(0,0.72,-0.2),Vector3(3.3,1.34,-4.33)],
 	"taxi_wheel":["taxi",Vector3(0.93,0.34,1.45),Vector3(1.17,0.21,0.24)],
 	"taxi_light":["taxi",Vector3(0.69,0.72,2.21),Vector3(0.56,0.12,1.16)],
-	"taxi_driver":["taxi",Vector3(-0.08,0.89,1.12),Vector3(-0.34,0.25,-0.89)],
-	"taxi_passenger":["taxi",Vector3(0.02,0.92,1.1),Vector3(0.42,0.26,-0.94)],
+	"taxi_driver":["taxi",Vector3(-0.19,0.94,1.02),Vector3(-0.215,0.258,-0.733)],
+	"taxi_passenger":["taxi",Vector3(0.07,1.04,0.46),Vector3(0.27,0.148,-1.11)],
 	"apartment_eye":["apartment",Vector3(-3.4,1.25,0.35),Vector3(2.0,0.36,3.08)],
 	"living_detail":["apartment",Vector3(-4.08,0.76,1.45),Vector3(1.01,0.43,1.13)],
 }

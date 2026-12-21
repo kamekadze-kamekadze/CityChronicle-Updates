@@ -98,6 +98,7 @@ var bottom_panel := VBoxContainer.new()
 var last_device := -10.0
 var photo_original_fov := 49.0
 var capturing := false
+var preview_switch_ms := 0.0
 var comparison_generation := CURRENT_GENERATION
 var elapsed_load_ms := {}
 var is_limits := false
@@ -586,6 +587,8 @@ func _lights():
 		mode_flags.arch.set_lighting(assets.apartment,_in_apartment() and interior_lamps, day if _in_apartment() else 0.0)
 	for light in LabLight.fixture_order(lights,target):
 		if not is_instance_valid(light): continue
+		var support := light.get_parent() as Node3D
+		if support != null and not support.is_visible_in_tree(): continue
 		var inside := light.global_position.z < -38
 		var in_cafe: bool = light.is_in_group("benchmark_cafe_light") or assets.has("cafe") and assets.cafe.is_ancestor_of(light)
 		if "Window" in str(light.name) or LabLight.is_vehicle(light):
@@ -619,13 +622,15 @@ func _visibility():
 
 func set_target(name: String) -> bool:
 	if not TARGETS.has(name) or not _has_target(name): return false
+	var since := Time.get_ticks_usec()
+	var cafe_changed := (name == "cafe_inner") != (scene_name == "cafe_inner")
 	if is_instance_valid(old_model) and _target_asset(name) != comparison_id: _drop_legacy()
 	scene_name = name
 	pick_target.select(TARGETS.find(name))
 	for key in assets:
 		assets[key].position = originals[key]
 	_visibility()
-	if mode_flags.arch != null and assets.has("cafe"):
+	if cafe_changed and mode_flags.arch != null and assets.has("cafe"):
 		mode_flags.arch.set_cafe_cutaway(assets.cafe,name=="cafe_inner")
 		if name == "cafe_inner":
 			for node in assets.cafe.get_children():
@@ -647,11 +652,11 @@ func set_target(name: String) -> bool:
 		"bus":
 			target = POS.bus + Vector3(0,1.45,0); view_axis = Vector3(8,3.8,10.5)
 		"bus_inner":
-			target = POS.bus + Vector3(0,1.4,-1); view_axis = Vector3(0.0,0.2,4.4)
+			target = POS.bus + Vector3(-0.12,1.6,4.58); view_axis = Vector3(0.27,0.29,-7.87)
 		"taxi":
 			target = POS.taxi + Vector3(0,0.76,0); view_axis = Vector3(-4.2,2.0,3.0)
 		"taxi_inner":
-			target = POS.taxi + Vector3(-0.27,0.96,0.87); view_axis = Vector3(0.59,0.19,-0.43)
+			target = POS.taxi + Vector3(-0.19,0.94,1.02); view_axis = Vector3(-0.215,0.258,-0.733)
 		"actor":
 			target = POS.actor + Vector3(0,0.95,0); view_axis = Vector3(0.36,0.22,3.2)
 		"face":
@@ -673,8 +678,11 @@ func set_target(name: String) -> bool:
 	orbit_range = view_axis.length()
 	orbit_azimuth = atan2(view_axis.x,view_axis.z)
 	orbit_elevation = asin(view_axis.normalized().y)
+	if mode_flags.arch != null and assets.has("apartment") and mode_flags.arch.has_method("set_apartment_view"):
+		mode_flags.arch.set_apartment_view(assets.apartment,name == "apartment_eye")
 	_time(selected_clock)
 	_place_camera()
+	preview_switch_ms = float(Time.get_ticks_usec() - since) / 1000.0
 	return true
 
 func _place_camera():
@@ -931,6 +939,7 @@ func _process(dt: float):
 				stage_data = {"name":stages[stage],"profile":preset,"model":model_version(),"frames":PackedFloat64Array(),"quality":quality.duplicate()}
 				var desired: String = stages[stage]
 				if not set_target(desired): set_target("street")
+				stage_data["camera_switch_cpu_ms"] = preview_switch_ms
 				base_azimuth = orbit_azimuth
 				if stages.size()>1 and stage >= 7:
 					interior_lamps = stage != 6
@@ -938,7 +947,9 @@ func _process(dt: float):
 				elif stages.size()>1:
 					interior_lamps = false
 					_time(2)
-			if stage_time > 0.75:
+			if stage_time <= 0.75:
+				stage_data["warmup_max_frame_ms"] = maxf(float(stage_data.get("warmup_max_frame_ms",0.0)),elapsed_ms)
+			else:
 				orbit_azimuth = base_azimuth + sin(stage_time * 0.30) * 0.42
 				_place_camera()
 				if elapsed_ms>0.0 and measured.size()<Bench.MAX_SAMPLES:
