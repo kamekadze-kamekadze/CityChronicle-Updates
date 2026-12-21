@@ -18,11 +18,11 @@ var doing = ""
 var return_spot = null
 var timer = 0.0
 var dust_root: Node3D
-var fixture_lights: Node3D
+var built_in_lights := []
 var dust_count := -1
 var last_lighting := []
 var last_daylight := -1
-var was_lit := false
+var last_light_mix := -1.0
 var sun: DirectionalLight3D
 signal used
 signal arrived(index)
@@ -101,6 +101,7 @@ func setup(g, n, finish, live):
 		target = ""
 		timer = 0.0
 	last_lighting = []
+	built_in_lights.clear()
 	last_daylight = -1
 	dust_count = -1
 	scoped_shadows()
@@ -144,18 +145,17 @@ func setup(g, n, finish, live):
 	if not plan.has("tiles"): block(width * 0.5, - 0.22, mid, width + 0.24, 0.44, depth + 0.24, "705648")
 	if not plan.has("tiles"): block(width * 0.5, - 0.33, mid, width + 0.42, 0.17, depth + 0.42, "d4c6ab")
 	construct(width, paint, finish)
-	var level = int(g.me.get("lighting", 0)) if live else 0
 	for x in ([] if plan.has("tiles") else [1.3, width - 1.4]):
 		panel(rear, x, 1.81, -3.86, 0.24, 0.48, 0.08, "674631")
-		panel(rear, x, 1.88, -3.75, 0.39, 0.27, 0.23, "fff0bc" if level else "d5b690")
-		if level: glow(Vector3(x, 1.85, -3.3), 3.8, 0.85)
+		var shade = panel(rear, x, 1.88, -3.75, 0.39, 0.27, 0.23, "d5b690")
+		if live: add_built_in(shade, Vector3(x, 1.77, -3.5), 3.8, 0.95, 1)
 	for x in ([] if plan.has("tiles") else [width * 0.28, width * 0.74]):
 		var z = mid + 0.75
 		game.block(solid_walls, Vector3(x, 2.42, z), Vector3(0.15, 0.12, 0.15), "473633", true)
 		game.block(solid_walls, Vector3(x, 2.27, z), Vector3(0.045, 0.25, 0.045), "8c6742", true)
 		game.block(solid_walls, Vector3(x, 2.12, z), Vector3(0.85, 0.18, 0.85), "bf895a", true)
-		game.block(solid_walls, Vector3(x, 2.01, z), Vector3(0.74, 0.07, 0.74), "fff4c9" if level == 2 else "d2beab", true)
-		if level == 2: glow(Vector3(x, 1.94, z), 5.8, 0.85)
+		var bulb = game.block(solid_walls, Vector3(x, 2.01, z), Vector3(0.74, 0.07, 0.74), "d2beab", true)
+		if live: add_built_in(bulb, Vector3(x, 1.94, z), 5.8, 1.25, 2)
 	if external and not plan.has("tiles"):
 		preload("res://decor.gd").new().garden(self, width, depth)
 	for group in [stage, solid_walls, cut_walls, rear, west, east, cut_rear, cut_west, cut_east]:
@@ -200,8 +200,6 @@ func setup(g, n, finish, live):
 	layout = ground_layout
 	dust_root = Node3D.new()
 	stage.add_child(dust_root)
-	fixture_lights = Node3D.new()
-	stage.add_child(fixture_lights)
 	if live:
 		nav = I.grid(n, ground_layout, ground_plan)
 		floor_nav.append(nav)
@@ -244,10 +242,13 @@ func refresh_room_state():
 	scoped_shadows()
 	var minutes := int(game.latest.get("minutes", 480))
 	var lit := bool(game.me.get("light", false))
-	if last_daylight != minutes or was_lit != lit:
-		SkyLight.interior(sun, camera.environment, SkyLight.sample(minutes, 0), lit)
+	var dim := bool(game.me.get("dim", false))
+	var level := clampi(int(game.me.get("lighting", 0)), 0, 2)
+	var light_mix := maxf(float(level) * 0.5, (0.30 if dim else 0.65) if lit else 0.0)
+	if last_daylight != minutes or last_light_mix != light_mix:
+		SkyLight.interior(sun, camera.environment, SkyLight.sample(minutes, 0), light_mix)
 		last_daylight = minutes
-		was_lit = lit
+		last_light_mix = light_mix
 	var spots: int = clampi(I.Dream.dirt(game.me), 0, 100) / 5
 	if spots != dust_count:
 		dust_count = spots
@@ -262,20 +263,39 @@ func refresh_room_state():
 			var stain := dust_root.get_child(i) as Node3D
 			var cell: Vector2i = stain.get_meta("tile_location", Vector2i.ZERO)
 			stain.visible = i < spots and (not plan.has("tiles") or I.L.has(plan, cell.x, cell.y))
-	var flags := [game.me.get("light", false), game.me.get("dim", false)]
+	var flags := [lit, dim, level]
 	if flags == last_lighting: return
-	var initial := last_lighting.is_empty()
 	last_lighting = flags
-	for child in fixture_lights.get_children(): child.free()
+	for spec in built_in_lights:
+		var enabled: bool = level >= spec[2]
+		spec[0].visible = enabled
+		update_bulb(spec[1], 0.29 if enabled else 0.0)
 	var count := 0
 	for k in layout:
-		if I.base(k) not in ["lamp", "pendant"]: continue
-		if not initial:
-			models[k].free()
-			furniture(k, layout[k])
-		if flags[0] and count < 4:
-			glow(models[k].position + Vector3.UP * 1.66, 4.8, 0.46 if flags[1] else 1.28, fixture_lights)
-			count += 1
+		if I.base(k) not in ["lamp", "pendant"] or not models.has(k): continue
+		var group := models[k] as Node3D
+		var light := group.get_node_or_null("TaskLight") as OmniLight3D
+		if not is_instance_valid(light): continue
+		var on_now := lit and count < 4
+		light.visible = on_now
+		light.light_energy = 0.64 if dim else 2.35
+		for child in group.get_children():
+			if child.has_meta("fixture_shade"): update_bulb(child, (0.19 if dim else 0.43) if on_now else 0.0)
+		if on_now: count += 1
+
+func add_built_in(shade: MeshInstance3D, pos: Vector3, radius: float, energy: float, level: int):
+	# Their material is changed in place; the static batch must leave each live shade alone.
+	shade.set_meta("authored_finish", true)
+	var light := glow(pos, radius, energy)
+	light.visible = false
+	built_in_lights.append([light, shade, level])
+
+func update_bulb(shade: MeshInstance3D, energy: float):
+	var mat := shade.material_override as StandardMaterial3D
+	if mat == null: return
+	mat.emission_enabled = energy > 0.0
+	mat.emission = Color("ffe4b6")
+	mat.emission_energy_multiplier = energy
 
 const I = preload("res://interior.gd")
 var nav
@@ -287,19 +307,23 @@ var target = ""
 signal placed(point)
 signal picked_item(key)
 
-func glow(pos, radius, energy, parent: Node3D = stage):
+func glow(pos, radius, energy, parent: Node3D = stage) -> OmniLight3D:
 	var lamp = OmniLight3D.new()
 	lamp.position = pos
 	lamp.light_color = Color("ffd699")
 	lamp.light_energy = energy
 	lamp.omni_range = radius
 	parent.add_child(lamp)
+	return lamp
 
 func furniture(k, v):
 	var group = Node3D.new()
 	stage.add_child(group)
 	var start = stage.get_child_count()
-	I.model(self, k, 0, 0, game.me.get("light", false))
+	var task_fixture: bool = I.base(k) in ["lamp", "pendant"]
+	# Legacy models can create embedded emitters from the global lamp flag. The live
+	# fixture below is the sole emitter so energy, floor placement and budget agree.
+	I.model(self, k, 0, 0, not task_fixture and game.me.get("light", false))
 	for child in stage.get_children().slice(start):
 		if child is MeshInstance3D and plan.get("colors", {}).has(k):
 			var c = child.material_override.albedo_color
@@ -315,7 +339,14 @@ func furniture(k, v):
 				mat.albedo_texture = I.Dream.grain()
 				mat.roughness = 0.96
 				mat.albedo_color = mat.albedo_color.lerp(Color("b57d4b"), 0.42)
+		if task_fixture and child is MeshInstance3D and child.position.y > 1.4 and child.scale.x > 0.12:
+			child.set_meta("fixture_shade", true)
 		child.reparent(group, false)
+	if task_fixture:
+		var emitter_y := 1.25 if I.base(k) == "lamp" else 1.78
+		var point := glow(Vector3(0, emitter_y, 0), 5.0, 2.35, group)
+		point.name = "TaskLight"
+		point.visible = false
 	var ratio = I.footprint(k, plan) / I.SIZES[I.base(k)]
 	group.scale = Vector3(ratio.x, 1, ratio.y)
 	group.position = Vector3(v[0], I.FLOOR_HEIGHT if top_layout.has(k) else 0.0, v[1])

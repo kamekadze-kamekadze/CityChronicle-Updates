@@ -33,6 +33,8 @@ var contacts = {}
 var multitouch = false
 var status = ""
 var clock_label
+const LIGHT_MODES := ["Свет выкл.", "Бра", "Весь свет"]
+var light_mode_button: Button
 var floor_switch: Button
 var current_floor_label: Label
 var last_point = Vector2.INF
@@ -201,7 +203,7 @@ var last_geometry := []
 
 func geometry_inputs() -> Array:
 	var key := str(int(n))
-	return [g.me.get("finish", 0), g.me.get("lighting", 0), I.compact(g.me, n),
+	return [g.me.get("finish", 0), I.compact(g.me, n),
 		g.me.get("plans", {}).get(key, {}), g.me.get("layouts", {}).get(key, {}), g.me.get("plans", {}).get(str(n + I.UPPER_OFFSET), {}),
 		g.me.get("layouts", {}).get(str(n + I.UPPER_OFFSET), {})]
 
@@ -725,7 +727,7 @@ func rooms_menu():
 		if flat.physical_levels(): note.text = "%d этаж  •  " % (flat.floor_index + 1) + note.text
 		return
 	for i in range(flat.rooms.size()): btn(bottom, flat.rooms[i], go_room.bind(i))
-	btn(bottom, ["Свет выкл.", "Бра", "Весь свет"][int(g.me.get("lighting", 0))], send.bind("home_light"))
+	light_mode_button = btn(bottom, LIGHT_MODES[clampi(int(g.me.get("lighting", 0)), 0, 2)], send.bind("home_light"))
 	btn(bottom, "Санузел", go_room.bind(-1))
 	btn(bottom, "Квартира", g.real_estate.bind(n, false))
 	note.text = H.unit(n) + "   •   Коснитесь комнаты, предмета или пола. Проведите пальцем для поворота."
@@ -993,6 +995,9 @@ func _process(_dt):
 			flat.refresh_actor()
 			last_look = appearance
 		flat.refresh_room_state()
+	if is_instance_valid(light_mode_button):
+		var label: String = LIGHT_MODES[clampi(int(g.me.get("lighting", 0)), 0, 2)]
+		if light_mode_button.text != label: light_mode_button.text = label
 	if completed:
 		var confirmed_level := I.active_floor(g.me)
 		if flat.physical_levels() and flat.floor_index != confirmed_level:

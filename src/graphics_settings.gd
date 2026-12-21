@@ -7,7 +7,7 @@ const FIELDS = {
 	"scale": ["Разрешение 3D", ["60%", "70%", "85%", "100%"], [60, 70, 85, 100], "Масштаб 3D-сцены. Текст и HUD остаются чёткими."],
 	"msaa": ["Сглаживание", ["Выкл.", "2×", "4×"], [0, 1, 2], "Сглаживает края 3D-моделей, но повышает нагрузку."],
 	"shadows": ["Тени солнца", ["Выкл.", "Средние", "Высокие"], [0, 1, 2], "Меняет качество и число каскадов теней."],
-	"shadow_distance": ["Дальность теней", ["22 м", "45 м", "100 м"], [22, 45, 100], "Влияет на тени солнца, когда они включены."],
+	"shadow_distance": ["Дальность теней", ["22 м", "45 м", "65 м", "100 м"], [22, 45, 65, 100], "Влияет на тени солнца, когда они включены."],
 	"decor": ["Дальний декор", ["24 м", "43 м", "Без ограничения"], [24, 43, 0], "Ограничивает дальность крон в городе. Стволы и препятствия остаются."],
 	"crowd": ["Дальние прохожие", ["Мало", "Средне", "Все"], [0, 10, 64], "Меняет число дальних моделей. Жители рядом, диалоги и жизнь города сохраняются."],
 	"weather": ["Дождь", ["Выкл.", "Облегчённый", "Полный"], [0, 180, 560], "Меняет только число частиц дождя, а не погоду."],
@@ -22,7 +22,7 @@ const PRESETS = {
 	"ultra": {"fps": 60, "scale": 100, "msaa": 2, "shadows": 2, "shadow_distance": 100, "decor": 0, "crowd": 64, "weather": 560, "textures": 2, "lighting": 2, "atmosphere": 2, "distance": 165, "adaptive": 0},
 	"low": {"fps": 30, "scale": 70, "msaa": 0, "shadows": 0, "shadow_distance": 22, "decor": 24, "crowd": 0, "weather": 0, "textures": 1, "lighting": 0, "atmosphere": 0, "distance": 124, "adaptive": 0},
 	"medium": {"fps": 60, "scale": 85, "msaa": 0, "shadows": 1, "shadow_distance": 45, "decor": 43, "crowd": 10, "weather": 180, "textures": 1, "lighting": 1, "atmosphere": 1, "distance": 145, "adaptive": 0},
-	"high": {"fps": 60, "scale": 100, "msaa": 1, "shadows": 2, "shadow_distance": 100, "decor": 0, "crowd": 64, "weather": 560, "textures": 2, "lighting": 2, "atmosphere": 2, "distance": 165, "adaptive": 0},
+	"high": {"fps": 60, "scale": 100, "msaa": 1, "shadows": 2, "shadow_distance": 65, "decor": 0, "crowd": 64, "weather": 560, "textures": 2, "lighting": 2, "atmosphere": 2, "distance": 165, "adaptive": 0},
 }
 var mode := "medium"
 var values: Dictionary = PRESETS.medium.duplicate()

@@ -59,10 +59,11 @@ static func exterior(sun: DirectionalLight3D, env: Environment, backdrop: MeshIn
 	env.fog_density = 0.0038 + state.clouds * 0.0032
 	env.fog_sky_affect = 0.0
 
-static func interior(sun: DirectionalLight3D, env: Environment, state: Dictionary, lights_on: bool):
-	# A virtual window fill. No changes to the camera, target size or room tree.
-	sun.light_energy = 0.24 + state.direct * 0.48
-	sun.light_color = state.sun.lerp(Color("b4c7ec"), state.night * 0.7)
-	env.ambient_light_color = state.ambient.lerp(Color("fff1d9"), 0.24 if lights_on else 0.0)
-	env.ambient_light_energy = 0.40 + (1.0 - state.night) * 0.17 + (0.10 if lights_on else 0.0)
+static func interior(sun: DirectionalLight3D, env: Environment, state: Dictionary, light_mix: float):
+	# At night retain cool indirect visibility, not perpetual direct window light.
+	# Fixture nodes add actual localized illumination on top of this small fill.
+	sun.light_energy = 0.03 + state.direct * 0.62
+	sun.light_color = state.sun.lerp(Color("a6bce5"), state.night * 0.91)
+	env.ambient_light_color = state.ambient.lerp(Color("fff1d9"), light_mix * 0.14)
+	env.ambient_light_energy = 0.17 + (1.0 - state.night) * 0.36 + light_mix * 0.045
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
