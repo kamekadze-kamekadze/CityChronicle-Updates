@@ -212,6 +212,8 @@ func _load_scene():
 		reflections.max_distance = 34
 		reflections.intensity = 0.78
 		reflections.enable_shadows = false
+		reflections.hide()
+		add_child(reflections)
 
 func _mesh(dimensions: Vector3, where: Vector3, mat: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -516,9 +518,10 @@ func _apply():
 	environment.glow_intensity = 0.45
 	environment.glow_bloom = 0.02
 	environment.glow_hdr_threshold = 1.03
-	if reflections != null:
-		if quality.reflection > 0 and reflections.get_parent() == null: add_child(reflections)
-		elif quality.reflection == 0 and reflections.get_parent() != null: remove_child(reflections)
+	if is_instance_valid(reflections):
+		# Reuse the same scene instance. Removing a probe during an in-flight
+		# capture causes a missing renderer scenario on rapid profile switches.
+		reflections.visible = quality.reflection > 0
 	var tex: int = quality.textures
 	if mode_flags.arch != null:
 		for key in ["house","cafe","apartment","setting"]:
@@ -648,7 +651,7 @@ func set_target(name: String) -> bool:
 		"cafe":
 			target = POS.cafe + Vector3(0,1.8,0.8); view_axis = Vector3(8,3,13)
 		"cafe_inner":
-			target = POS.cafe + Vector3(0,1.36,-2.0); view_axis = Vector3(-0.6,0.21,4.1)
+			target = POS.cafe + Vector3(-0.64,1.36,-1.68); view_axis = Vector3(0.14,0.26,3.88)
 		"bus":
 			target = POS.bus + Vector3(0,1.45,0); view_axis = Vector3(8,3.8,10.5)
 		"bus_inner":
