@@ -7,14 +7,14 @@ mode="${3:-preflight}"
 root=$(mktemp -d)
 git -C "$repo" archive v0.4.6.3 src | tar -x -C "$root"
 p="$root/src"
-sed -i 's/^config\/name=.*/config\/name="CityChronicle-QA-Update-0463"/' "$p/project.godot"
-cp "$repo"/tests/update_delivery_0463.gd "$p/"
+sed -i 's/^config\/name=.*/config\/name="CityChronicle-QA-Update-0464"/' "$p/project.godot"
+cp "$repo"/tests/update_delivery_0464.gd "$p/"
 export XDG_CACHE_HOME="$root/cache" XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data"
 mkdir -p "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 checksum=$(sha256sum "$release/CityChronicle.apk" | cut -d' ' -f1)
 run(){
   export XDG_DATA_HOME="$root/data/$1"; mkdir -p "$XDG_DATA_HOME"; local name=$1; shift
-  if ! timeout 200 "$engine" --headless --audio-driver Dummy --path "$p" --script res://update_delivery_0463.gd -- "$@" >"$root/$name.log" 2>&1; then cat "$root/$name.log"; return 1; fi
+  if ! timeout 200 "$engine" --headless --audio-driver Dummy --path "$p" --script res://update_delivery_0464.gd -- "$@" >"$root/$name.log" 2>&1; then cat "$root/$name.log"; return 1; fi
   grep '^PASS' "$root/$name.log"
 }
 if [ "$mode" = live ]; then
