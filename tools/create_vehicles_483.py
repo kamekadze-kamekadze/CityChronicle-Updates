@@ -117,7 +117,7 @@ def save(name):
 
 def taxi():
     clear_scene()
-    paint=mat('Taxi yellow | pigmented non-metallic clearcoat','C8A03A',.47,.012,coat=.29)
+    paint=mat('Taxi yellow | pigmented non-metallic clearcoat','BB9B31',.47,.012,coat=.29)
     rubber=mat('Door gaskets | charcoal EPDM','27292C',.82)
     grille=mat('Grille satin | textured polyamide','30373A',.58,.12)
     liner=mat('Wheel liner | moulded thermoplastic','282C2E',.79)

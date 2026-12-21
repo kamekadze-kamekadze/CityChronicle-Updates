@@ -33,6 +33,58 @@ static func _cabin_panels(hinge: Node3D, rubber: Material, soft: Material, alloy
 	B._rounded(hinge,alloy,Vector3(side*0.026,0.209,-length*0.765),Vector3(0.033,0.028,0.139),0.012)
 	B._baked_set(hinge)
 
+static func _steering_483(parent: Node3D, tread: Material, alloy: Material) -> void:
+	var wheel := B._node(parent,"TaxiSteeringWheel",Vector3(-.374,.955,.705))
+	wheel.rotation.x = -0.32
+	var rim := TorusMesh.new()
+	rim.inner_radius = .148
+	rim.outer_radius = .174
+	rim.rings = 52
+	rim.ring_segments = 12
+	B._mesh(wheel,rim,tread).rotation.x = PI*.5
+	var ring := TorusMesh.new()
+	ring.inner_radius = .147
+	ring.outer_radius = .151
+	ring.rings = 52
+	ring.ring_segments = 8
+	B._mesh(wheel,ring,alloy,Vector3(0,0,-.003)).rotation.x = PI*.5
+	for a in [0.17,PI-.17,PI*1.5]:
+		var b := Vector3(.149*cos(a),.149*sin(a),-.004)
+		B._rod(wheel,alloy,b*.30,b,.027,14)
+	V482._cushion(wheel,tread,Vector3(0,-.003,-.008),Vector3(.097,.075,.049),"Airbag and horn cover")
+	B._rod(wheel,alloy,Vector3(-.015,.003,-.034),Vector3(.015,.003,-.034),.004,8)
+
+static func _cockpit_483(parent: Node3D, rubber: Material, vinyl: Material, alloy: Material, cloth: Material) -> void:
+	var dash := B._node(parent,"SculptedDashboard")
+	var display := B._material("483 neutral dark displays",Color("21323d"),.38,.02,.095)
+	var gray := B._material("483 HVAC contrast faces",Color("555d61"),.50,.10)
+	V482._cushion(dash,vinyl,Vector3(0,.862,1.004),Vector3(1.56,.175,.46),"Dash top upholstery")
+	V482._cushion(dash,rubber,Vector3(-.367,.944,.938),Vector3(.424,.132,.185),"Instrument binnacle")
+	B._rounded(dash,display,Vector3(-.371,.955,.835),Vector3(.307,.091,.030),.009)
+	B._label(dash,"0   км/ч",Vector3(-.374,.962,.816),.00077,Color("a3dabf"),PI)
+	B._rounded(dash,rubber,Vector3(.159,1.013,.884),Vector3(.300,.149,.038),.014)
+	B._rounded(dash,display,Vector3(.159,1.013,.86),Vector3(.278,.127,.014),.009)
+	B._label(dash,"ЛИПА   07",Vector3(.159,1.025,.848),.00082,Color("afe3de"),PI)
+	B._label(dash,"ГОРОДСКОЕ ТАКСИ",Vector3(.159,.991,.847),.00040,Color("8fb9b7"),PI)
+	for x in [-.654,-.038,.298,.646]:
+		B._rounded(dash,rubber,Vector3(x,.879,.770),Vector3(.112,.055,.058),.017)
+		for l in range(4):
+			B._rod(dash,gray,Vector3(x-.041,.86+.010*l,.739),Vector3(x+.041,.86+.010*l,.739),.0045,7)
+	B._rod(dash,alloy,Vector3(-.694,.824,.786),Vector3(.689,.824,.787),.010,12)
+	for x in [0.019,.129,.239]:
+		B._rod(dash,gray,Vector3(x,.784,.77),Vector3(x,.784,.741),.031,20)
+	B._label(dash,"AUTO   21°",Vector3(.131,.787,.733),.00049,Color("d3e1dd"),PI)
+	V482._cushion(dash,vinyl,Vector3(.002,.652,.382),Vector3(.231,.195,.664),"Shaped centre tunnel")
+	B._rounded(dash,rubber,Vector3(.00,.731,.511),Vector3(.094,.014,.142),.016)
+	B._rod(dash,alloy,Vector3(0,.735,.537),Vector3(0,.804,.494),.028,12)
+	B._rounded(dash,cloth,Vector3(0,.804,.492),Vector3(.043,.040,.053),.017)
+	for x in [-.462,-.356]:
+		B._rounded(dash,rubber,Vector3(x,.578,1.064),Vector3(.068,.062,.042),.010).rotation.x = -.38
+	B._rod(dash,alloy,Vector3(0,1.368,.438),Vector3(0,1.288,.451),.014,8)
+	B._rounded(dash,alloy,Vector3(0,1.281,.451),Vector3(.211,.047,.024),.015)
+	B._rounded(dash,display,Vector3(0,1.281,.437),Vector3(.194,.035,.009),.011)
+	_steering_483(dash,rubber,alloy)
+
 static func build_taxi() -> Node3D:
 	var root := TAXI.instantiate() as Node3D
 	root.name = "BenchmarkTaxi483"
@@ -74,9 +126,7 @@ static func build_taxi() -> Node3D:
 		B._rod(fixed,alloy,Vector3(s*0.113,0.970,1.102),Vector3(s*0.409,0.979,1.072),0.010,8)
 		B._rounded(fixed,rubber,Vector3(s*0.364,0.551,0.744),Vector3(0.54,0.020,0.416),0.014)
 	V482._cushion(fixed,dash,Vector3(0,0.525,-0.059),Vector3(1.646,0.077,2.321),"Carpet tub")
-	V482._dash(fixed,rubber,dash,alloy,liner)
-	for label: Label3D in fixed.find_children("*","Label3D",true,false):
-		label.position.z -= 0.026
+	_cockpit_483(fixed,rubber,dash,alloy,liner)
 	V482._cushion(fixed,amber,Vector3(0,1.483,-0.143),Vector3(0.459,0.138,0.248),"Taxi route marker")
 	B._label(fixed,"ТАКСИ",Vector3(0,1.499,-0.011),0.00128,Color("272c2a"))
 	B._label(fixed,"214 · ЛИПА",Vector3(0,0.599,-2.403),0.00142,Color("e1e8e5"),PI)
