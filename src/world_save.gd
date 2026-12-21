@@ -54,6 +54,12 @@ static func valid(data):
 	for player in data.players.values():
 		if not player is Dictionary or not player.get("name") is String or not player.get("place") is String or not player.get("shift") is bool: return false
 		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
+		if player.has("company_transfer_0465"):
+			var transfer = player.company_transfer_0465
+			if not transfer is Dictionary or not integer(transfer.get("seq"),1,int(player.seq)) or transfer.get("state") not in ["success","declined"]: return false
+			for field in ["action","detail","transaction_id"]:
+				if not transfer.get(field) is String or transfer[field].length() > 180: return false
+			if not transfer.action.begins_with("business3:transfer:") or transfer.action.length() > 100 or (transfer.state == "success") == transfer.transaction_id.is_empty(): return false
 		if player.has("company_pickup_0463"):
 			var receipt = player.company_pickup_0463
 			if not receipt is Dictionary or not integer(receipt.get("employer"),1) or not integer(receipt.get("hired")) or not integer(receipt.get("minute")): return false

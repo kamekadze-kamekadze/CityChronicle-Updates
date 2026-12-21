@@ -228,10 +228,39 @@ static func view(p: Dictionary, world: Dictionary, m: int, online_players: Array
 	return {"market":market(p, world, m),"company":c,"personal_bank":p.get("savings",0),"status":status(p,b,c,world,m),"candidates":w.candidates() if w else [],
 		"employment":people.get("employment",[]),"offers":people.get("offers",[]),"vacancies":people.get("vacancies",[]),"busy_npcs":people.get("busy_npcs",[]),"players":online_players,"taxes_enabled":TAXES_ENABLED}
 
+## Returns the authoritative outcome, not an inference from a generic sequence acknowledgement.
+static func transfer_money(p: Dictionary, action: String, world: Dictionary) -> Dictionary:
+	var outcome := {"state":"declined", "detail":"Некорректная сумма или направление перевода", "transaction_id":""}
+	if not action.begins_with("business3:transfer:") or action.length() > 100: return outcome
+	var fields := action.split(":", true, 5)
+	if fields.size() != 4 or not Money.ROUTES.has(fields[2]) or not Commercial.safe_id(fields[3]): return outcome
+	var amount := int(fields[3])
+	var info: Array = Money.ROUTES[fields[2]]
+	var b := Legacy.book(p)
+	if b.is_empty():
+		outcome.detail = "Перевод не выполнен: у вас нет счёта предприятия"
+		return outcome
+	var c := read_company(b)
+	# Validate inadmissible commands without changing the old business or its staffing.
+	var check := c if not c.is_empty() else initial(b, "owned" if b.has("commercial_unit") else "legacy")
+	var m := Commercial.minute(world)
+	var reserved := reserve(p,b,check,world,m)
+	var error := Money.transfer_error(p,check,info,amount,reserved)
+	if not error.is_empty():
+		outcome.detail = error
+		return outcome
+	if c.is_empty(): c = materialize(p,b)
+	if not Money.transfer(p,c,info,amount,reserved): return outcome
+	Money.hydrate(c,int(p.id),-1)
+	var signed := -amount if info[2] == "withdraw" else amount
+	ledger(c,int(m / 1440),info[2],signed,"Перевод между счетами",0,false,m,info[0],info[1])
+	return {"state":"success","detail":"Перевод выполнен • %d ₽" % amount,"transaction_id":c.history[0].transaction_id}
+
 static func apply(p: Dictionary, action: String, world: Dictionary, modifier: int, online_ids: Array) -> String:
 	var fields := action.split(":", true, 6)
 	if fields.size() < 2 or fields[0] != "business3" or action.length() > 100: return "Неверная команда бизнеса"
 	var op := fields[1]
+	if op == "transfer": return str(transfer_money(p,action,world).detail)
 	var m := Commercial.minute(world)
 	var day := int(m / 1440)
 	var b := Legacy.book(p)
@@ -272,15 +301,6 @@ static func apply(p: Dictionary, action: String, world: Dictionary, modifier: in
 		if op == "offer" and (fields.size() < 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) not in online_ids): return "Игрок сейчас недоступен"
 		if op in ["hire_npc","offer","vacancy","accept_applicant"] and not Workforce.available(p,world,m): return "Сначала возобновите работу точки"
 		return w.apply(p,c,fields,m,world)
-	if op == "transfer":
-		if fields.size() != 4 or not Money.ROUTES.has(fields[2]) or not Commercial.safe_id(fields[3]): return "Проверьте направление и сумму"
-		var amount := int(fields[3])
-		var info: Array = Money.ROUTES[fields[2]]
-		if not Money.transfer(p,c,info,amount,reserve(p,b,c,world,m)): return "Недостаточно доступных средств или превышен лимит"
-		Money.hydrate(c,int(p.id),-1)
-		var signed := -amount if info[2] == "withdraw" else amount
-		ledger(c,day,info[2],signed,"Перевод между счетами",0,false,m,info[0],info[1])
-		return "Перевод выполнен • %d ₽" % amount
 	if op == "sale_destination":
 		if fields.size() != 3 or fields[2] not in Money.MODES: return "Неизвестный способ оплаты"
 		Money.hydrate(c,int(p.id),-1)

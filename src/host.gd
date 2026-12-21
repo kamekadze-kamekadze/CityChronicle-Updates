@@ -352,6 +352,8 @@ func request(q, remote = false):
 	var p = users[key]
 	Life.prepare(p)
 	var rejected_seq = null
+	var transfer_action = q.get("action","")
+	var transfer_requested: bool = transfer_action is String and transfer_action.length() <= 100 and transfer_action.begins_with("business3:transfer:")
 	if q.get("seq") == p.seq + 1:
 		var action = str(q.get("action", ""))
 		# World commands can change money, inventory and more than one player.
@@ -378,6 +380,12 @@ func request(q, remote = false):
 		elif action == "normal":
 			votes.clear()
 			p.msg = "Обычная скорость"
+		elif transfer_requested:
+			var outcome := Company.transfer_money(p,transfer_action,world)
+			outcome.seq = int(q.seq)
+			outcome.action = transfer_action
+			p.company_transfer_0465 = outcome
+			p.msg = outcome.detail
 		else:
 			p.erase("pose")
 			p.msg = act(p, action)
@@ -405,7 +413,7 @@ func request(q, remote = false):
 	var cafe_workplace := CafeWorkplace.snapshot(world, working_minute, online.keys().map(func(k): return users[k]), p.place == "cafe")
 	for k in online:
 		var view = users[k].duplicate()
-		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside", "company_pickup_0463"]: view.erase(field)
+		for field in ["friends", "lineage", "street_talk", "encounter", "career_045", "finance_045", "business_045", "cafe_staff_day_045", "commercial_inside", "company_pickup_0463", "company_transfer_0465"]: view.erase(field)
 		if view.has("household"): view.erase("household")
 		var uniform := "barista" if int(view.id) == cafe_workplace.player_id else Career.work_uniform(users[k], working_minute)
 		view.erase("work_uniform")
@@ -417,9 +425,15 @@ func request(q, remote = false):
 		if u.room: occupied.append(float(u.room))
 		if u.has("return_room"): occupied.append(float(u.return_room))
 	var response = {"fashion": world.fashion, "voice": community.voice, "chat": world.get("chat", []), "post": world.get("post", []), "estate": Commercial.view_for(world.get("estate", {}), int(p.id)), "fast": accelerated(), "votes": votes.size(), "voted": votes.has(key), "me": p, "players": players, "occupied": occupied, "minutes": 480 + int(world.seconds * 0.8), "prices": prices, "world_epoch": world.get("_save", {}).get("epoch", ""), "world_revision": world.get("_save", {}).get("revision", 0)}
+	if p.has("company_transfer_0465"):
+		response.me = p.duplicate()
+		response.me.erase("company_transfer_0465")
+		var receipt: Dictionary = p.company_transfer_0465
+		if transfer_requested and rejected_seq == null and receipt.get("action") == transfer_action and receipt.get("seq") == q.get("seq"):
+			response.company_transfer_0465 = receipt.duplicate()
 	var own_uniform := "barista" if int(p.id) == cafe_workplace.player_id else Career.work_uniform(p, working_minute)
 	if not own_uniform.is_empty():
-		response.me = p.duplicate()
+		response.me = response.me.duplicate()
 		response.me.work_uniform = own_uniform
 	var own_business := Business.book(p)
 	if own_business.has("company"):

@@ -39,14 +39,23 @@ static func set_value(p: Dictionary, c: Dictionary, endpoint: String, amount: Va
 		"account": c.balance = amount
 		"cashbox": c.cashbox = amount
 
-static func transfer(p: Dictionary, c: Dictionary, info: Array, amount: int, reserved: int) -> bool:
+static func transfer_error(p: Dictionary, c: Dictionary, info: Array, amount: int, reserved: int) -> String:
 	var source: String = info[0]
 	var target: String = info[1]
 	var from = value(p,c,source)
 	var to = value(p,c,target)
-	if not (from is int or from is float) or not (to is int or to is float): return false
-	if not is_finite(from) or not is_finite(to) or from < 0 or to < 0 or amount < 1 or amount > CAP: return false
-	if from - amount < (reserved if source == "account" else 0) or to + amount > (Rules.CAP if target.begins_with("personal_") else CAP): return false
-	set_value(p,c,source,from - amount)
-	set_value(p,c,target,to + amount)
+	if amount < 1 or amount > CAP: return "Некорректная сумма перевода"
+	if not (from is int or from is float) or not (to is int or to is float): return "Перевод не выполнен: счёт недоступен"
+	if not is_finite(from) or not is_finite(to) or from < 0 or to < 0: return "Перевод не выполнен: счёт недоступен"
+	if from < amount: return "Недостаточно средств на счёте отправителя"
+	if source == "account" and from - amount < reserved: return "Недостаточно доступных средств: %d ₽ зарезервировано на зарплату" % reserved
+	if to + amount > (Rules.CAP if target.begins_with("personal_") else CAP): return "Перевод не выполнен: превышен лимит счёта получателя"
+	return ""
+
+static func transfer(p: Dictionary, c: Dictionary, info: Array, amount: int, reserved: int) -> bool:
+	if not transfer_error(p,c,info,amount,reserved).is_empty(): return false
+	var source: String = info[0]
+	var target: String = info[1]
+	set_value(p,c,source,value(p,c,source) - amount)
+	set_value(p,c,target,value(p,c,target) + amount)
 	return true
