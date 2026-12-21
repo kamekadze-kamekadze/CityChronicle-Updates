@@ -1,4 +1,5 @@
 extends RefCounted
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Fashion = preload("res://fashion.gd")
 const Housing = preload("res://housing.gd")
 const City = preload("res://city.gd")
@@ -105,6 +106,11 @@ func npc_trip_minutes(from: String, target: String, resident_id: int, from_room 
 	return npc_routes.duration(from,target,roads,resident_id,from_room,to_room,from_slot,to_slot)
 
 func living_city_step(minute: int) -> void:
+	var perf_started := Telemetry.span_start()
+	_living_city_profiled(minute)
+	Telemetry.span_end(&"npc_ai", perf_started)
+
+func _living_city_profiled(minute: int) -> void:
 	var now := Time.get_ticks_msec()
 	var connected: Array = []
 	for key in online:
@@ -227,6 +233,12 @@ func restore_backup(data, key):
 	return ""
 
 func save(path = PATH):
+	var perf_started := Telemetry.span_start()
+	var result = _save_profiled(path)
+	Telemetry.span_end(&"save", perf_started)
+	return result
+
+func _save_profiled(path = PATH):
 	var primary = path == PATH
 	if primary_uncertain: return false
 	var previous = {"status": "missing"}
@@ -309,6 +321,7 @@ func tick(dt):
 	world.seconds += dt * (3 if accelerated() else 1)
 	var steps = int(world.seconds / 30) - prev
 	var new_minute: int = Commercial.minute(world)
+	var economy_started := Telemetry.span_start() if new_minute != rental_minute else 0
 	if new_minute != rental_minute:
 		if world.has("npc_047"):
 			# Batch rent preflights without copying an idle world. Successful
@@ -321,6 +334,7 @@ func tick(dt):
 					else: world = prior
 		else:
 			Housing.Market.settle(world)
+	Telemetry.span_end(&"economy",economy_started)
 	if world.has("npc_047") and not online.is_empty() and int(new_minute / 5) > int(rental_minute / 5):
 		living_city_step(new_minute)
 	if not online.is_empty() and int(new_minute / 15) > int(rental_minute / 15):
@@ -330,11 +344,15 @@ func tick(dt):
 			var operator: Dictionary = ready.player
 			var prior: Dictionary = operator.business_045.duplicate(true)
 			var prior_npc: Dictionary = world.get("npc_047",{}).duplicate(true)
-			if Company.tick(world,new_minute,cafe_modifier,ready):
+			var firm_started := Telemetry.span_start()
+			var firm_changed := Company.tick(world,new_minute,cafe_modifier,ready)
+			Telemetry.span_end(&"economy",firm_started)
+			if firm_changed:
 				if not save():
 					operator.business_045 = prior
 					if not prior_npc.is_empty(): world.npc_047 = prior_npc
 				else: dirty = false
+	var needs_started := Telemetry.span_start() if steps > 0 else 0
 	if steps > 0:
 		for id in online:
 			if id == owner or online[id] >= Time.get_ticks_msec():
@@ -346,10 +364,14 @@ func tick(dt):
 		for id in world.players:
 			if not online.has(id) and world.players[id].has("household"):
 				Household.advance(world.players[id], steps, 480 + int(world.seconds * 0.8))
+	Telemetry.span_end(&"needs",needs_started)
 	interval += dt
 	snapshot += dt
 	if interval >= 5:
+		Telemetry.marker(&"autosave")
+		var auto_started := Telemetry.span_start()
 		dirty = not save()
+		Telemetry.span_end(&"autosave",auto_started)
 		interval = 0
 	if snapshot >= 300:
 		var slot = (int(world.get("slot", 0)) + 1) % BACKUP_COUNT

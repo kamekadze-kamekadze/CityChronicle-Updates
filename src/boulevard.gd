@@ -1,4 +1,5 @@
 extends RefCounted
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const City = preload("res://city.gd")
 var game
 var fronts = {}
@@ -369,9 +370,15 @@ func tick(dt, focus, _actor, place):
 		names[id].position.y = 3.25 if place == id else 4.3
 	names.park.visible = focus.z > 10 and absf(focus.x) < 12
 	for i in range(water.size()): water[i].scale.x = 0.42 + 0.31 * sin(time * 1.7 + i)
+	var npc_started := Telemetry.span_start()
 	crowd.tick(game, dt, focus)
+	Telemetry.span_end(&"npc_visual",npc_started)
+	var traffic_started := Telemetry.span_start()
 	traffic(dt)
+	Telemetry.span_end(&"transport",traffic_started)
+	var walkers_started := Telemetry.span_start()
 	sync_walkers(dt, focus)
+	Telemetry.span_end(&"animation",walkers_started)
 	game.district.rain.position = Vector3(focus.x, focus.y + 9, focus.z)
 
 func traffic(dt):

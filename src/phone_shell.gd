@@ -228,7 +228,13 @@ func setup_shade():
 		var history = hit(shade, 13, 250, 264, 48, func():
 			phone.hide()
 			phone.game.open_notifications())
-		history.text = "История уведомлений"
+		history.text = "Уведомления" if phone.game.has_method("open_performance") else "История уведомлений"
+		if phone.game.has_method("open_performance"): history.size.x = 126
+	if phone.game.has_method("open_performance"):
+		var performance = hit(shade, 144, 250, 133, 48, func():
+			phone.hide()
+			phone.game.open_performance())
+		performance.text = "FPS и замеры"
 	hit(shade, 0, 318, 290, 270, shade.hide)
 	glyph(hit(shade, 232, 0, 52, 40, shade.hide), "M5 5L19 19M5 19L19 5", 15, 9, 22, "#edf9f8")
 	add_child(dim)

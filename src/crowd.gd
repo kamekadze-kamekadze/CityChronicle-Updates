@@ -52,6 +52,7 @@ var circuits = []
 var nearby = []
 var visible_positions = []
 var visible_ids = []
+var active_pose_count := 0
 const R = preload("res://residents.gd")
 const Routes = preload("res://npc_routes_047.gd")
 const NpcPosture = preload("res://npc_posture_047.gd")
@@ -449,6 +450,7 @@ func tick(game, dt, focus):
 		live_entries.clear()
 		visible_positions.clear()
 		visible_ids.clear()
+		active_pose_count = 0
 		count = 0
 		return
 	var mode: bool = game.latest.get("npc_047") is Dictionary
@@ -511,6 +513,7 @@ func tick(game, dt, focus):
 	accessory_count = 0
 	visible_positions.clear()
 	visible_ids.clear()
+	active_pose_count = 0
 	crossing.clear()
 	var adjusted := {}
 	var motion_now := {}
@@ -594,9 +597,11 @@ func tick(game, dt, focus):
 		if c[4] == talking or (detailed.size() < budget and pos.distance_squared_to(focus) < range_sq):
 			detailed[c[4]] = true
 			if detailed_person(game, c[4], pos, yaw, walking, speed, look, phase):
+				active_pose_count += 1
 				# Polling a seated NPC references the same anchor shown by its rig.
 				if authoritative: visible_positions[-1] = modern[c[4]].actor.position
 				continue
+		if walking: active_pose_count += 1
 		draw_person(pos, yaw, c[4], phase, look, minf(speed, 1.65) / 1.65 if walking else 0.0)
 	for id in modern.keys():
 		if id not in detailed:

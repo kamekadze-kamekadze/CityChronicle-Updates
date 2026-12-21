@@ -1,4 +1,5 @@
 extends Window
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Fashion = preload("res://fashion.gd")
 var shell = preload("res://phone_shell.gd").new()
 const City = preload("res://city.gd")
@@ -86,6 +87,12 @@ func line(txt, font_size = 17, parent: Control = body):
 	return label
 
 func screen(title_text):
+	Telemetry.marker(&"app_screen")
+	var perf_started := Telemetry.span_start()
+	_screen_profiled(title_text)
+	Telemetry.span_end(&"ui", perf_started)
+
+func _screen_profiled(title_text):
 	screen_revision += 1
 	chat_id = ""
 	if mic and title_text != "Запись…": stop_voice()

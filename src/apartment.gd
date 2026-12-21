@@ -1,4 +1,5 @@
 extends Control
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Supplies = preload("res://supplies.gd")
 const I = preload("res://interior.gd")
 const H = preload("res://housing.gd")
@@ -209,6 +210,11 @@ func geometry_inputs() -> Array:
 
 
 func rebuild():
+	var perf_started := Telemetry.span_start()
+	_rebuild_profiled()
+	Telemetry.span_end(&"resource_load", perf_started)
+
+func _rebuild_profiled():
 	clear_marks()
 	run_start = null
 	var parent = surface.get_parent()
@@ -804,6 +810,12 @@ func flush_task():
 	send(cmd)
 
 func send(cmd):
+	Telemetry.marker(&"household_action")
+	var perf_started := Telemetry.span_start()
+	_send_profiled(cmd)
+	Telemetry.span_end(&"ui", perf_started)
+
+func _send_profiled(cmd):
 	if busy(): return
 	sequence = int(g.me.seq) + 1
 	g.command(cmd)

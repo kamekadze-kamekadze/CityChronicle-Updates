@@ -1,4 +1,5 @@
 extends Node3D
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Bench = preload("res://benchmark/bench_run_481.gd")
 const Inspection = preload("res://benchmark/inspection_482.gd")
 const LabLight = preload("res://benchmark/lighting_482.gd")
@@ -112,6 +113,9 @@ var probe_indoor := false
 var probe_dark := false
 
 func _ready():
+	Telemetry.marker(&"benchmark")
+	Telemetry.phase("loading",0.5)
+	var loading_started := Telemetry.span_start()
 	renderer = str(RenderingServer.get_current_rendering_method())
 	diag = Bench.device()
 	var vp := get_viewport()
@@ -132,6 +136,7 @@ func _ready():
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	_load_scene()
+	Telemetry.span_end(&"resource_load",loading_started)
 	_make_ui()
 	_apply()
 	set_target("street")
@@ -143,7 +148,7 @@ func _ready():
 
 func _exit_tree():
 	if previous_view.is_empty(): return
-	if was_timing and render_id.is_valid(): RenderingServer.viewport_set_measure_render_time(render_id,false)
+	if was_timing and render_id.is_valid() and not is_instance_valid(Telemetry.active): RenderingServer.viewport_set_measure_render_time(render_id,false)
 	var vp := get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = previous_view.scale
@@ -286,6 +291,10 @@ func _make_ui():
 	_button(more,"Поза",_cycle_actor_motion)
 	_button(more,"Тесты",func(): actions.visible = not actions.visible)
 	_button(more,"Метрики",_toggle_monitor)
+	if is_instance_valid(Telemetry.active):
+		_button(more,"FPS и замеры",func():
+			input_points.clear()
+			Telemetry.active.open_settings())
 	_button(more,"Данные телефона",_show_device)
 	_button(more,"Копировать JSON",_copy_report)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -704,6 +713,9 @@ func _zoom(ratio: float):
 	_place_camera()
 
 func _unhandled_input(event: InputEvent):
+	if is_instance_valid(Telemetry.active) and Telemetry.active.settings_open():
+		if event.is_action_pressed("ui_cancel"): Telemetry.active.close_settings()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if photo_mode: _photo()
 		elif panel.visible: panel.hide()
@@ -749,6 +761,7 @@ func _cycle_actor_motion():
 func _photo():
 	if is_benchmark_running() or capturing: return
 	photo_mode = not photo_mode
+	if is_instance_valid(Telemetry.active): Telemetry.active.set_photo_suppressed(photo_mode)
 	if photo_mode:
 		photo_original_fov = camera.fov
 		panel.hide()
@@ -766,6 +779,7 @@ func _photo_fov(delta: float):
 func _screenshot(_preserve_photo: bool):
 	if DisplayServer.get_name() == "headless" or is_benchmark_running() or capturing: return
 	capturing = true
+	if is_instance_valid(Telemetry.active): Telemetry.active.set_photo_suppressed(true)
 	ui.hide()
 	await RenderingServer.frame_post_draw
 	if not is_inside_tree(): return
@@ -776,6 +790,7 @@ func _screenshot(_preserve_photo: bool):
 	var okay := picture != null and picture.save_png(path) == OK
 	ui.show()
 	capturing = false
+	if is_instance_valid(Telemetry.active): Telemetry.active.set_photo_suppressed(photo_mode)
 	if photo_mode:
 		photo_controls.get_child(1).text = "Сохранено" if okay else "Ошибка записи"
 		await get_tree().create_timer(2.0).timeout
@@ -790,6 +805,7 @@ func _toggle_monitor():
 	if card.visible: _poll_android()
 
 func _set_render_timing():
+	if is_instance_valid(Telemetry.active): return # single source owns viewport timing
 	var supported := OS.get_name() == "Android" and renderer in ["mobile", "forward_plus"]
 	var desired: bool = supported and (monitor.is_visible_in_tree() or is_benchmark_running())
 	if was_timing == desired or not render_id.is_valid(): return
@@ -800,7 +816,7 @@ func _poll_android():
 	var metrics = load(_generation_path("android_metrics"))
 	last_device = lab_clock
 	var previous := device_metrics
-	device_metrics = metrics.sample()
+	device_metrics = Telemetry.cached_memory() if is_instance_valid(Telemetry.active) else metrics.sample()
 	if metrics.has_method("process_cpu_one_core_pct"):
 		device_metrics.cpu_pct_one_core = metrics.process_cpu_one_core_pct(previous,device_metrics)
 	diag["process_cpu_pct_one_core"] = device_metrics.get("cpu_pct_one_core")
@@ -819,7 +835,7 @@ func _poll_android():
 	diag["vsync"] = DisplayServer.window_get_vsync_mode()
 	diag["gpu_memory_source"] = "Учёт ресурсов RenderingServer; не свободная и не выделенная VRAM"
 	diag["static_memory_source"] = "Учёт аллокатора Godot; недоступен на части release-сборок"
-	diag["frame_timer_source"] = "Таймеры рендера Viewport; не полное время CPU/GPU всего процесса" if was_timing else null
+	diag["frame_timer_source"] = "Таймеры рендера Viewport; не полное время CPU/GPU всего процесса" if was_timing or is_instance_valid(Telemetry.active) else null
 
 func _show_device():
 	_poll_android()
@@ -1096,3 +1112,7 @@ func _limit_stage(stage: int) -> bool:
 func _notification(what: int):
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_benchmark_running():
 		_finish("прерван: приложение ушло в фон")
+
+func performance_context() -> Dictionary:
+	var label: String = {"street":"Улица","house":"Жилой дом","cafe":"Кофейня","bus":"Автобус","taxi":"Такси","actor":"Персонаж","apartment":"Квартира"}.get(_target_asset(scene_name),"Тестовая сцена")
+	return {"location":"Лаборатория: " + label,"phase":"play","profile":["minimum","low","medium","high","ultra","extreme"][clampi(preset,0,5)],"action":"Фоторежим" if photo_mode else "Графический тест" if is_benchmark_running() else "","scene":"benchmark","hide_hud":photo_mode or capturing,"npc_registry":176}

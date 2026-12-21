@@ -1,4 +1,5 @@
 extends RefCounted
+const Telemetry = preload("res://perf/performance_monitor.gd")
 ## Authority supplies the existing city navigation grid. Cached routes are never saved
 ## or sent to peers, and an unreachable entrance never produces a straight-line trip.
 const City = preload("res://city.gd")
@@ -93,6 +94,12 @@ static func route_record(cells: Array[Vector2i]) -> Dictionary:
 	return {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
 
 func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
+	var perf_started := Telemetry.span_start()
+	var result = _route_profiled(from, target, roads, id, from_room, to_room, from_slot, to_slot)
+	Telemetry.span_end(&"pathfinding", perf_started)
+	return result
+
+func _route_profiled(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
 	reset_for(roads)
 	var a = entrance(from,roads,id,from_room,from_slot if from_slot < 24 else -1)
 	var b = entrance(target,roads,id,to_room,to_slot if to_slot < 24 else -1)

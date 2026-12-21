@@ -1,4 +1,5 @@
 extends SubViewportContainer
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const SkyLight = preload("res://visual_lighting_048.gd")
 const Surfaces = preload("res://surface_library_048.gd")
 const Housing = preload("res://housing.gd")
@@ -238,6 +239,11 @@ func cancel_task():
 	reset_task_pose()
 
 func refresh_room_state():
+	var perf_started := Telemetry.span_start()
+	_refresh_room_profiled()
+	Telemetry.span_end(&"lighting", perf_started)
+
+func _refresh_room_profiled():
 	if not visiting or not is_instance_valid(dust_root): return
 	scoped_shadows()
 	var minutes := int(game.latest.get("minutes", 480))

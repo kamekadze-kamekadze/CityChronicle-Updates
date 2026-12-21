@@ -1,4 +1,5 @@
 extends Node3D
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Fashion = preload("res://fashion.gd")
 const CharacterAppearance = preload("res://character_appearance.gd")
 const CharacterVisual = preload("res://character_visual.gd")
@@ -317,6 +318,13 @@ func button(parent, txt, fn):
 	return b
 
 func _ready():
+	Telemetry.marker(&"load_resources")
+	Telemetry.phase("loading",0.35)
+	var perf_started := Telemetry.span_start()
+	_ready_profiled()
+	Telemetry.span_end(&"resource_load", perf_started)
+
+func _ready_profiled():
 	street()
 	var street_decor = get_children()
 	district.build(self)
@@ -479,6 +487,7 @@ func _ready():
 	button(pages.web, "Войти по коду", internet.bind(false))
 	var options = pages.options
 	button(options, "Графика", screen.bind("graphics"))
+	button(options, "Производительность", open_performance)
 	button(options, "Управление", screen.bind("controls"))
 	button(options, "Интерфейс", screen.bind("interface"))
 	button(options, "Подключение и сеть", screen.bind("network"))
@@ -617,6 +626,7 @@ func screen(id):
 			if f == invite: f.visible = id in ["join", "web"]
 
 func back():
+	if is_instance_valid(Telemetry.active) and Telemetry.active.close_settings(): return
 	var history = ui.get_node_or_null("ActivityHistory")
 	if history and history.visible:
 		history.hide()
@@ -713,7 +723,11 @@ func open_world(lan = true):
 	profile.save("user://local.cfg")
 	host_server = preload("res://host.gd").new()
 	host_server.roads = roads
+	Telemetry.marker(&"load_world")
+	Telemetry.phase("loading",0.8)
+	var load_started := Telemetry.span_start()
 	var error = host_server.start(key, lan and link == null)
+	Telemetry.span_end(&"world_load",load_started)
 	if error:
 		host_server = null
 		if error.contains("сохранен") or error.contains("Файл мира") or error.contains("прежнего мира"):
@@ -752,6 +766,8 @@ func login():
 	profile.set_value("net", "name", nickname.text)
 	profile.save("user://local.cfg")
 	pending = {"key": profile.get_value("keys", host), "name": nickname.text, "invite": invite.text.strip_edges(), "start": capital.get_selected_id(), "look": look.selected}
+	Telemetry.marker(&"network")
+	Telemetry.phase("loading",0.8)
 	session.begin("lan", host)
 	running = true
 	delay = 0
@@ -759,16 +775,25 @@ func login():
 var cottages = preload("res://cottages.gd").new()
 var home_view
 func sync_apartment():
+	var perf_started := Telemetry.span_start()
+	_sync_apartment_profiled()
+	Telemetry.span_end(&"transition", perf_started)
+
+func _sync_apartment_profiled():
 	var inside = not me.is_empty() and me.place == "home" and me.room > 0 and running
 	if is_instance_valid(home_view):
 		if inside and home_view.n == me.room: return
+		var remove_started := Telemetry.span_start()
 		home_view.hide()
 		home_view.queue_free()
+		Telemetry.span_end(&"despawn",remove_started)
 		home_view = null
 	if inside and not moving() and queue.is_empty():
+		var spawn_started := Telemetry.span_start()
 		home_view = preload("res://apartment.gd").new()
 		ui.add_child(home_view)
 		home_view.start(self)
+		Telemetry.span_end(&"spawn",spawn_started)
 		press = null
 		touch_points.clear()
 		gesture = false
@@ -837,8 +862,10 @@ func _process(dt):
 		actor.set_meta("character_action", action)
 		actor.set_meta("character_talk", domestic.action in ["talk", "shift"] or (is_instance_valid(conversation) and conversation.visible))
 	street_prompt(actor)
+	var motion_started := Telemetry.span_start()
 	domestic.animate(self, actor, dt)
 	handling.tick(self, actor, dt)
+	Telemetry.span_end(&"animation",motion_started)
 	if actor:
 		for id in district.roofs:
 			var x = City.PLACES[id][1].x
@@ -848,7 +875,10 @@ func _process(dt):
 			district.roofs[id].visible = not inside and not obstructed
 		for id in boulevard.fronts:
 			if actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4: boulevard.fronts[id].hide()
-	if actor and not me.is_empty(): transit(actor)
+	if actor and not me.is_empty():
+		var transit_started := Telemetry.span_start()
+		transit(actor)
+		Telemetry.span_end(&"transport",transit_started)
 	if host_server: host_server.tick(dt)
 	update_connection_status()
 	if session.active() and not session.ready(Time.get_ticks_msec()): return
@@ -856,7 +886,9 @@ func _process(dt):
 		link = RelayLink.new()
 		link.start(session.endpoint, session.room)
 	if link:
+		var poll_started := Telemetry.span_start()
 		link.poll(self)
+		Telemetry.span_end(&"network",poll_started)
 		if link.error:
 			var reason = link.error
 			var disconnected = link.disconnected
@@ -1037,6 +1069,9 @@ func show_world(d):
 	latest = d
 	if d.has("labor_market"): pending.erase("labor_market")
 	cottages.sync(self)
+	if me.is_empty() or me.get("place") != d.me.get("place") or me.get("room") != d.me.get("room"):
+		Telemetry.marker(&"switch_location")
+		if not me.is_empty(): Telemetry.phase("transition",0.45)
 	me = d.me
 	cafe_public_anna.visible = bool(d.get("cafe_public_anna_0464", true))
 	coffee_employee.sync(self, me.get("place", ""), d.get("business_worker_0463", {}), graphics_settings)
@@ -1187,6 +1222,7 @@ func update_character_details(player: Dictionary):
 
 func open_mobile():
 	if is_instance_valid(mobile) and mobile.visible: return
+	Telemetry.marker(&"open_phone")
 	clear_world_touch()
 	actions.hide()
 	extra.hide()
@@ -1374,6 +1410,11 @@ func command(a):
 		delay = 0
 
 func refresh(d):
+	var perf_started := Telemetry.span_start()
+	_refresh_profiled(d)
+	Telemetry.span_end(&"ui", perf_started)
+
+func _refresh_profiled(d):
 	for b in actions.get_children():
 		actions.remove_child(b)
 		b.queue_free()
@@ -1557,6 +1598,7 @@ func clear_world_touch():
 	press = null
 
 func world_modal_active() -> bool:
+	if is_instance_valid(Telemetry.active) and Telemetry.active.settings_open(): return true
 	if me.is_empty() or is_instance_valid(home_view): return true
 	for child in ui.get_children():
 		if child is Window and child.visible: return true
@@ -1743,6 +1785,7 @@ func setup_life(theme):
 	tools_bar.add_child(portrait)
 	button(tools_bar, "Телефон", open_mobile)
 	button(tools_bar, "Персонаж", toggle_person)
+	button(extra, "Производительность", open_performance)
 	var run_button = button(tools_bar, "Бег", func(): sprint = not sprint)
 	run_button.toggle_mode = true
 	street_btn = button(ui, "Квартиры", street_action)
@@ -2390,3 +2433,76 @@ func open_unread():
 	mail_banner.hide()
 	open_mobile()
 	mobile.chat(int(mail_sender))
+
+func open_performance() -> void:
+	clear_world_touch()
+	extra.hide()
+	if is_instance_valid(Telemetry.active): Telemetry.active.open_settings()
+
+func performance_context() -> Dictionary:
+	var ctx := {"location":"Главное меню","phase":"menu","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":preload("res://residents.gd").COUNT}
+	if not running:
+		return ctx
+	if me.is_empty():
+		ctx.location = "Загрузка"
+		ctx.phase = "loading"
+		return ctx
+	ctx.phase = "play"
+	var place := str(me.get("place",""))
+	var label: Array = City.PLACES.get(place, [])
+	ctx.location = str(label[0]) if not label.is_empty() else "Улицы"
+	var indoors := is_instance_valid(home_view)
+	if indoors:
+		ctx.location = "Квартира" if int(me.get("room",0)) < 30 else "Жилое помещение"
+		ctx.viewport = home_view.flat.view if is_instance_valid(home_view.flat) and is_instance_valid(home_view.flat.view) else get_viewport()
+		if home_view.mode != "live":
+			ctx.action = "Строительство и мебель"
+			ctx.location = "Строительство"
+		elif not str(home_view.pending).is_empty() or not str(domestic.action).is_empty(): ctx.action = "Бытовое действие"
+	if me.has("commercial_inside"): ctx.location = "Коммерческое помещение"
+	if ctx.action.is_empty() and not domestic.action.is_empty(): ctx.action = "Действие персонажа"
+	if ctx.action.is_empty() and me.get("shift",false): ctx.action = "Рабочая смена"
+	if not queue.is_empty():
+		var command_name := str(queue[0]).get_slice(":",0)
+		if command_name in ["ride","taxi"]: ctx.location = "Автобус" if command_name == "ride" else "Такси"
+		elif command_name in ["go","walk_park"]: ctx.action = "Перемещение"
+		elif command_name in ["save","buy","store","work"]: ctx.action = "Игровое действие"
+	if is_instance_valid(mobile) and mobile.visible:
+		var page_name: String = mobile.page
+		ctx.action = "Игровой телефон"
+		match page_name:
+			"Банк", "Вклад и заём", "Финансовые графики", "Семейные накопления": ctx.location = "Банк"
+			"Работа", "Карьера", "История работы": ctx.location = "Работа"
+			"Жильё", "Недвижимость", "Рынок недвижимости", "Ипотека": ctx.location = "Недвижимость"
+			"Строймагазин", "Строительство": ctx.location = "Строительство"
+			"Магазин одежды", "Мебель", "Магазин": ctx.location = "Магазин"
+			"Бизнес", "Счета бизнеса", "Перевод бизнеса", "Подтверждение перевода бизнеса": ctx.location = "Бизнес"
+			"Такси": ctx.location = "Такси"
+			_: ctx.location = "Игровой телефон"
+	for child in ui.get_children():
+		if child is Window and child.visible:
+			var script_path := str(child.get_script().resource_path) if child.get_script() != null else ""
+			if script_path.ends_with("commercial_view_0461.gd"):
+				ctx.location = "Недвижимость"
+				var preview = child.room_preview
+				if is_instance_valid(preview) and preview.is_visible_in_tree() and preview.get_child_count() > 0 and preview.get_child(0) is SubViewport:
+					ctx.viewport = preview.get_child(0)
+	if str(domestic.action) in ["pc","desk","computer"] or indoors and str(home_view.pending).get_slice(":",0) in ["pc","study","game"]: ctx.location = "Компьютер"
+	if host_server or session.active():
+		ctx.scene = "main" if not session.active() and not relay_host else "multiplayer"
+	var crowd = boulevard.crowd
+	if host_server:
+		var agents: Dictionary = host_server.world.get("npc_047",{}).get("agents",{})
+		ctx.npc_active = agents.size()
+		var routes := 0
+		for a in agents.values():
+			if a is Dictionary and a.get("phase") == "travel": routes += 1
+		ctx.npc_navigation = routes
+		ctx.npc_simplified = maxi(0,agents.size()-crowd.modern.size())
+	else:
+		ctx.npc_active = null # client only receives nearby public rows
+		ctx.npc_navigation = null
+		ctx.npc_simplified = null
+	ctx.npc_visible = 0 if indoors else crowd.visible_ids.size()
+	ctx.npc_animated = 0 if indoors else crowd.active_pose_count
+	return ctx
