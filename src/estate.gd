@@ -235,8 +235,12 @@ func refresh():
 			btn(head, "Магазин", switch_to.bind(1))
 			btn(head, "Ремонт", switch_to.bind(2))
 	if not active and not stairs: btn(head, "Все дома" if portfolio else "Мои объекты", toggle)
-	if not active and not stairs: btn(head, "Коммерция", open_commercial)
 	btn(head, "Закрыть", hide)
+	if not active and not stairs:
+		# Keep the link outside the crowded desktop-width header on Android.
+		var commerce: Button = btn(body, "Коммерция • купить или арендовать", open_commercial)
+		commerce.custom_minimum_size.y = 48
+		commerce.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var main = HBoxContainer.new()
 	body.add_child(main)
 	main.add_theme_constant_override("separation", 10)
