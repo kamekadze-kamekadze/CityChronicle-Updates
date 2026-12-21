@@ -4,6 +4,7 @@ extends RefCounted
 
 const Residents = preload("res://residents.gd")
 const City = preload("res://city.gd")
+const Capacity = preload("res://npc_capacity_0471.gd")
 const Fashion = preload("res://fashion.gd")
 const VERSION := 1
 const MAX_AGENTS := 200
@@ -121,6 +122,10 @@ static func valid(state) -> bool:
 		if a.get("phase") not in ["active","travel"] or a.get("task") not in TASKS or a.get("mood") not in MOODS or not a.get("is_inside") is bool: return false
 		if a.has("order_id") and (not a.order_id is String or a.order_id.is_empty() or a.order_id.length() > 64): return false
 		if a.has("order_owner") and not number(a.order_owner,0,9007199254740000): return false
+		for field in ["point_slot","from_point_slot","place_point_slot"]:
+			if a.has(field) and not number(a[field],-1,64): return false
+		if a.has("cafe_retry") and not number(a.cafe_retry,0,MAX_MINUTE): return false
+		if a.has("social_pair") and not a.social_pair is bool: return false
 		if a.has("emotion") and not number(a.emotion,-40,40): return false
 		for anchor in ["place_home_id","from_home_id","target_home_id"]:
 			if a.has(anchor) and not number(a[anchor],0,33): return false
@@ -163,8 +168,11 @@ static func work_closed(context: Dictionary, place: String, actor: Dictionary = 
 	var workplaces = context.get("work_closed",[])
 	return (workplaces is Array or workplaces is Dictionary) and workplaces.has(place)
 
-static func duration(from: String, target: String, context: Dictionary, id := 0, from_room := 0, to_room := 0) -> int:
-	if from == target and from_room == to_room: return 0
+static func duration(from: String, target: String, context: Dictionary, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> int:
+	if from == target and from_room == to_room and from_slot == to_slot: return 0
+	var exact = context.get("route_capacity")
+	if exact is Callable and exact.is_valid():
+		return clampi(int(exact.call(from,target,id,from_room,to_room,from_slot,to_slot)),-1,240)
 	var keyed_route = context.get("route_minutes_for")
 	if keyed_route is Callable and keyed_route.is_valid():
 		var result = keyed_route.call(from,target,id,from_room,to_room) if keyed_route.get_argument_count() >= 5 else keyed_route.call(from,target,id)
@@ -242,7 +250,7 @@ static func need_tick(a: Dictionary, m: int) -> void:
 		reduce(a,"energy",6)
 		reduce(a,"rest",4)
 		reduce(a,"comfort",2)
-	if a.task == "social" and a.phase == "active": reduce(a,"social",3)
+	if a.task == "social" and a.phase == "active" and (not a.has("point_slot") or bool(a.get("social_pair",false))): reduce(a,"social",3)
 	elif age_step % (2 if a.traits.social >= 55 else 3) == 0: gain(a,"social",1)
 	if a.task == "leisure" and a.phase == "active": reduce(a,"fun",2)
 	elif age_step % 3 == 0: gain(a,"fun",1)
@@ -264,6 +272,7 @@ static func order_complete(a: Dictionary, minute: int, satisfaction := 70) -> vo
 
 static func order_failed(a: Dictionary, minute: int) -> void:
 	a.last_cafe = minute
+	a.cafe_retry = mini(MAX_MINUTE,minute+120+sample(int(a.id),75)%40)
 	a.erase("order_id")
 	a.erase("order_owner")
 	a.task = "rest"
@@ -335,6 +344,7 @@ static func finish(a: Dictionary, m: int, context: Dictionary) -> void:
 static func activate(a: Dictionary, m: int, context: Dictionary) -> void:
 	a.place = a.target
 	a.place_home_id = int(a.get("target_home_id",0))
+	a.place_point_slot = int(a.get("point_slot",-1))
 	a.phase = "active"
 	a.eta = m
 	a.is_inside = a.task in ["sleep","hygiene","meal_home","rest_home","household"]
@@ -372,6 +382,11 @@ static func activate(a: Dictionary, m: int, context: Dictionary) -> void:
 			a.is_inside = a.place != "cafe" or private_shift(a,a.place)
 		"social","leisure":
 			time = 22+sample(int(a.id),65)%31
+			if a.task == "social":
+				time = clampi(12 + int(a.traits.social)/4 + int(a.needs.social)/5 - int(a.needs.energy)/5,10,50)
+				if on_calendar(a,m) and a.work != "" and local < int(a.schedule.start):
+					time = mini(time,maxi(STEP,int(a.schedule.start)-local-10))
+		"rest": time = 18+sample(int(a.id),70)%18
 	a.until = m + maxi(STEP,time)
 
 static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
@@ -385,45 +400,67 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	opts.append(["rest_home",a.home, int(n.comfort)/2 + int(n.rest)/2 + 14])
 	opts.append(["meal_home",a.home,maxi(int(n.hunger),int(n.thirst))-9])
 	opts.append(["leisure",a.favorite, int(n.fun) + int(t.curious)/7 + (13 if not on_calendar(a,m) else 0)])
-	opts.append(["social","square" if int(a.id) % 2 == 0 else "park",int(n.social) + int(t.social)/5])
+	var social_base := int(n.social)+int(t.social)/5
+	if local >= 390 and local < 1370:
+		for place in Capacity.SocialPlaces:
+			var favored: bool = place == ("square" if int(a.id)%2==0 else "park")
+			opts.append(["social",place,social_base + (5 if favored else -6)])
+		opts.append(["rest","park",(int(n.rest)+int(n.comfort))/2+20])
+		var alternate := str(Capacity.Locations[sample(int(a.id),69)%Capacity.Locations.size()])
+		if alternate != a.favorite: opts.append(["leisure",alternate,int(n.fun)+int(t.curious)/7])
 	var want_food := maxi(int(n.hunger),int(n.thirst))
 	if want_food >= 45:
 		for shop in ["market","bakery"]:
 			if not closed(context,shop) and enough_for(a,pricing(context,shop)):
 				opts.append(["eat",shop,want_food+23-int(t.thrifty)/10])
-		if bool(context.get("cafe_available",false)) and enough_for(a,int(context.get("cafe_price",320))) and m-int(a.last_cafe)>=120 and int(a.get("cafe_attempt_day",-1)) != int(m / 1440):
+		if bool(context.get("cafe_available",false)) and enough_for(a,int(context.get("cafe_price",320))) and m >= int(a.get("cafe_retry",0)) and m-int(a.last_cafe)>=120 and int(a.get("cafe_attempt_day",-1)) != int(m / 1440):
 			var preference := 0
 			var rating = context.get("cafe_preferences")
 			if rating is Callable and rating.is_valid(): preference = clampi(int(rating.call(int(a.id),int(context.get("cafe_owner",0)))),-20,20)
 			opts.append(["order","cafe",want_food + 23 + int(n.fun)/4 + int(t.curious)/9 - int(t.thrifty)/7 + preference])
-	if available_work(a,m,context):
+	if available_work(a,m,context) and (private_shift(a,a.work) or local >= int(a.schedule.start)-45+(sample(int(a.id),73)%5)*5):
 		opts.append(["work",a.work,85+int(t.responsible)/5+int(t.diligent)/8+(8 if int(a.cash) < 800 else 0)])
+	var book: Dictionary = context.get("capacity_book",{})
 	for option in opts:
 		option[2] += mood_bias(a,option[0])
 		option[2] -= mini(26,int(City.PLACES[a.place][1].distance_to(City.PLACES[option[1]][1])/4))
+		var pool := Capacity.pool(option[0],option[1],private_shift(a,option[1]))
+		if not pool.is_empty():
+			var available := Capacity.vacancies(book,option[0],option[1],private_shift(a,option[1]),int(a.id)).size()
+			# Small penalty means nearby popular venues can still be popular.
+			option[2] -= (int(pool[1])-available)*12/int(pool[1])
 	opts.sort_custom(func(x,y): return int(x[2]) > int(y[2]))
 	for option in opts:
-		if closed(context,option[1]) and option[0] not in ["sleep","hygiene","rest_home","meal_home"]: continue
+		if closed(context,option[1]) and option[0] not in HOME_TASKS: continue
 		var old_room := int(a.get("place_home_id",0))
+		var old_slot := int(a.get("place_point_slot",-1))
 		var next_room := int(a.home_id) if option[0] in HOME_TASKS and option[1] == a.home and int(a.home_id) >= 1 and int(a.home_id) <= 33 else 0
-		var route := duration(a.place,option[1],context,int(a.id),old_room,next_room)
-		if route < 0: continue
-		a.from_home_id = old_room
-		a.target_home_id = next_room
-		a.task = option[0]
-		a.from = a.place
-		a.target = option[1]
-		a.start = m
-		a.eta = m + route
-		a.until = a.eta
-		a.is_inside = false
-		if route == 0: activate(a,m,context)
-		else: a.phase = "travel"
-		return
-	a.task = "rest"
+		var slots := Capacity.vacancies(book,option[0],option[1],private_shift(a,option[1]),int(a.id))
+		for slot in slots:
+			var route := duration(a.place,option[1],context,int(a.id),old_room,next_room,old_slot,int(slot))
+			if route < 0:
+				if int(slot) >= 24: break # workplace positions share a single door
+				continue
+			a.from_home_id = old_room
+			a.target_home_id = next_room
+			a.from_point_slot = old_slot
+			a.point_slot = slot
+			a.erase("social_pair")
+			a.task = option[0]
+			a.from = a.place
+			a.target = option[1]
+			a.start = m
+			a.eta = m + route
+			a.until = a.eta
+			a.is_inside = false
+			if route == 0: activate(a,m,context)
+			else: a.phase = "travel"
+			return
+	a.task = "rest_home" if a.place == a.home else "leisure"
+	a.point_slot = -1
 	a.phase = "active"
 	a.is_inside = a.place == a.home
-	a.until = m + 20
+	a.until = m + 12 + sample(int(a.id),71)%13
 
 static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) -> void:
 	if excluded:
@@ -435,6 +472,7 @@ static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) 
 		a.place_home_id = 0
 		a.from_home_id = 0
 		a.target_home_id = 0
+		for field in ["point_slot","from_point_slot","place_point_slot"]: a.erase(field)
 		a.is_inside = true
 		a.erase("order_id")
 		a.erase("order_owner")
@@ -447,7 +485,13 @@ static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) 
 		var feeling := int(a.get("emotion",0))
 		a.emotion = feeling - signi(feeling)
 	a.mood = mood(a)
-	if a.phase == "travel" and m >= int(a.eta): activate(a,m,context)
+	if a.phase == "travel" and m >= int(a.eta):
+		if duration(a.from,a.target,context,int(a.id),int(a.get("from_home_id",0)),int(a.get("target_home_id",0)),int(a.get("from_point_slot",-1)),int(a.get("point_slot",-1))) < 0:
+			a.phase = "active"
+			a.task = "leisure"
+			a.point_slot = -1
+			a.until = m + STEP + sample(int(a.id),72)%15
+		else: activate(a,m,context)
 	if a.phase == "active":
 		if a.task == "work" and private_shift(a,a.place): a.is_inside = true
 		if a.task == "work" and work_closed(context,a.place,a): a.until = m
@@ -470,8 +514,29 @@ static func step(world: Dictionary, minute: int, context: Dictionary = {}) -> bo
 	if minute < previous+STEP: return false
 	var stop := mini(minute,previous+MAX_STEPS*STEP)
 	var excluded := protected_residents(world)
+	var tick_context := context.duplicate()
+	var ids: Array = state.agents.keys()
 	for m in range(previous+STEP,stop+1,STEP):
-		for key in state.agents:
-			advance(state.agents[key],m,context,excluded.has(key))
+		var book := {}
+		for key in ids:
+			if not excluded.has(key): Capacity.reserve(book,state.agents[key],1)
+		var pairs := {}
+		for key in ids:
+			var actor: Dictionary = state.agents[key]
+			if actor.get("phase") == "active" and actor.get("task") == "social" and m < int(actor.until) and not excluded.has(key):
+				var slot := int(actor.get("point_slot",-1))
+				if slot in range(6,12): pairs["%s/%d" % [actor.place,slot]] = actor
+		for pair_key in pairs:
+			var actor: Dictionary = pairs[pair_key]
+			actor.social_pair = pairs.has("%s/%d" % [actor.place,(int(actor.point_slot)^1)])
+		tick_context.capacity_book = book
+		# Rotate first choice at each simulation tick rather than preferring low IDs.
+		var offset := posmod(int(m/STEP)*17,maxi(1,ids.size()))
+		for i in ids.size():
+			var key = ids[(i+offset)%ids.size()]
+			var actor: Dictionary = state.agents[key]
+			if not excluded.has(key): Capacity.reserve(book,actor,-1)
+			advance(actor,m,tick_context,excluded.has(key))
+			if not excluded.has(key): Capacity.reserve(book,actor,1)
 		state.minute = m
 	return true

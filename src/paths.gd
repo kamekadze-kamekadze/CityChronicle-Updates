@@ -1,6 +1,7 @@
 extends RefCounted
 const City = preload("res://city.gd")
 var grid = AStarGrid2D.new()
+var revision := 0
 
 func _init():
 	grid.region = Rect2i(-240, -148, 617, 405)
@@ -146,4 +147,7 @@ func block_bounds(box):
 	var area = Rect2i(lo, hi - lo + Vector2i.ONE).intersection(grid.region)
 	for x in range(area.position.x, area.end.x):
 		for z in range(area.position.y, area.end.y):
-			grid.set_point_solid(Vector2i(x, z))
+			var cell := Vector2i(x,z)
+			if not grid.is_point_solid(cell):
+				grid.set_point_solid(cell)
+				revision += 1

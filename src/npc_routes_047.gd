@@ -2,9 +2,10 @@ extends RefCounted
 ## Authority supplies the existing city navigation grid. Cached routes are never saved
 ## or sent to peers, and an unreachable entrance never produces a straight-line trip.
 const City = preload("res://city.gd")
+const Capacity = preload("res://npc_capacity_0471.gd")
 const Posture = preload("res://npc_posture_047.gd")
 const NpcHousing = preload("res://npc_housing_047.gd")
-const CACHE_LIMIT := 128
+const CACHE_LIMIT := 256
 const MAX_ROWS := 32
 const VISIBLE_RADIUS := 30.0
 const GAME_MINUTES_PER_SECOND := 0.8
@@ -26,10 +27,12 @@ var cache: Dictionary = {}
 var lru: Array[String] = []
 var entrances: Dictionary = {}
 var active_grid: AStarGrid2D
+var active_revision := -1
 
 func reset_for(roads) -> void:
-	if active_grid == roads.grid: return
+	if active_grid == roads.grid and active_revision == roads.revision: return
 	active_grid = roads.grid
+	active_revision = roads.revision
 	cache.clear()
 	lru.clear()
 	entrances.clear()
@@ -42,14 +45,20 @@ static func endpoint_key(place: String, room: int) -> String:
 	var point := accommodation(place,room)
 	return "%s@%d,%d" % [place,roundi(point.x*4),roundi(point.y*4)] if point.is_finite() else place
 
-func entrance(place: String, roads, id := 0, room := 0) -> Variant:
+func entrance(place: String, roads, id := 0, room := 0, point_slot := -1) -> Variant:
 	reset_for(roads)
 	if not City.PLACES.has(place): return null
 	var slot := posmod(id, 4)
-	var key := "%s/%d" % [endpoint_key(place,room),slot]
+	var key := "%s/%d/%d" % [endpoint_key(place,room),slot if point_slot < 0 or point_slot >= 24 else 0,point_slot if point_slot < 24 else -1]
 	if entrances.has(key): return entrances[key]
 	var porch := accommodation(place,room)
 	var base: Vector2 = porch if porch.is_finite() else ENTRANCES.get(place, City.PLACES[place][1])
+	if room == 0 and point_slot >= 0 and point_slot < 24:
+		var exact := Posture.park_approach(point_slot-18) if place == "park" and point_slot >= 18 else Capacity.defined_point(place,point_slot,base)
+		if exact.is_finite():
+			var target := Vector2i((exact*4.0).round())
+			entrances[key] = target if active_grid.region.has_point(target) and not active_grid.is_point_solid(target) else null
+			return entrances[key]
 	var offset := Vector2([-0.45,0.0,0.45,0.0][slot], [0.0,0.50,0.0,-0.45][slot])
 	var origin := Vector2i(((Posture.park_approach(slot) if place == "park" and not porch.is_finite() else base+offset)*4.0).round())
 	# Most entrance cells are walkable. A short neighborhood search avoids O(city)
@@ -70,17 +79,19 @@ func entrance(place: String, roads, id := 0, room := 0) -> Variant:
 	entrances[key] = cell
 	return cell
 
-func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0) -> Dictionary:
+func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
 	reset_for(roads)
 	if not City.PLACES.has(from) or not City.PLACES.has(target): return {}
 	var slot := posmod(id,4)
-	var key := "%d:%s>%s" % [slot,endpoint_key(from,from_room),endpoint_key(target,to_room)]
+	var fs := from_slot if from_slot < 24 else -1
+	var ts := to_slot if to_slot < 24 else -1
+	var key := "%d:%s/%d>%s/%d" % [slot if fs < 0 or ts < 0 else 0,endpoint_key(from,from_room),fs,endpoint_key(target,to_room),ts]
 	if cache.has(key):
 		lru.erase(key)
 		lru.append(key)
 		return cache[key]
-	var a = entrance(from,roads,id,from_room)
-	var b = entrance(target,roads,id,to_room)
+	var a = entrance(from,roads,id,from_room,fs)
+	var b = entrance(target,roads,id,to_room,ts)
 	var result := {}
 	if a != null and b != null:
 		var cells: Array[Vector2i] = active_grid.get_id_path(a,b)
@@ -100,8 +111,8 @@ func route(from: String, target: String, roads, id := 0, from_room := 0, to_room
 	if lru.size() > CACHE_LIMIT: cache.erase(lru.pop_front())
 	return result
 
-func duration(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0) -> int:
-	var info := route(from,target,roads,id,from_room,to_room)
+func duration(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> int:
+	var info := route(from,target,roads,id,from_room,to_room,from_slot,to_slot)
 	if info.is_empty(): return -1
 	return maxi(1,ceili(float(info.distance)/METERS_PER_MINUTE))
 
@@ -113,7 +124,7 @@ func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dic
 	var start := float(agent.get("start",minute))
 	var eta := float(agent.get("eta",minute))
 	if agent.get("phase") == "travel" and eta > start:
-		var info := route(from,target,roads,id,int(agent.get("from_home_id",0)),int(agent.get("target_home_id",0)))
+		var info := route(from,target,roads,id,int(agent.get("from_home_id",0)),int(agent.get("target_home_id",0)),int(agent.get("from_point_slot",-1)),int(agent.get("point_slot",-1)))
 		if not info.is_empty():
 			var fraction := clampf((minute-start)/(eta-start),0.0,1.0)
 			var corners: PackedVector2Array = info.corners
@@ -135,7 +146,8 @@ func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dic
 	# Pre-field worlds still resume an invisible legally assigned home.
 	if arrived_room == 0 and bool(agent.get("is_inside",false)) and agent.get("task") in NpcHousing.HOME_TASKS and str(agent.get("home","")) == place:
 		arrived_room = int(agent.get("home_id",0))
-	var stopped = entrance(place,roads,id,arrived_room)
+	var stopped = entrance(place,roads,id,arrived_room,int(agent.get("place_point_slot",-1)))
+	if stopped == null: stopped = entrance(place,roads,id,arrived_room)
 	if stopped == null: return {"p":Vector2.INF,"fraction":1.0,"walking":false,"next":[]}
 	return {"p":Vector2(stopped)/4.0,"fraction":1.0,"walking":false,"next":[]}
 
@@ -149,6 +161,7 @@ func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Di
 	var limit_sq := VISIBLE_RADIUS*VISIBLE_RADIUS
 	var nearby: Array = []
 	var family := {}
+	var conversation := {}
 	for p in world.get("players",{}).values():
 		family[str(p.get("household",{}).get("id",""))] = true
 		for member in p.get("lineage",[]):
@@ -162,6 +175,8 @@ func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Di
 		var pos: Vector2 = x.p
 		if not pos.is_finite(): continue
 		var d := pos.distance_squared_to(here)
+		if a.get("phase") == "active" and a.get("task") == "social" and int(a.get("point_slot",-1)) in range(6,12):
+			conversation["%s/%d" % [a.place,int(a.point_slot)]] = pos
 		if d < limit_sq: nearby.append([d,token,x])
 	nearby.sort_custom(func(a,b): return a[0] < b[0] if a[0] != b[0] else int(a[1]) < int(b[1]))
 	var view := {}
@@ -177,16 +192,33 @@ func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Di
 		var move: Array = x.next
 		var task := str(a.get("task","idle"))
 		var label := "В пути" if x.walking else "У входа" if traveling else str(TASKS.get(task,"В городе"))
-		var slot := posmod(int(a.get("id",0)),4)
+		var assigned := int(a.get("point_slot",-1))
+		var slot := assigned-18 if assigned in range(18,22) else posmod(int(a.get("id",0)),4)
 		var seat := not traveling and goal == "park" and task == "rest" and pos.distance_squared_to(Posture.park_approach(slot)) <= 1.0 and not reserved_seats.has(slot)
 		if seat: reserved_seats[slot] = true
 		var action := Posture.choose(task,goal,seat) if not traveling else "idle"
+		var heading := 0.0
+		var fixed := seat or (not traveling and assigned in range(0,6) and task in ["order","eat_cafe","eat"])
+		var heading_known := false
+		if not traveling and task == "social" and assigned in range(6,12):
+			var partner: Vector2 = conversation.get("%s/%d" % [goal,assigned^1],Vector2.INF)
+			if partner.is_finite() and pos.distance_to(partner) <= 1.2:
+				heading = atan2(partner.x-pos.x,partner.y-pos.y)
+				fixed = true
+				heading_known = true
+			else: action = "idle"
+		elif not traveling and task == "order" and assigned in range(0,6):
+			heading = PI
+			heading_known = true
+		if seat:
+			heading = Posture.seat_heading(slot)
+			heading_known = true
 		var uniform := ""
 		if not x.walking and task == "work":
 			uniform = {"Бариста":"barista","Курьер":"courier","Продавец":"clerk","Экономист":"office","Бухгалтер":"office","Уборщик":"cleaner"}.get(a.get("job",""),"")
 		view[item[1]] = [goal,label,str(a.get("from",goal)),x.fraction,[pos.x,pos.y],x.walking,false,
 			move[0].slice(0,2) if not move.is_empty() else [pos.x,pos.y],float(move[0][2]) if not move.is_empty() else 0.0,
-			("%s %s" % [a.get("name",""),a.get("surname","")]).strip_edges(),int(a.get("look",0)),a.get("style",[]),int(a.get("age",24)),uniform,move,action]
+			("%s %s" % [a.get("name",""),a.get("surname","")]).strip_edges(),int(a.get("look",0)),a.get("style",[]),int(a.get("age",24)),uniform,move,action,heading if heading_known else null,fixed]
 	return view
 
 static func bounded(value: Variant, low: float, high: float) -> bool:
@@ -208,6 +240,9 @@ static func valid_public_row(row: Variant) -> bool:
 			if not trip is Array or trip.size()!=3 or not bounded(trip[0],-64,98) or not bounded(trip[1],-44,70) or not bounded(trip[2],0,3600.0) or float(trip[2])<previous: return false
 			previous = float(trip[2])
 	if row.size()>15 and row[15] not in Posture.MODES: return false
+	if row.size()>16 and row[16] != null and not bounded(row[16],-PI,PI): return false
+	if row.size()>17 and not row[17] is bool: return false
+	if row.size()>18: return false
 	return true
 
 static func motion(row: Array, elapsed: float) -> Array:

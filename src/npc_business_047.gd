@@ -26,7 +26,7 @@ static func may_sell(world: Dictionary, owner_id: int, minute: int) -> bool:
 static func waiting(agent: Dictionary, minute: int) -> bool:
 	return (agent.get("place") == SHOP and agent.get("task") == "order" and agent.get("phase") == "active"
 		and agent.get("order_id") is String and not agent.order_id.is_empty()
-		and int(agent.get("eta",-1)) >= 0 and int(agent.eta) <= minute and int(agent.get("until",-1)) >= minute
+		and int(agent.get("eta",-1)) >= 0 and int(agent.eta) <= minute and int(agent.get("until",-1)) > minute
 		and int(agent.get("cafe_attempt_day",-1)) != int(minute / 1440) and Rules.integer(agent.get("cash"), 1, CAP))
 
 static func willing(agent: Dictionary) -> int:
@@ -44,17 +44,30 @@ static func candidates(world: Dictionary, minute: int, owner_id := 0) -> Array:
 		return a.eta < b.eta or (a.eta == b.eta and int(a.id) < int(b.id)))
 	return result
 
-## Divide the existing batch price into real, affordable orders. A partial queue
-## cannot generate full revenue; the order stays unserved until its budget can cover it.
+## Keep the existing full batch price and quantity. Within a viable batch select
+## the earliest affordable set; inability to pay cannot block everyone behind it.
+## Any indivisible ruble goes to the first selected customer who can cover it.
 static func quote(world: Dictionary, minute: int, price: int, owner_id := 0) -> Array:
 	if price <= 0 or (owner_id > 0 and not may_sell(world,owner_id,minute)): return []
 	var pool := candidates(world,minute,owner_id)
 	for count in [3,2,1]:
+		if price < count: continue # No zero-value customer payment.
+		var share := int(price / count)
+		var extra := price % int(count)
+		var qualified := 0
+		var can_round_up := 0
+		for buyer in pool:
+			if int(buyer.budget) >= share: qualified += 1
+			if int(buyer.budget) > share: can_round_up += 1
+		if qualified < count or can_round_up < extra: continue
 		var orders: Array = []
 		for buyer in pool:
-			var share := int(price / count) + int(orders.size() < price % count)
-			if buyer.budget < share: continue
-			orders.append({"id":buyer.id,"amount":share})
+			var budget := int(buyer.budget)
+			var spare_slots := int(count) - orders.size() - 1
+			if budget < share or (budget == share and extra > spare_slots): continue
+			var add := int(extra > 0 and budget > share)
+			orders.append({"id":buyer.id,"amount":share+add})
+			extra -= add
 			if orders.size() == count: return orders
 	return []
 

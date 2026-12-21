@@ -8,7 +8,8 @@ var cars = []
 const STOPS = [-10.0, 10.0]
 const DWELL = 3.0
 var walkers = []
-var crowd = preload("res://crowd.gd").new()
+const Crowd = preload("res://crowd.gd")
+var crowd = Crowd.new()
 const R = preload("res://residents.gd")
 const NPCRoutes = preload("res://npc_routes_047.gd")
 const NpcPosture = preload("res://npc_posture_047.gd")
@@ -48,21 +49,23 @@ func sync_living_walkers(rows: Dictionary, dt: float, focus: Vector3) -> void:
 			npc.hide()
 			continue
 		var motion := NPCRoutes.motion(row,live_elapsed)
-		var pt: Vector2 = motion[0]
+		var pt: Vector2 = crowd.named_displaced.get(i,motion[0])
 		var velocity: Vector2 = motion[1]
 		var pos := Vector3(pt.x,Roads.floor_y(pt.y,pt.x),pt.y)
 		var talking: bool = crowd.talking == -i-1
 		var pose := str(row[15]) if row.size()>15 else "idle"
 		if pose == "sit" and not talking:
-			pos = NpcPosture.park_seat(i,pos.y)
-			npc.rotation.y = NpcPosture.seat_heading(i)
+			var slot: int = Crowd.reserved_bench_slot(pos,i)
+			pos = NpcPosture.park_seat(slot,pos.y)
+			npc.rotation.y = NpcPosture.seat_heading(slot)
 		if talking:
 			pos = crowd.spot
 			velocity = Vector2.ZERO
 			var dir := focus-pos
 			npc.rotation.y = atan2(dir.x,dir.z)
-		elif velocity.length_squared() > 0.01:
-			npc.rotation.y = atan2(velocity.x,velocity.y)
+		elif pose != "sit":
+			var heading: float = Crowd.live_target_heading(row,velocity,npc.rotation.y)
+			npc.rotation.y = rotate_toward(npc.rotation.y,heading,dt*8.0)
 		npc.position = pos
 		npc.set_meta("character_talk",talking)
 		npc.visible = pos.distance_squared_to(focus)<420.0

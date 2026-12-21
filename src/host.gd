@@ -101,8 +101,8 @@ func prepare_living_city() -> void:
 	if NpcLife.ensure(world,minute,Residents.COUNT,not loaded_primary and world.players.is_empty()): dirty = true
 	if NpcHousing.reconcile(world,minute): dirty = true
 
-func npc_trip_minutes(from: String, target: String, resident_id: int, from_room := 0, to_room := 0) -> int:
-	return npc_routes.duration(from,target,roads,resident_id,from_room,to_room)
+func npc_trip_minutes(from: String, target: String, resident_id: int, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> int:
+	return npc_routes.duration(from,target,roads,resident_id,from_room,to_room,from_slot,to_slot)
 
 func living_city_step(minute: int) -> void:
 	var now := Time.get_ticks_msec()
@@ -111,6 +111,7 @@ func living_city_step(minute: int) -> void:
 		if (key == owner or int(online[key]) >= now) and world.players.has(key): connected.append(int(world.players[key].id))
 	var context := Company.npc_context(world,minute,connected)
 	context.route_minutes_for = npc_trip_minutes
+	context.route_capacity = npc_trip_minutes
 	context.prices = prices
 	if CafeWorkplace.operator_id_at(world.estate,minute) > 0: context.work_closed = ["cafe"]
 	context.cafe_preferences = func(id: int, employer: int): return NpcSocial.cafe_modifier(world,id,employer)

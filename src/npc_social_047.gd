@@ -281,6 +281,7 @@ static func tick(world: Dictionary, minute: int) -> bool:
 	saved.events = old_events.filter(func(e: Dictionary): return int(e.until) > minute)
 	var groups := {}
 	var cafe_count := 0
+	var reserved_social := {}
 	var eligible_ends := 0
 	for id in agents:
 		var npc: Dictionary = agents[id]
@@ -290,8 +291,14 @@ static func tick(world: Dictionary, minute: int) -> bool:
 		# Residents may converse only when actually together and on break, leisure or work.
 		var place := str(npc.get("place",""))
 		if not City.PLACES.has(place) or place in ["home","yard"] or npc.get("task") not in ["social","leisure","rest","work"]: continue
-		if not groups.has(place): groups[place] = []
-		groups[place].append(int(id))
+		var slot := int(npc.get("point_slot",-1))
+		if npc.task == "social" and slot in range(6,12):
+			var pad := "%s/%d" % [place,(slot-6)/2]
+			if not reserved_social.has(pad): reserved_social[pad] = []
+			reserved_social[pad].append(int(id))
+		else:
+			if not groups.has(place): groups[place] = []
+			groups[place].append(int(id))
 		eligible_ends += 1
 	var local_meeting := ""
 	var group_budget := 6
@@ -317,7 +324,11 @@ static func tick(world: Dictionary, minute: int) -> bool:
 			person.paid_day = paid
 			person.reputation = mini(100,int(person.reputation)+1)
 			remember(person,"work","p%d" % employer if employer > 0 else "city",minute,"Завершил рабочую смену")
-	var routes := groups.keys()
+	var routes: Array = groups.keys()
+	for pad in reserved_social:
+		if reserved_social[pad].size() == 2:
+			routes.append(pad)
+			groups[pad] = reserved_social[pad]
 	for k in range(mini(group_budget,routes.size())):
 		var place: String = routes[(int(minute/Cadence)+k)%routes.size()]
 		var group: Array = groups[place]
@@ -347,7 +358,7 @@ static func tick(world: Dictionary, minute: int) -> bool:
 		if not conflict:
 			social_need(first,19 if kind == "talk" else 8)
 			social_need(second,19 if kind == "talk" else 8)
-		if kind == "talk" and not bool(first.get("is_inside",false)): local_meeting = place
+		if kind == "talk" and not bool(first.get("is_inside",false)): local_meeting = place.get_slice("/",0)
 	if cafe_count >= 3: add_event(saved,"demand","Несколько жителей пришли сделать заказ","cafe",minute,45)
 	if cafe_count > 0: add_event(saved,"attendance","Жители посещают кафе «Липа»","cafe",minute,35)
 	if not local_meeting.is_empty(): add_event(saved,"meeting","Жители встретились и разговаривают",local_meeting,minute,45)

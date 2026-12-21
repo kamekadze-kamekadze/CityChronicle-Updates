@@ -56,6 +56,12 @@ const R = preload("res://residents.gd")
 const Routes = preload("res://npc_routes_047.gd")
 const NpcPosture = preload("res://npc_posture_047.gd")
 const Roads = preload("res://paths.gd")
+const LocalAvoidance = preload("res://npc_avoidance_0471.gd")
+var local_avoidance := LocalAvoidance.new()
+var live_heading: Dictionary = {}
+var named_rows: Dictionary = {}
+var named_displaced: Dictionary = {}
+const NAMED_OFFSET := -1000
 var authoritative := false
 var live_snapshot: Variant
 var live_rows: Dictionary = {}
@@ -69,18 +75,44 @@ func update_live(rows: Dictionary) -> void:
 	live_snapshot = rows
 	live_at = age
 	live_rows.clear()
+	named_rows.clear()
+	named_displaced.clear()
 	live_entries.clear()
 	uniforms.clear()
 	for key in rows:
 		if not key is String or not key.is_valid_int(): continue
 		var citizen := int(key)
 		var row = rows[key]
-		if citizen < 8 or citizen >= 200 or not Routes.valid_public_row(row) or row[6]: continue
+		if citizen < 0 or citizen >= 200 or not Routes.valid_public_row(row) or row[6]: continue
+		if citizen < 8:
+			named_rows[citizen] = row
+			continue
 		var id := citizen-8
 		live_rows[id] = row
 		live_entries.append([[],0,0,1.6,id,true])
 		uniforms[id] = str(row[13])
 	refresh = 0.0
+
+# Optional host heading for a stopped conversation, used by both render LODs.
+static func live_target_heading(row: Array, velocity: Vector2, fallback: float) -> float:
+	if velocity.length_squared() > 0.01: return atan2(velocity.x,velocity.y)
+	if row.size() > 16 and (row[16] is float or row[16] is int) and is_finite(float(row[16])):
+		return float(row[16])
+	return fallback
+
+static func reserved_bench_slot(pos: Vector3, id: int) -> int:
+	var slot := posmod(id,4)
+	var target := Vector2(pos.x,pos.z)
+	var best := 1.0
+	for i in range(4):
+		var d := target.distance_squared_to(NpcPosture.park_approach(i))
+		if d < best:
+			best = d
+			slot = i
+	return slot
+
+static func fixed_row(row: Array) -> bool:
+	return (row.size() > 15 and row[15] == "sit") or (row.size() > 17 and row[17] == true)
 
 var talking = -999
 var known = {}
@@ -182,8 +214,9 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var row: Array = live_rows.get(id,[])
 		var pose := str(row[15]) if row.size()>15 else "idle"
 		if pose == "sit" and id != talking:
-			item.actor.position = NpcPosture.park_seat(id+8,pos.y)
-			item.actor.rotation.y = NpcPosture.seat_heading(id+8)
+			var slot := reserved_bench_slot(pos,id+8)
+			item.actor.position = NpcPosture.park_seat(slot,pos.y)
+			item.actor.rotation.y = NpcPosture.seat_heading(slot)
 		NpcPosture.apply(item.actor,item.visual,pose,speed if walking else 0.0,age+(id+8)*0.37,id == talking)
 	else:
 		NpcPosture.apply(item.actor,item.visual,"idle",0.0,age,id==talking)
@@ -408,6 +441,10 @@ func tick(game, dt, focus):
 		uniforms.clear()
 		uniform_minute = -1
 		live_snapshot = null
+		local_avoidance.clear()
+		live_heading.clear()
+		named_rows.clear()
+		named_displaced.clear()
 		live_rows.clear()
 		live_entries.clear()
 		visible_positions.clear()
@@ -417,6 +454,10 @@ func tick(game, dt, focus):
 	var mode: bool = game.latest.get("npc_047") is Dictionary
 	if mode != authoritative:
 		authoritative = mode
+		local_avoidance.clear()
+		live_heading.clear()
+		named_rows.clear()
+		named_displaced.clear()
 		nearby.clear()
 		live_snapshot = null
 		uniform_minute = -1
@@ -471,27 +512,68 @@ func tick(game, dt, focus):
 	visible_positions.clear()
 	visible_ids.clear()
 	crossing.clear()
+	var adjusted := {}
+	var motion_now := {}
+	var present_heading := {}
+	if authoritative:
+		var samples := []
+		if hero: samples.append([-1,Vector2(hero.position.x,hero.position.z),Vector2.ZERO,true])
+		for entry in nearby:
+			var id: int = entry[1][4]
+			if not live_rows.has(id) or (game.cottages.resting.has(id+8) and id != talking): continue
+			var row: Array = live_rows[id]
+			var motion := Routes.motion(row,(age-live_at)*live_rate)
+			motion_now[id] = motion
+			var anchor: Vector2 = motion[0]
+			var fixed: bool = id == talking or fixed_row(row)
+			if id == talking: anchor = Vector2(spot.x,spot.z)
+			samples.append([id,anchor,Vector2(motion[1])*live_rate,fixed])
+		var focal := Vector2(focus.x,focus.z)
+		for i: int in named_rows:
+			var row: Array = named_rows[i]
+			var motion := Routes.motion(row,(age-live_at)*live_rate)
+			var anchor: Vector2 = motion[0]
+			var chatting: bool = talking == -i-1
+			if chatting: anchor = Vector2(spot.x,spot.z)
+			if anchor.distance_squared_to(focal) > 625.0: continue
+			samples.append([NAMED_OFFSET-i,anchor,Vector2(motion[1])*live_rate,chatting or fixed_row(row)])
+		adjusted = local_avoidance.solve(samples,game.roads.grid,maxf(dt,1.0/30.0))
+		named_displaced.clear()
+		for i: int in named_rows:
+			if adjusted.has(NAMED_OFFSET-i): named_displaced[i] = adjusted[NAMED_OFFSET-i]
 	for entry in nearby:
 		var c = entry[1]
 		if game.cottages.resting.has(c[4] + 8) and c[4] != talking: continue
-		var pos = position(c, age)
-		var front = position(c, age + 0.14) - pos
+		var pos: Vector3
+		var speed: float
+		var yaw: float
 		if authoritative:
-			var motion := Routes.motion(live_rows[c[4]],(age-live_at)*live_rate)
-			front = Vector3(motion[1].x,0,motion[1].y)*0.14*live_rate
-		var speed: float = front.length() / 0.14
-		var yaw = atan2(front.x, front.z)
-		if front.is_zero_approx(): front = Vector3.FORWARD
-		var offset = Vector3(front.z, 0, - front.x).normalized() * 0.21
-		if hero:
-			var delta = hero.position - pos
-			var lane = offset.normalized()
-			var side = delta.dot(lane)
-			if absf(side) < 1.0:
-				var gap = smoothstep(0.0, 1.6, 1.6 - absf(delta.dot(front.normalized())))
-				offset = offset.lerp(lane * (side + (0.9 if side < 0.21 else - 0.9)), gap)
-		var cell = Vector2i(roundi((pos.x + offset.x) * 4), roundi((pos.z + offset.z) * 4))
-		if not authoritative and game.roads.grid.region.has_point(cell) and not game.roads.grid.is_point_solid(cell): pos += offset
+			if not motion_now.has(c[4]): continue
+			var motion: Array = motion_now[c[4]]
+			var pt: Vector2 = adjusted[c[4]]
+			pos = Vector3(pt.x,Roads.floor_y(pt.y,pt.x),pt.y)
+			var velocity: Vector2 = motion[1]
+			speed = velocity.length()*live_rate
+			var old_head: float = live_heading.get(c[4],0.0)
+			var aim := live_target_heading(live_rows[c[4]],velocity,old_head)
+			yaw = rotate_toward(old_head,aim,maxf(dt,1.0/30.0)*8.0) if live_heading.has(c[4]) else aim
+			present_heading[c[4]] = yaw
+		else:
+			pos = position(c,age)
+			var front: Vector3 = position(c,age + 0.14) - pos
+			speed = front.length() / 0.14
+			yaw = atan2(front.x,front.z)
+			if front.is_zero_approx(): front = Vector3.FORWARD
+			var offset := Vector3(front.z,0,-front.x).normalized()*0.21
+			if hero:
+				var delta: Vector3 = hero.position-pos
+				var lane := offset.normalized()
+				var side := delta.dot(lane)
+				if absf(side) < 1.0:
+					var gap := smoothstep(0.0,1.6,1.6-absf(delta.dot(front.normalized())))
+					offset = offset.lerp(lane*(side+(0.9 if side < 0.21 else -0.9)),gap)
+			var cell := Vector2i(roundi((pos.x+offset.x)*4),roundi((pos.z+offset.z)*4))
+			if game.roads.grid.region.has_point(cell) and not game.roads.grid.is_point_solid(cell): pos += offset
 		if c[4] == talking:
 			pos = spot
 			if hero:
@@ -521,6 +603,7 @@ func tick(game, dt, focus):
 			modern[id].actor.hide()
 			modern[id].actor.queue_free()
 			modern.erase(id)
+	live_heading = present_heading
 	finish_visuals()
 	count = visible_positions.size()
 
