@@ -15,6 +15,12 @@ func _initialize():
 		print("FAIL missing NPC simulation")
 		quit(1)
 		return
+	var fresh := {}
+	npc.ensure(fresh,480,176,true)
+	var appearances := {}
+	for actor in fresh.npc_047.agents.values():
+		appearances[str(actor.style)] = true
+	expect(appearances.size() >= 65,"new towns have diverse reusable appearances")
 	var world := {"players":{}, "boutique":[[997,0]],"fashion":[13]}
 	expect(npc.ensure(world,480,50),"created registry once")
 	var district: Dictionary = world.npc_047
