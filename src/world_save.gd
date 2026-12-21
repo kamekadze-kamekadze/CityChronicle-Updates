@@ -4,6 +4,7 @@ const APP = "0.4.0"
 const Construction = preload("res://construction_0461.gd")
 const Residents = preload("res://residents.gd")
 const Commercial = preload("res://commercial_0461.gd")
+const Company = preload("res://business_company_0463.gd")
 const SCHEMA = 2
 const MAX_BYTES = 32 * 1024 * 1024
 const MAX_INT = 9007199254740991
@@ -53,6 +54,8 @@ static func valid(data):
 	for player in data.players.values():
 		if not player is Dictionary or not player.get("name") is String or not player.get("place") is String or not player.get("shift") is bool: return false
 		if not integer(player.get("id"), 1) or not integer(player.get("seq")) or not integer(player.get("room"), 0, 33) or not number(player.get("cash")): return false
+		var legacy_business = player.get("business_045")
+		if legacy_business is Dictionary and legacy_business.has("company") and not Company.valid(legacy_business.company,legacy_business): return false
 		if player.has("commercial_inside") and (not integer(player.commercial_inside, 40, 44) or not Commercial.UNITS.has(int(player.commercial_inside)) or player.place != Commercial.UNITS[int(player.commercial_inside)][3]): return false
 		if ids.has(int(player.id)): return false
 		ids[int(player.id)] = true

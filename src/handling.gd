@@ -89,7 +89,8 @@ func tick(g, actor, dt):
 	var taking = g.queue[0] == "take_cup"
 	var job = g.me.get("career_045", {})
 	var working = job is Dictionary and job.get("job") == "barista" and not job.get("active", {}).is_empty()
-	if (not g.me.shift and not working) or g.me.place != "cafe" or ( not taking and not carrying):
+	var company_work: bool = str(g.queue.back()).begins_with("business3:work:")
+	if (not g.me.shift and not working and not company_work) or g.me.place != "cafe" or ( not taking and not carrying):
 		reset(actor)
 		g.queue.pop_front()
 		g.update_queue()

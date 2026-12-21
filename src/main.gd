@@ -853,6 +853,8 @@ func _process(dt):
 		elif not host_server and ( not link.ready or link.waiting): return
 	delay -= dt
 	if delay > 0 or http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
+	if is_instance_valid(mobile) and mobile.visible and mobile.page == "Бизнес": pending.company_0463 = true
+	else: pending.erase("company_0463")
 	if not queue.is_empty() and not queue[0] in ["take_cup", "place_cup"] and not pending.has("seq") and not moving() and ((queue[0] != "ride" and not queue[0].begins_with("taxi:")) or ride_from == "arrived"):
 		pending.seq = int(me.seq) + 1
 		pending.action = queue[0]
@@ -1253,6 +1255,16 @@ func career_coffee(step: int):
 		# After reconnect there may be no local cup state; replay pickup visually.
 		if not handling.carrying: queue.append_array(["coffee_counter", "take_cup"])
 		queue.append_array(["coffee_table", "place_cup", "career:task:1"])
+	actions.hide()
+	tracking = true
+	update_queue()
+	delay = 0
+
+func business_shift(employer: int) -> void:
+	if me.get("place","") != "cafe" or not queue.is_empty():
+		message.text = "Подойдите к кафе и завершите текущие действия"
+		return
+	queue.append_array(["coffee_counter","take_cup","coffee_table","place_cup","business3:work:%d" % employer])
 	actions.hide()
 	tracking = true
 	update_queue()

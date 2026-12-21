@@ -3,6 +3,7 @@ const Fashion = preload("res://fashion.gd")
 const Housing = preload("res://housing.gd")
 const City = preload("res://city.gd")
 const Business = preload("res://business_045.gd")
+const Company = preload("res://business_company_0463.gd")
 const Commercial = preload("res://commercial_0461.gd")
 const Bank = preload("res://bank_045.gd")
 const Career = preload("res://career_045.gd")
@@ -238,7 +239,16 @@ func tick(dt):
 	var prev = int(world.seconds / 30)
 	world.seconds += dt * (3 if accelerated() else 1)
 	var steps = int(world.seconds / 30) - prev
-	if Housing.Market.minute(world) != rental_minute: Housing.Market.settle(world)
+	var new_minute: int = Commercial.minute(world)
+	if new_minute != rental_minute: Housing.Market.settle(world)
+	if not online.is_empty() and int(new_minute / 15) > int(rental_minute / 15):
+		var ready := Company.ready_operator(world,new_minute)
+		if not ready.is_empty():
+			var operator: Dictionary = ready.player
+			var prior: Dictionary = operator.business_045.duplicate(true)
+			if Company.tick(world,new_minute,labor_market.cafe_modifier(new_minute,world.players),ready):
+				if not save(): operator.business_045 = prior
+				else: dirty = false
 	if steps > 0:
 		for id in online:
 			if id == owner or online[id] >= Time.get_ticks_msec():
@@ -409,13 +419,24 @@ func request(q, remote = false):
 	if not own_uniform.is_empty():
 		response.me = p.duplicate()
 		response.me.work_uniform = own_uniform
+	var own_business := Business.book(p)
+	if own_business.has("company"):
+		response.me = response.me.duplicate()
+		response.me.business_045 = own_business.duplicate()
+		response.me.business_045.erase("company")
+	if q.get("company_0463", false) == true or str(q.get("action","")).begins_with("business3:"):
+		var reachable: Array = []
+		for visible in players:
+			if visible.id != p.id: reachable.append({"id":int(visible.id),"name":str(visible.name)})
+		response.company_0463 = Company.view(p,world,working_minute,reachable)
+	if p.place == "cafe": response.business_worker_0463 = Company.visible_worker(world,working_minute)
 	if q.get("labor_market", false) == true: response.labor_market = labor_market.snapshot(response.minutes, users)
 	if p.place == "cafe":
 		var offers: Array = []
 		for other_key in online:
 			var other: Dictionary = users[other_key]
 			var plan := Business.book(other)
-			if other_key != key and other.place == "cafe" and plan.get("staff") == p.id and plan.get("stock", false) and Business.can_operate(other, world.estate, working_minute):
+			if other_key != key and other.place == "cafe" and not plan.has("company") and plan.get("staff") == p.id and plan.get("stock", false) and Business.can_operate(other, world.estate, working_minute):
 				offers.append({"id":other.id, "name":other.name})
 		response.business_offers = offers
 		response.cafe_modifier = labor_market.cafe_modifier(working_minute, users)
@@ -444,11 +465,18 @@ func record_cash_movements(before: Dictionary, after: Dictionary, actor_key: Str
 		if cash_delta == 0 and savings_delta == 0 and family_delta == 0: continue
 		changes.append([key, cash_delta, savings_delta, family_delta])
 	var actor: Dictionary = after[actor_key]
+	if action.get_slice(":",0) == "business3":
+		var op := action.get_slice(":",1)
+		if op in ["fund","withdraw"]:
+			for change in changes:
+				if change[0] != actor_key or not Bank.whole(abs(change[1]),1,Bank.CASH_LIMIT): continue
+				Bank.record(actor,day,"transfer",int(abs(change[1])),"cash" if op == "fund" else "company","company" if op == "fund" else "cash",str(actor.msg))
+			return
 	var category := "other"
 	match action.get_slice(":", 0):
 		"estate", "commercial", "rent", "build", "flat", "supply", "delivery": category = "housing"
 		"community", "career", "shift", "serve": category = "work"
-		"business": category = "business"
+		"business", "business3": category = "business"
 		"family": category = "family"
 		"food", "groceries", "bread", "wear", "order_decor": category = "retail"
 		"recover", "checkup", "mail": category = "services"
@@ -560,7 +588,23 @@ func act(p, a):
 func apply_action(p, a):
 	if a.begins_with("mail:"): return Messages.act(p, a, 480 + int(world.seconds * 0.8))
 	if a.begins_with("commercial:"): return Commercial.apply(p, a, world)
+	if a.begins_with("business3:"):
+		var connected_ids: Array = []
+		var now := Time.get_ticks_msec()
+		for account in online:
+			if world.players.has(account) and (account == owner or int(online[account]) >= now):
+				connected_ids.append(int(world.players[account].id))
+		return Company.apply(p,a,world,labor_market.cafe_modifier(Commercial.minute(world),world.players),connected_ids)
 	if a.begins_with("business:"):
+		var book := Business.book(p)
+		var legacy_op: String = a.get_slice(":",1)
+		if legacy_op == "work":
+			var employer := Business.find_player(world.players,a.get_slice(":",2))
+			if Business.book(employer).has("company"): return "Откройте приложение «Бизнес» для договорной смены"
+		elif book.has("company") and legacy_op not in ["open","close","bind"]:
+			return "Счёт и управление перенесены в приложение «Бизнес»"
+		if book.has("company") and legacy_op in ["open","bind"] and book.company.tenure == "rented":
+			return "Для возобновления аренды используйте приложение «Бизнес»"
 		var minute := 480 + int(world.seconds * 0.8)
 		if a.begins_with("business:work:"):
 			var proprietor := Business.find_player(world.players, a.get_slice(":", 2))

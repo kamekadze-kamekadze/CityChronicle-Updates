@@ -1,0 +1,365 @@
+extends RefCounted
+## Authority for the existing coffee stand. The nested company never owns a second license.
+const Legacy = preload("res://business_045.gd")
+const Commercial = preload("res://commercial_0461.gd")
+const Residents = preload("res://residents.gd")
+const Workforce = preload("res://workforce_0463.gd")
+const CAP := 1000000000
+const HISTORY := 64
+const PERIODS := 365
+const UNIT := Commercial.COFFEE
+const TAXES_ENABLED := false
+const KINDS := ["sales", "supplies", "wage", "rent", "fund", "withdraw", "license"]
+
+static func initial(b: Dictionary, tenure := "owned") -> Dictionary:
+	var w = Workforce
+	var c := {"version":1, "balance":0, "units":int(b.get("stock", false)), "opening":480, "closing":1080, "days":127, "history":[], "periods":{}, "serial":0, "staffing":w.initial() if w else {}, "notifications":[], "tenure":tenure,
+		"tax":{"enabled":TAXES_ENABLED,"base":0,"rate_bps":0,"period_days":30,"assessed":0,"paid":0,"due":0,"payments":[]}}
+	# Historical operations are additive display data, never balance credits.
+	var history: Array = b.get("history", []).duplicate()
+	history.reverse()
+	for row in history:
+		if not row is Dictionary or not Commercial.integer(row.get("day"), 0, 60000000) or not Commercial.integer(row.get("amount"), -CAP, CAP): continue
+		var kind := ""
+		match row.get("label"):
+			"Выручка за партию": kind = "sales"
+			"Запас для партии": kind = "supplies"
+			"Оплата работнику": kind = "wage"
+			"Лицензия": kind = "license"
+		if not kind.is_empty(): ledger(c, int(row.day), kind, int(row.amount), str(row.label), Legacy.STOCK_COST if kind == "sales" else 0, true)
+	return c
+
+static func read_company(b: Dictionary) -> Dictionary:
+	var c = b.get("company", {})
+	return c if c is Dictionary else {}
+
+static func valid(c, b: Dictionary) -> bool:
+	if not c is Dictionary or c.get("version") != 1 or c.get("tenure") not in ["owned","rented","legacy"]: return false
+	for field in ["balance","serial"]:
+		if not Commercial.integer(c.get(field), 0, CAP): return false
+	if not Commercial.integer(c.get("units"), 0, 1) or bool(c.units) != b.get("stock"): return false
+	if not Commercial.integer(c.get("opening"), 0, 1439) or not Commercial.integer(c.get("closing"), int(c.opening) + 1, 1440) or not Commercial.integer(c.get("days"), 1, 127): return false
+	if not c.get("periods") is Dictionary or c.periods.size() > PERIODS or not c.get("history") is Array or c.history.size() > HISTORY: return false
+	if not c.get("notifications") is Array or c.notifications.size() > 12 or not c.get("staffing") is Dictionary or not c.get("tax") is Dictionary: return false
+	for row in c.history:
+		if not row is Dictionary or not Commercial.integer(row.get("day"), 0) or not Commercial.integer(row.get("amount"), -CAP, CAP) or row.get("kind") not in KINDS: return false
+	for key in c.periods:
+		if not key is String or not Commercial.safe_id(key) or not c.periods[key] is Dictionary: return false
+		for property in c.periods[key]:
+			if property not in KINDS + ["balance","sales_count","cogs"] or not Commercial.integer(c.periods[key][property], -Legacy.CASH_CAP, Legacy.CASH_CAP): return false
+	for notice in c.notifications:
+		if not notice is String or notice.length() > 140: return false
+	var w = Workforce
+	return not w or w.valid(c.staffing)
+
+static func ledger(c: Dictionary, day: int, kind: String, amount: int, label: String, cogs := 0, historic := false) -> void:
+	c.serial = int(c.serial) + 1
+	c.history.push_front({"id":c.serial, "day":day, "kind":kind, "amount":amount, "label":label,"balance":null if historic else c.balance})
+	if c.history.size() > HISTORY: c.history.resize(HISTORY)
+	var key := str(day)
+	var row: Dictionary = c.periods.get(key, {})
+	row[kind] = int(row.get(kind, 0)) + amount
+	if not historic: row.balance = c.balance
+	if kind == "sales":
+		row.sales_count = int(row.get("sales_count",0)) + 1
+		row.cogs = int(row.get("cogs",0)) + cogs
+	c.periods[key] = row
+	if c.periods.size() > PERIODS:
+		var oldest := day
+		for existing in c.periods: oldest = mini(oldest, int(existing))
+		c.periods.erase(str(oldest))
+
+static func notify(c: Dictionary, msg: String) -> void:
+	if not c.notifications.is_empty() and c.notifications[0] == msg: return
+	c.notifications.push_front(msg)
+	if c.notifications.size() > 12: c.notifications.resize(12)
+
+static func market(p: Dictionary, world: Dictionary, m: int) -> Dictionary:
+	var id := int(p.id)
+	var rec := Commercial.record(world.estate, UNIT)
+	var offer := Commercial.offer(rec, UNIT, id, m)
+	var b := Legacy.book(p)
+	var owns_license: bool = not b.is_empty() and read_company(b).get("tenure", "") != "rented"
+	var premises := Commercial.operator(world.estate, UNIT, id, m)
+	var lease := Commercial.active_lease(rec, m)
+	var mine := int(rec.get("owner", -1)) == id and lease.is_empty()
+	var permitted: bool = b.is_empty() or b.get("closed",false) or not premises or not b.has("commercial_unit") or (mine and read_company(b).get("tenure") == "rented")
+	return {"buy":permitted and (offer.buy or mine), "rent":permitted and (offer.rent or (not mine and premises)), "premises":premises, "buy_price":(0 if mine else int(offer.price)) + (0 if owns_license else Legacy.LICENSE),
+		"rent_price":0 if premises and not mine else int(offer.fee), "status":offer.status,
+		"revision":int(rec.get("commercial_revision",0)), "lease_until":int(lease.get("until",0)) if int(lease.get("tenant",-1)) == id else 0}
+
+static func materialize(p: Dictionary, b: Dictionary) -> Dictionary:
+	var old := read_company(b)
+	if not old.is_empty(): return old
+	var c := initial(b, "owned" if b.has("commercial_unit") else "legacy")
+	b.company = c
+	# Prior one-shot offers are not silently promoted to persistent agreements.
+	b.staff = 0
+	return c
+
+static func acquire(p: Dictionary, b: Dictionary, fields: PackedStringArray, m: int, world: Dictionary) -> String:
+	var choice := fields[1]
+	var terms := market(p, world, m)
+	if fields.size() != 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) != terms.revision: return "Предложение изменилось. Обновите карточку"
+	if not bool(terms[choice]): return "Предложение недоступно"
+	if b.is_empty() and p.has("business_045"): return "Прежняя лицензия повреждена. Покупка остановлена"
+	var total: int = terms.buy_price if choice == "buy" else terms.rent_price
+	# The existing property owner is the only recipient of a sale/rental. Its preflight
+	# occurs before any business wallet or license mutation.
+	if not Commercial.wallet(p, -total): return "Недостаточно личных средств"
+	var rec := Commercial.record(world.estate, UNIT)
+	var old_revision: int = terms.revision
+	var existed := not b.is_empty()
+	var changed_premises := false
+	var property_price := 0
+	if not terms.premises:
+		var offer := Commercial.offer(rec, UNIT, int(p.id), m)
+		property_price = int(offer.price) if choice == "buy" else int(offer.fee)
+		var result := Commercial.apply(p, "commercial:%s:%d:%d" % [choice, UNIT, old_revision], world)
+		if int(Commercial.record(world.estate, UNIT).get("commercial_revision", 0)) == old_revision: return result
+		changed_premises = true
+	if b.is_empty():
+		b = {"stock":false,"staff":0,"sale_day":-1,"income":0,"expenses":0,"history":[]}
+		p.business_045 = b
+	var c := materialize(p, b)
+	b.closed = false
+	b.commercial_unit = UNIT
+	var day := int(m / 1440)
+	# Never downgrade a permanent license simply because its holder leased premises.
+	if choice == "buy":
+		c.tenure = "owned"
+		var license := total - property_price
+		if license > 0:
+			p.cash -= license
+			ledger(c, day, "license", -license, "Лицензия оплачена владельцем")
+			Legacy.log_event(b, day, "Лицензия", -license)
+	elif not existed:
+		c.tenure = "rented"
+	if choice == "rent" and changed_premises:
+		ledger(c, day, "rent", -property_price, "Первый период аренды оплачен владельцем")
+		Legacy.log_event(b, day, "Аренда помещения", -property_price)
+	notify(c, "Кофейная точка готова к работе")
+	return "Кофейная точка открыта" if choice == "buy" else "Кофейная точка арендована"
+
+static func is_open(c: Dictionary, m: int) -> bool:
+	var minute := posmod(m, 1440)
+	return (int(c.days) & (1 << (int(m / 1440) % 7))) != 0 and minute >= int(c.opening) and minute < int(c.closing)
+
+static func customers(m: int, cap := 2) -> int:
+	var count := 0
+	for id in range(Residents.COUNT):
+		var slot: Array = Residents.schedule(id, m)
+		if slot[0] == "cafe":
+			count += 1
+			if count == cap: break
+	return count
+
+static func status(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary, m: int) -> String:
+	if b.is_empty(): return "У вас пока нет бизнеса"
+	if b.get("closed",false): return "Предприятие закрыто"
+	if not Legacy.can_operate(p, world.estate, m): return "Право на помещение закончилось"
+	if not is_open(c, m): return "Вне рабочего времени"
+	if int(b.get("sale_day",-1)) >= int(m / 1440): return "Сегодня партия уже обслужена"
+	if int(c.units) == 0: return "Закончились ингредиенты"
+	var w = Workforce
+	var contract: Dictionary = c.staffing.get("contract", {})
+	if not contract.is_empty() and w and w.on_shift(contract, m):
+		if int(c.balance) < int(contract.wage): return "Недостаточно средств для зарплаты"
+		return "Сотрудник на смене"
+	return "Ожидает владельца или сотрудника"
+
+static func reserve(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary, m: int) -> int:
+	var contract: Dictionary = c.staffing.get("contract",{})
+	if Legacy.can_operate(p,world.estate,m) and int(b.sale_day) < int(m / 1440) and not contract.is_empty() and Workforce.on_shift(contract,m):
+		return mini(int(c.balance), int(contract.wage))
+	return 0
+
+static func view(p: Dictionary, world: Dictionary, m: int, online_players: Array) -> Dictionary:
+	var b := Legacy.book(p)
+	var c := read_company(b)
+	if c.is_empty() and not b.is_empty(): c = initial(b, "owned" if b.has("commercial_unit") else "legacy")
+	var w = Workforce
+	var people: Dictionary = w.view(world, int(p.id), m) if w else {}
+	if not c.is_empty():
+		# Snapshots must be own-only; per-user staffing projection below carries cross-player data.
+		c = c.duplicate()
+		c.notifications = c.notifications.duplicate()
+		c.closed = b.get("closed",false)
+		c.available = int(c.balance) - reserve(p,b,c,world,m)
+		var lease_until := int(market(p, world, m).lease_until)
+		if lease_until > m and lease_until - m <= 1440: c.notifications.push_front("Аренда заканчивается в течение игровых суток")
+	return {"market":market(p, world, m),"company":c,"status":status(p,b,c,world,m),"candidates":w.candidates() if w else [],
+		"employment":people.get("employment",[]),"offers":people.get("offers",[]),"vacancies":people.get("vacancies",[]),"busy_npcs":people.get("busy_npcs",[]),"players":online_players,"taxes_enabled":TAXES_ENABLED}
+
+static func apply(p: Dictionary, action: String, world: Dictionary, modifier: int, online_ids: Array) -> String:
+	var fields := action.split(":", true, 6)
+	if fields.size() < 2 or fields[0] != "business3" or action.length() > 100: return "Неверная команда бизнеса"
+	var op := fields[1]
+	var m := Commercial.minute(world)
+	var day := int(m / 1440)
+	var b := Legacy.book(p)
+	if op in ["buy", "rent"]: return acquire(p, b, fields, m, world)
+	var c := read_company(b)
+	var w = Workforce
+	if op in ["accept","reject","apply"]:
+		return w.apply(p,c,fields,m,world) if w else "Найм недоступен"
+	if op == "work":
+		if fields.size() != 3 or not Commercial.safe_id(fields[2]): return "Укажите предприятие"
+		if p.get("place") != "cafe" or p.get("shift",false): return "Завершите другую смену и придите в кафе"
+		if Vector2(float(p.get("tx",1000)),float(p.get("tz",1000))).distance_to(Vector2(-16.0,-2.0)) > 2.0: return "Сначала доставьте заказ на столик кафе"
+		if int(p.get("cafe_staff_day_045",-1)) >= day: return "Сегодня вы уже обслуживали партию"
+		var employer := Commercial.person(world,int(fields[2]))
+		if employer.is_empty() or int(employer.id) == int(p.id): return "Предприятие не найдено"
+		var eb := Legacy.book(employer)
+		var ec := read_company(eb)
+		var contract: Dictionary = ec.get("staffing",{}).get("contract",{})
+		if contract.get("kind") != "player" or int(contract.get("id",-1)) != int(p.id) or not w or not w.on_shift(contract,m): return "Нет подтверждённой смены"
+		return sell(employer,eb,ec,world,m,modifier,contract,p)
+	if b.is_empty(): return "Купите или арендуйте кофейную точку"
+	if c.is_empty(): c = materialize(p,b)
+	if op in ["hire_npc","fire","staff_schedule","offer","vacancy","accept_applicant","reject_applicant"]:
+		if not w: return "Найм недоступен"
+		if op == "offer" and (fields.size() < 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) not in online_ids): return "Игрок сейчас недоступен"
+		if op in ["hire_npc","offer","vacancy","accept_applicant"] and not Legacy.can_operate(p,world.estate,m): return "Сначала возобновите работу точки"
+		return w.apply(p,c,fields,m,world)
+	if op in ["fund","withdraw"]:
+		if fields.size() != 3 or not Commercial.safe_id(fields[2]): return "Введите целую положительную сумму"
+		var amount := int(fields[2])
+		var sign_ := 1 if op == "fund" else -1
+		var after := int(c.balance) + amount * sign_
+		var reserved := reserve(p,b,c,world,m) if op == "withdraw" else 0
+		if amount <= 0 or amount > CAP or after < reserved or after > CAP or not Commercial.wallet(p, -amount * sign_): return "Недоступная сумма с учётом резерва"
+		p.cash -= amount * sign_
+		c.balance = after
+		ledger(c,day,op,amount*sign_,"Пополнение владельцем" if sign_ > 0 else "Вывод владельцем")
+		return "Счёт пополнен" if sign_ > 0 else "Средства выведены"
+	if op == "renew":
+		var terms := market(p,world,m)
+		if fields.size() != 3 or not Commercial.safe_id(fields[2]) or int(fields[2]) != terms.revision: return "Условия аренды изменились"
+		if not b.has("commercial_unit") or terms.premises or not terms.rent: return "Продление сейчас недоступно"
+		var rec := Commercial.record(world.estate,UNIT)
+		var fee: int = terms.rent_price
+		if fee <= 0 or int(c.balance) - reserve(p,b,c,world,m) < fee: return "Недостаточно средств предприятия на аренду"
+		var lessor := Commercial.person(world,int(rec.get("owner",-1)))
+		if rec.has("owner") and (lessor.is_empty() or not Commercial.wallet(lessor,fee)): return "Не удалось зачислить аренду"
+		# Same estate record, terms and revision as the commercial market; only source of money differs.
+		if not lessor.is_empty(): lessor.cash += fee
+		rec.commercial_lease = {"tenant":int(p.id),"until":m + Commercial.TERM * 1440,"paid":fee}
+		rec.rent_listed = false
+		Commercial.touch(rec,world)
+		world.estate[str(UNIT)] = rec
+		c.balance = int(c.balance) - fee
+		ledger(c,day,"rent",-fee,"Новый период аренды")
+		Legacy.log_event(b,day,"Аренда помещения",-fee)
+		notify(c,"Аренда продлена на 7 игровых дней")
+		return "Аренда продлена на 7 игровых дней"
+	if op == "schedule":
+		if fields.size() != 5 or not Commercial.safe_id(fields[2]) or not Commercial.safe_id(fields[3]) or not Commercial.safe_id(fields[4]): return "Проверьте рабочие часы"
+		var start := int(fields[2])
+		var stop := int(fields[3])
+		var days := int(fields[4])
+		if start >= stop or stop > 1440 or days < 1 or days > 127: return "Проверьте рабочие часы"
+		c.opening = start
+		c.closing = stop
+		c.days = days
+		return "Расписание предприятия сохранено"
+	if fields.size() != 2: return "Неверные параметры"
+	match op:
+		"close":
+			b.closed = true
+			return "Точка закрыта, счёт и договоры сохранены"
+		"resume":
+			if b.has("commercial_unit") and not Commercial.operator(world.estate,UNIT,int(p.id),m): return "Право на помещение закончилось"
+			b.closed = false
+			return "Предприятие снова открыто"
+		"stock":
+			if not Legacy.can_operate(p,world.estate,m): return "Сначала возобновите работу точки"
+			if p.get("place") != "cafe": return "Закупка доступна в кафе «Липа»"
+			if c.units: return "Ингредиенты уже на складе"
+			if int(c.balance) < Legacy.STOCK_COST: return "Пополните расчётный счёт"
+			c.balance = int(c.balance) - Legacy.STOCK_COST
+			c.units = 1
+			b.stock = true
+			ledger(c,day,"supplies",-Legacy.STOCK_COST,"Ингредиенты для партии")
+			Legacy.log_event(b,day,"Запас для партии",-Legacy.STOCK_COST)
+			return "Ингредиенты на складе"
+		"run":
+			if p.get("place") != "cafe": return "Подойдите к кафе «Липа»"
+			return sell(p,b,c,world,m,modifier,{})
+	return "Действие бизнеса не найдено"
+
+static func sell(p: Dictionary, b: Dictionary, c: Dictionary, world: Dictionary, m: int, modifier: int, contract: Dictionary, employee := {}, known_clients := -1) -> String:
+	var day := int(m / 1440)
+	if c.is_empty() or not Legacy.can_operate(p,world.estate,m): return "Предприятие закрыто или нет помещения"
+	if not is_open(c,m): return "Вне рабочего времени"
+	if int(b.sale_day) >= day: return "Сегодня партия уже обслужена"
+	if int(c.units) < 1: return "Закончились ингредиенты"
+	if known_clients < 0: known_clients = customers(m)
+	if known_clients <= 0: return "Сейчас нет клиентов"
+	var wage := int(contract.get("wage",0))
+	if wage < 0 or int(c.balance) < wage or (not employee.is_empty() and not Commercial.wallet(employee,wage)): return "Недостаточно средств для зарплаты"
+	var effects := Workforce.skills_effects(contract)
+	var quality_mod := clampi(int(effects.quality_pct) - 100, -3, 3) if contract.get("kind") == "npc" else 0
+	var revenue := Legacy.price(not contract.is_empty(), modifier + quality_mod)
+	if int(c.balance) + revenue > CAP: return "Лимит расчётного счёта"
+	c.units = 0
+	b.stock = false
+	b.sale_day = day
+	c.balance = int(c.balance) + revenue
+	ledger(c,day,"sales",revenue,"Обслужена партия",Legacy.STOCK_COST)
+	Legacy.log_event(b,day,"Выручка за партию",revenue)
+	if wage > 0:
+		c.balance = int(c.balance) - wage
+		ledger(c,day,"wage",-wage,"Зарплата за обслуженную партию")
+		Legacy.log_event(b,day,"Оплата работнику",-wage)
+		if not employee.is_empty():
+			employee.cash += wage
+			employee.cafe_staff_day_045 = day
+		var w = Workforce
+		w.record_work(contract,int(effects.service_minutes),1,wage,day)
+		notify(c,"Партия обслужена, зарплата выплачена")
+	else:
+		notify(c,"Партия обслужена")
+	return "Партия продана • %d ₽ на расчётный счёт" % revenue
+
+static func npc_ready(b: Dictionary, c: Dictionary, contract: Dictionary, m: int) -> bool:
+	if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m): return false
+	return int(c.units) > 0 and int(b.sale_day) < int(m / 1440) and int(c.balance) >= int(contract.wage)
+
+static func ready_operator(world: Dictionary, m: int) -> Dictionary:
+	var clients := -1
+	for p in world.players.values():
+		var b := Legacy.book(p)
+		var c := read_company(b)
+		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
+		if not npc_ready(b,c,contract,m) or not Legacy.can_operate(p,world.estate,m): continue
+		var effects := Workforce.skills_effects(contract)
+		var now := m % 1440
+		var start := maxi(int(c.opening),int(contract.start))
+		var day := int(m / 1440)
+		var clock_in_delay := 15 if posmod(day * 19 + int(contract.id) * 11,100) >= int(effects.attendance) else 0
+		if now < start + clock_in_delay + int(effects.service_minutes): continue
+		if clients < 0: clients = customers(m, 5)
+		var needed := 3 - mini(1,int(effects.demand_bonus)/2) - int(int(effects.satisfaction) >= 72)
+		if clients >= needed: return {"player":p,"clients":clients}
+	return {}
+
+static func visible_worker(world: Dictionary, m: int) -> Dictionary:
+	for p in world.players.values():
+		var b := Legacy.book(p)
+		var c := read_company(b)
+		var contract: Dictionary = c.get("staffing",{}).get("contract",{})
+		if c.is_empty() or contract.get("kind") != "npc" or not Workforce.on_shift(contract,m) or not is_open(c,m) or not Legacy.can_operate(p,world.estate,m): continue
+		var profile: Dictionary = Workforce.candidates()[int(contract.id) - 1]
+		return {"id":int(contract.id),"name":str(contract.name),"look":profile.look,"style":profile.style,"age":profile.age,"stage":"serving" if npc_ready(b,c,contract,m) else "waiting"}
+	return {}
+
+static func tick(world: Dictionary, m: int, modifier: int, ready := {}) -> bool:
+	if ready.is_empty(): ready = ready_operator(world,m)
+	if ready.is_empty(): return false
+	var p: Dictionary = ready.player
+	var b := Legacy.book(p)
+	var c := read_company(b)
+	var units := int(c.units)
+	sell(p,b,c,world,m,modifier,c.staffing.contract,{},int(ready.clients))
+	return units > int(c.units)
