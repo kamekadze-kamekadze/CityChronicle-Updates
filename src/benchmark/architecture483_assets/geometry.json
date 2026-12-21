@@ -14,11 +14,11 @@
     "bytes": 4478596
   },
   "cafe": {
-    "vertices": 23051,
-    "triangles": 40474,
-    "batches": 39,
-    "materials": 30,
-    "bytes": 2213780
+    "vertices": 26528,
+    "triangles": 47282,
+    "batches": 41,
+    "materials": 31,
+    "bytes": 2644444
   },
   "street": {
     "vertices": 66014,

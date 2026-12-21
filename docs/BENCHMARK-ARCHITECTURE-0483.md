@@ -21,7 +21,10 @@ The prior four assets are unchanged for comparison.
   saved apartments or normal city assets.
 - Café viewing test places the camera inside, after the façade to face the
   coffee bar; it does not obscure the frames with bright foreground geometry.
-  Existing coffee equipment is retained. The trees now use explicitly
+  The coffee bar gets an original curved steel espresso housing with group heads,
+  steam wands and tray slots, a grinder, layered pastries under one bent glass
+  surface, and a compact POS. The old default generator still builds the previous
+  showcase without the new optional equipment callback. The trees now use explicitly
   branching trunks with silhouette leaf geometry and small grouped detail.
   Indoor planters have separate stems and leaves. These are authored via
   Blender Python, not imported third-party scanned models.

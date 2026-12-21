@@ -417,6 +417,69 @@ def house():
         tube("brass",(x,2.76,3.49),(x,2.76,4.58),.014,8,FINE)
     box("terrazzo",-2.95,.312,4.83,1.42,.052,.66,.10)
 
+def cafe_equipment():
+    # References: generic three-group commercial espresso workstations; this
+    # original geometry has no commercial logo or trademark.
+    x,z=-2.03,-1.37
+    shape=[(-.58,-.29),(.54,-.29),(.58,-.235),(.58,.12),(.52,.22),(-.53,.22),(-.58,.16)]
+    plate(shape,1.37,1.765,"steel",x,z,bevel=.053)
+    for dx in (-.54,.52):
+        box("teal",x+dx,1.56,z+.013,.091,.42,.59,.043)
+    plate(round_rect(1.15,.66,.13,8),1.151,1.225,"graphite",x,z+.094,bevel=.024)
+    plate(round_rect(1.02,.33,.095,7),1.226,1.254,"steel",x,z+.239,bevel=.009)
+    # Exposed drain tray slots, rocker switches, shot groups and steam wands.
+    for i in range(27):
+        q=x-.48+i*.036
+        box("black",q,1.257,z+.238,.010,.007,.272,.002,group=FINE)
+    box("graphite",x,1.657,z+.224,1.04,.166,.041,.028)
+    for dx in (-.32,0,.32):
+        gx=x+dx
+        m.lathe("steel",gx,1.440,z+.206,[(0,.077),(.026,.083),(.088,.073)],24)
+        tube("brass",(gx,1.455,z+.22),(gx-.025,1.455,z+.33),.016,10)
+        tube("graphite",(gx-.025,1.455,z+.33),(gx-.052,1.455,z+.47),.021,10)
+        for front in (-.033,.033):
+            tube("steel",(gx+front,1.449,z+.205),(gx+front,1.415,z+.225),.012,8)
+        for j in range(3):
+            box("warm" if j==1 else "graphite",gx-.057+j*.057,1.66,z+.253,.036,.027,.012,.011)
+    for dx in (-.425,.49):
+        tube("steel",(x+dx,1.602,z+.27),(x+dx,1.385,z+.33),.014,10)
+        tube("steel",(x+dx,1.385,z+.33),(x+dx+.031,1.305,z+.393),.012,10)
+    for tx in (-2.33,-2.02,-1.71):
+        m.mug(tx,1.254,z+.334,"porcelain")
+    gx,gz=-2.92,-1.31
+    m.lathe("graphite",gx,1.151,gz,[(0,.139),(.033,.155),(.238,.120),(.401,.133),(.418,.106)],22)
+    m.lathe("smoke",gx,1.562,gz,[(0,.087),(.067,.132),(.270,.116),(.289,.126)],22)
+    m.lathe("black",gx,1.853,gz,[(0,.134),(.032,.121)],20)
+    box("steel",gx,1.451,gz+.122,.16,.085,.079,.018)
+    box("graphite",gx,1.218,gz+.141,.162,.086,.042,.016)
+    box("wood",-.11,1.222,-1.18,1.40,.12,.70,.058)
+    # Bakery case is a closed strip of shaped safety glass, not two unjoined
+    # orthogonal planes; the rim's radius follows the bent glass.
+    profile=[(1.285,-.84),(1.565,-.84),(1.68,-.90),(1.746,-1.01),(1.765,-1.18),(1.765,-1.51)]
+    vs=[];faces=[]
+    for y,pz in profile: vs.extend(((-.787,y,pz),(.567,y,pz)))
+    for i in range(0,len(vs)-2,2): faces.append((i,i+1,i+3,i+2))
+    m.add("clear",vs,faces,"Geometry",True)
+    for px in (-.788,.565):
+        for (y,pz),(e,qz) in zip(profile,profile[1:]):
+            tube("brass",(px,y,pz),(px,e,qz),.012,8)
+    for zz,yy in [(-1.51,1.76),(-.84,1.29)]:
+        tube("brass",(-.79,yy,zz),(.57,yy,zz),.011,8)
+    plate(round_rect(1.25,.40,.07,5),1.414,1.444,"clear",-.11,-1.219,bevel=.009)
+    for row in range(2):
+        for i in range(5):
+            cx=-.624+i*.248; cy=1.289+row*.155; cz=-1.18-row*.067
+            fill="coffee" if i%2 else "cake"
+            m.lathe(fill,cx,cy,cz,[(0,.064),(.021,.077),(.049,.081),(.067,.073)],14)
+            m.lathe("ivory",cx,cy+.065,cz,[(0,.055),(.025,.041),(.038,.026)],12)
+            m.lathe("copper",cx,cy+.099,cz,[(0,.015),(.014,.013)],7,group=FINE)
+    px,pz=1.16,-1.09
+    box("black",px,1.185,pz,.34,.069,.295,.033)
+    tube("graphite",(px,1.209,pz),(px,1.353,pz+.015),.032,10)
+    box("teal",px,1.378,pz+.035,.35,.16,.060,.015)
+    box("smoke",px,1.379,pz+.070,.306,.123,.018,.011)
+    box("warm",px-.084,1.399,pz+.081,.12,.011,.004,.003)
+
 def cafe():
     # Keep measured 0.4.8.2 camera spaces and seating. Replace solid blob leaves
     # only, then add more legible detail where inspected close up.
@@ -428,7 +491,7 @@ def cafe():
                 foliage(x+.32*w*cos(a),y+(j%4)*.05,z+.31*d*sin(a),.22+.015*(j%3),.066,a,(-.3+.13*(j%7)),("foliage_fresh","foliage_olive","foliage_dark")[j%3])
         else: blob(k,x,y,z,w,h,d,*args,**kwargs)
     m.blobs=cafe_blob
-    try: m.cafe()
+    try: m.cafe(equipment=cafe_equipment)
     finally: m.blobs=blob
     for x,k in [(-3.17,"satin"),(-2.56,"olivecloth"),(-1.97,"quilt")]:
         soft(k,x,.767,-3.57,.37,.35,.17,.65,.09)
@@ -458,5 +521,7 @@ def street():
 if __name__=="__main__":
     builds={"apartment":apartment,"house":house,"cafe":cafe,"street":street}
     selected=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else list(builds)
-    stats={name:m.export(name,builds[name]) for name in selected}
-    (m.OUT/"geometry.json").write_text(json.dumps(stats,indent=2)+"\n")
+    inventory=m.OUT/"geometry.json"
+    stats=json.loads(inventory.read_text()) if inventory.exists() else {}
+    stats.update({name:m.export(name,builds[name]) for name in selected})
+    inventory.write_text(json.dumps(stats,indent=2)+"\n")
