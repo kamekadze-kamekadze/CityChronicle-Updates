@@ -14,7 +14,8 @@ if ! timeout 120 "$engine" --headless --audio-driver Dummy --path "$root/src" --
 if ! timeout 40 "$engine" --headless --audio-driver Dummy --path "$root/src" --quit-after 15 >"$root/startup.log" 2>&1 ||
   grep -Eq '^SCRIPT ERROR|^ERROR:' "$root/startup.log"; then cat "$root/startup.log"; exit 1; fi
 printf 'PASS import and main-scene startup\n'
-cp -a "$repo/tests/"*.gd "$root/src/"
+mkdir "$root/src/qa_0461"
+cp -a "$repo/tests/"*.gd "$root/src/qa_0461/"
 cp "$root/src/project.godot" "$root/project.original"
 passed=0 failed=0
 wanted=" $* "
@@ -24,7 +25,7 @@ while read -r script profile; do
   export XDG_CONFIG_HOME="$root/config/$script" XDG_DATA_HOME="$root/data/$script"
   mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
   log="$root/$script.log"
-  if timeout 65 "$engine" --headless --audio-driver Dummy --fixed-fps 60 --path "$root/src" --script "res://$script.gd" >"$log" 2>&1 &&
+  if timeout 65 "$engine" --headless --audio-driver Dummy --fixed-fps 60 --path "$root/src" --script "res://qa_0461/$script.gd" >"$log" 2>&1 &&
     grep -Eq '^PASS| PASS$' "$log" && ! grep -Eq '^FAIL|^SCRIPT ERROR|^ERROR:' "$log"; then
     grep -E '^PASS| PASS$' "$log"; passed=$((passed+1))
   else
@@ -55,5 +56,25 @@ mortgage_ui_046 CityChronicle-QA-Mortgage-UI-046
 save_recovery_040 CityChronicle-QA-040
 network_lan_039 CityChronicle-QA-039
 TESTS
+if ((! $#)) || [[ "$wanted" == *" save_compat_0451 "* ]]; then
+  old="$root/old"
+  mkdir -p "$old"
+  git -C "$repo" archive v0.4.6 src | tar -xf - -C "$old"
+  cp "$repo/tests/save_compat_0451.gd" "$old/src/"
+  sed -i 's/^config\/name=.*/config\/name="CityChronicle-QA-Upgrade-0451"/' "$old/src/project.godot"
+  sed 's/^config\/name=.*/config\/name="CityChronicle-QA-Upgrade-0451"/' "$root/project.original" >"$root/src/project.godot"
+  export XDG_CONFIG_HOME="$root/config/migration" XDG_DATA_HOME="$root/data/migration"
+  mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+  log="$root/save_migration_0461.log"
+  if timeout 100 "$engine" --headless --audio-driver Dummy --path "$old/src" --import >"$log" 2>&1 &&
+    timeout 65 "$engine" --headless --audio-driver Dummy --path "$old/src" --script res://save_compat_0451.gd -- seed >>"$log" 2>&1 &&
+    timeout 65 "$engine" --headless --audio-driver Dummy --path "$root/src" --script res://qa_0461/save_compat_0451.gd -- check >>"$log" 2>&1 &&
+    [[ "$(grep -c '^PASS save fixture' "$log")" == 2 ]] && ! grep -Eq '^FAIL|^SCRIPT ERROR|^ERROR:' "$log"; then
+    printf 'PASS published 0.4.6 save migrated to 0.4.6.1 with old business, finance and interior data\n'
+    passed=$((passed+1))
+  else
+    cat "$log"; printf 'FAIL published 0.4.6 save migration\n'; failed=$((failed+1))
+  fi
+fi
 printf 'Result: %d passed, %d failed\n' "$passed" "$failed"
 ((passed > 0 && failed == 0))
