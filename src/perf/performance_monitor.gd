@@ -4,8 +4,9 @@ const Frames = preload("res://perf/frame_histogram.gd")
 const Detector = preload("res://perf/stutter_detector.gd")
 const Android = preload("res://benchmark/android_metrics_483.gd")
 const Bench = preload("res://benchmark/bench_run_481.gd")
-const POLL_USEC := 250000
-const HISTORY_SIZE := 3602
+const POLL_USEC := 500000
+const DISPLAY_USEC := 2000000
+const HISTORY_SIZE := 1802
 const MAX_EVENTS := 128
 const MAX_CONTEXTS := 40
 const VERSION := "0.4.8.4"
@@ -14,7 +15,7 @@ const SOURCES := {
 	"mean_fps": "frames / monotonic elapsed by scope (FPS); min/max use individual intervals",
 	"low_1": "reciprocal mean of slowest ceil(1%) frame intervals (FPS, >=100 frames)",
 	"low_01": "reciprocal mean of slowest ceil(0.1%) frame intervals (FPS, >=1000 frames)",
-	"frame_ms": "maximum Time.get_ticks_usec frame interval in the plotted quarter-second bucket (ms); not simulation delta",
+	"frame_ms": "maximum Time.get_ticks_usec frame interval in the plotted half-second bucket (ms); not simulation delta",
 	"instant_frame_ms": "last measured frame interval (ms)",
 	"p50": "nearest rank, histogram estimate (ms, >=2 frames)",
 	"p95": "nearest rank, histogram estimate (ms, >=20 frames)",
@@ -56,14 +57,17 @@ static var active: Node
 var disabled := false
 var background := false
 var frame := Frames.new()
-var rolling_frames := PackedInt64Array([0,0,0,0])
-var rolling_time := PackedFloat64Array([0,0,0,0])
+var rolling_frames := PackedInt64Array([0,0])
+var rolling_time := PackedFloat64Array([0,0])
 var rolling_index := 0
 var fps := 0.0
 var elapsed := 0.0
 var _last := 0
 var _next_poll := 0
 var _next_memory := 0
+var _next_display := 0
+var _display_refresh := -1.0
+var _display_vsync := 0
 var _next_checkpoint := 30.0
 var _last_frame_ms := 0.0
 var _scope_usec := PackedInt64Array()
@@ -346,8 +350,12 @@ func _poll(now: int) -> void:
 	var view = ctx.get("viewport")
 	_set_viewport(view if is_instance_valid(view) else _root_view)
 	var cap := Engine.max_fps
-	var vsync := int(DisplayServer.window_get_vsync_mode())
-	var hz := DisplayServer.screen_get_refresh_rate()
+	if now >= _next_display:
+		_next_display = now + DISPLAY_USEC
+		_display_refresh = DisplayServer.screen_get_refresh_rate()
+		_display_vsync = int(DisplayServer.window_get_vsync_mode())
+	var vsync := _display_vsync
+	var hz := _display_refresh
 	_target_fps = maxi(1, mini(cap if cap > 0 else 240, roundi(hz) if hz > 0 and vsync != 0 else (cap if cap > 0 else 60)))
 	if _worker.is_started() and not _worker.is_alive():
 		_memory = _worker.wait_to_finish()
@@ -356,11 +364,11 @@ func _poll(now: int) -> void:
 		_worker.start(Android.sample)
 	var count := 0
 	var ms := 0.0
-	for i in 4:
+	for i in rolling_frames.size():
 		count += rolling_frames[i]
 		ms += rolling_time[i]
 	fps = float(count) * 1000.0 / ms if ms > 0.0 else 0.0
-	rolling_index = (rolling_index + 1) % 4
+	rolling_index = (rolling_index + 1) % rolling_frames.size()
 	rolling_frames[rolling_index] = 0
 	rolling_time[rolling_index] = 0
 	var point := {"t":elapsed, "fps":fps if count >= 2 else null, "frame_ms":_frame_interval_peak if _frame_interval_peak > 0 else null, "instant_frame_ms":_last_frame_ms if frame.frames > 0 else null,
@@ -400,7 +408,8 @@ func _poll(now: int) -> void:
 	_complete_windows(false)
 	if is_instance_valid(_panel):
 		_panel.set_photo_suppressed(bool(ctx.get("hide_hud",false)))
-		_panel.render(snapshot() if _panel.mode == "expanded" else _snap)
+		if _panel.mode != "hidden" or _panel.settings_open():
+			_panel.render(snapshot() if _panel.mode == "expanded" else _snap)
 
 func _scene_context() -> Dictionary:
 	var scene := get_tree().current_scene
@@ -474,13 +483,13 @@ func _complete_windows(force: bool) -> void:
 		var after := _recent_points(float(event.end_t),float(event.end_t)+10.0)
 		var during := _recent_points(float(event.t),float(event.end_t))
 		var middle: Array[Dictionary] = []
-		if during.size() > 70:
-			var stride := ceili(during.size()/70.0)
+		if during.size() > 100:
+			var stride := ceili(during.size()/100.0)
 			for i in range(0,during.size(),stride): middle.append(during[i])
 		else: middle = during
 		event.window = before + middle + after
 		var complete := float(event.t) >= 10.0 and elapsed >= float(event.end_t) + 10.0
-		event.window_complete = complete and not before.is_empty() and not after.is_empty() and float(before[0].t) <= float(event.t) - 9.5 and float(after[-1].t) >= float(event.end_t) + 9.5
+		event.window_complete = complete and not before.is_empty() and not after.is_empty() and float(before[0].t) <= float(event.t) - 9.2 and float(after[-1].t) >= float(event.end_t) + 9.2
 		if _events.size() >= MAX_EVENTS:
 			_events.pop_front()
 			_dropped_events += 1
@@ -527,7 +536,7 @@ func report() -> Dictionary:
 		"version_code":75,"duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_events.duplicate(),
 		"sources":SOURCES,"device":_device.duplicate(),"event_count":_stutters,"dropped_events":_dropped_events,
 		"thresholds_ms":[25,33.3,41.7,50,100],"threshold_counts":Array(_thresholds),
-		"series_stride":_series_stride,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
+		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
 		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":OS.get_name() == "Android" and not _headless}
 	return output
@@ -635,7 +644,7 @@ func _finish_duration(note: String) -> void:
 	data.locations = [] # no session-wide location numbers in a timed export
 	data.events = timed_events
 	data.event_count = timed_events.size()
-	data.series_stride = 4
+	data.series_stride = 2
 	data.timeline_offset = _manual_start
 	for i in data.series.size():
 		var entry: Dictionary = data.series[i].duplicate()
