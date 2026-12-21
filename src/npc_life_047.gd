@@ -63,7 +63,7 @@ static func profile(id: int, world: Dictionary, minute: int, fresh_roster := fal
 	var outfit := 0
 	var fashion: Array = world.get("fashion",[])
 	if source_id == id and id < fashion.size() and number(fashion[id],0,255): outfit = int(fashion[id])
-	var style := Fashion.dressed(Residents.style(source_id),outfit)
+	var style: Array = Fashion.dressed(Residents.style(source_id),outfit)
 	# New towns vary the existing asset slots independently. A migrated town
 	# does not change residents' faces or overwrite existing wardrobe data.
 	if fresh_roster and id >= Residents.CAST.size():
