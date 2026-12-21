@@ -9,6 +9,7 @@ var tools_bar = HBoxContainer.new()
 var panel = VBoxContainer.new()
 var bars = {}
 var cafe_label
+var coffee_employee = preload("res://coffee_shift_visual_0463.gd").new()
 const City = preload("res://city.gd")
 var landscape = preload("res://landscape.gd").new()
 var boulevard = preload("res://boulevard.gd").new()
@@ -775,6 +776,10 @@ func _process(dt):
 		focus = focus.lerp(target, 1.0 - exp( - dt * 6))
 	boulevard.tick(dt, focus, actor, me.get("place", ""))
 	landscape.update()
+	if not running or me.get("place", "") != "cafe":
+		if coffee_employee.employee != 0: coffee_employee.clear()
+	else:
+		coffee_employee.tick(dt)
 	if not running:
 		if updater.manual.visible:
 			update_btn.text = "Обновление доступно  ›"
@@ -993,6 +998,7 @@ func show_world(d):
 	if d.has("labor_market"): pending.erase("labor_market")
 	cottages.sync(self)
 	me = d.me
+	coffee_employee.sync(self, me.get("place", ""), d.get("business_worker_0463", {}), graphics_settings)
 	mail_notification()
 	Life.prepare(me)
 	portrait.configure(me, palette, int(latest.get("minutes", 0)))
