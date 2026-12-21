@@ -44,8 +44,7 @@ func launch(g) -> void:
 	var top := HBoxContainer.new()
 	base.add_child(top)
 	add_line(top, "Коммерческая недвижимость", 18)
-	top.add_spacer(true)
-	action(top, "Закрыть", hide)
+	action(top, "Закрыть", hide).custom_minimum_size.x = 100
 	base.add_child(market_controls)
 	var tabs := OptionButton.new()
 	tabs.custom_minimum_size.y = 42
@@ -55,29 +54,29 @@ func launch(g) -> void:
 		if pending >= 0: return
 		filter_mode = index
 		show_list(true))
-	var filters := GridContainer.new()
-	filters.columns = 2
-	market_controls.add_child(filters)
 	var search := LineEdit.new()
 	search.placeholder_text = "Тип, название или адрес"
 	search.max_length = 40
-	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filters.add_child(search)
+	market_controls.add_child(search)
+	var filters := HFlowContainer.new()
+	market_controls.add_child(filters)
 	var budget := SpinBox.new()
 	budget.min_value = 0
 	budget.max_value = 1000000
 	budget.step = 100
-	budget.get_line_edit().placeholder_text = "Цена до"
+	budget.prefix = "Цена до"
+	budget.custom_minimum_size.x = 154
 	filters.add_child(budget)
 	var area := SpinBox.new()
 	area.max_value = 100
-	area.get_line_edit().placeholder_text = "Площадь от"
+	area.prefix = "Площадь от"
+	area.custom_minimum_size.x = 150
 	filters.add_child(area)
-	action(filters, "Применить фильтры", func():
+	action(filters, "Фильтровать", func():
 		title_search = search.text.strip_edges().to_lower()
 		max_price = int(budget.value)
 		min_area = int(area.value)
-		show_list(true))
+		show_list(true)).custom_minimum_size.x = 132
 	scroll = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -86,15 +86,17 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	preview = Preview.new()
 	workspace.add_child(preview)
 	stair_panel = ScrollContainer.new()
-	stair_panel.custom_minimum_size = Vector2(215, 285)
+	stair_panel.custom_minimum_size = Vector2(246, 225)
 	stair_panel.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	workspace.add_child(stair_panel)
 	var sidebar := VBoxContainer.new()
 	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stair_panel.add_child(sidebar)
 	preview.set_floor(0 if stairs_mode else 1)
+	var tools_row := HFlowContainer.new()
+	add_child(tools_row)
 	camera_row = HFlowContainer.new()
-	add_child(camera_row)
+	tools_row.add_child(camera_row)
 	_action(camera_row, "Сверху", preview.set_top.bind(true))
 	_action(camera_row, "Перспектива", preview.set_top.bind(false))
 	_action(camera_row, "По центру", preview.reset_view)
@@ -116,7 +118,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	stair_hint = _line(15, sidebar)
 	preview.cell_selected.connect(place_anchor)
 	var history := HFlowContainer.new()
-	add_child(history)
+	tools_row.add_child(history)
 	undo_button = _action(history, "Шаг назад", undo)
 	redo_button = _action(history, "Повторить", redo)
 	project_cost = _line(18)
@@ -124,6 +126,7 @@ func configure(lower_plan: Dictionary, layout: Dictionary, budget: int, paid: St
 	commit_button = _action(self, "Подтвердить проект", confirm)
 	preview.visible = stairs_mode and not stair_locked
 	preview.set_context(lower, lower_objects)
+	if not stair_locked: preview.zoom(0.8)
 	_layout_mode()
 	repaint()
 
