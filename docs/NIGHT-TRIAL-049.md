@@ -26,3 +26,6 @@ Time improves 12.48% relative to baseline in this ONE controlled pair; all frame
 - The patch is available under tools/experiments/lighting_signature_planar_049.patch. Apply to the atmosphere-guard branch in an isolated worktree; the test fixtures accompany the patch. The diagnostic toggles were restored; none are shipped.
 ## Outstanding gates
 Repeated matched runs, render/memory attribution and Android PSS; day/other profiles and live transitions; professional character migration (rig incompatibility, current animated residents retained); fresh signed APK/release verification. No public tag, update.json change or stale APK publication.
+
+## Six profile matrix
+All six profiles on GL Compatibility and Mobile Vulkan, daylight minute 720 and night minute 1320: 24 rendered scenarios, 18 samples each (432 measured frames), 12 warmup frames each, actual PNG screenshots. All 24 capture cases completed with no error reported by Godot; runner exit 127 followed completion because its on-disk shell file was edited during execution (not a rendering failure). This is a smoke matrix of the combined experimental variant, not a performance acceptance suite, and no before/after close-up parity is implied. Raw arrays: [render_profile_matrix_049.json](evidence/render_profile_matrix_049.json).
