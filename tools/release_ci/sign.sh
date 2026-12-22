@@ -22,5 +22,9 @@ python "$trusted/tools/release_ci/verify_apk.py" "$unsigned/unsigned.apk" "$vers
 "$sdk/apksigner" sign --ks "$key" --ks-pass "file:$password" --ks-type PKCS12 --ks-key-alias androiddebugkey --out "$out/CityChronicle.apk" "$secret_dir/aligned.apk"
 python "$trusted/tools/release_ci/verify_apk.py" "$out/CityChronicle.apk" "$version" "$code" --signed
 python "$trusted/tools/sign_release_manifest_049.py" --apk "$out/CityChronicle.apk" --version "$version" --code "$code" --delivery github_release --key "$key" --password-file "$password" --output "$out/update-v2.json"
+if [[ "$(jq -r .mode <<<"$req")" == release ]]; then
+  test -f "$unsigned/engineering-report.html"
+  cp "$unsigned/engineering-report.html" "$out/engineering-report.html"
+fi
 echo "$req" > "$out/request.json"
 echo "Verified original signing certificate and signed manifest; secrets isolated."

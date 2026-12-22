@@ -12,3 +12,28 @@ Build job gets no signing secrets and only read scope. Signing job uses a dedica
 The runner performs reproducible software/Android packaging tests, not physical phone performance tests. The owner still tests physical FPS/GPU on Android. A developer reviews visual and gameplay changes before issuing a release request.
 
 Verification mode also creates a uniquely named disposable **draft** Release, uploads a harmless text marker, compares downloaded bytes, then deletes only that confirmed draft. This proves the job-scoped release permission without publishing an update or modifying either manifest. The signed APK from verification is not uploaded to a public release.
+
+## Engineering report and recovery
+For `release` requests commit the reviewed self-contained HTML at
+`docs/releases/CityChronicle-VERSION-report.html` in the exact candidate commit
+(e.g. `docs/releases/CityChronicle-0.4.9.2-report.html`). It must not include
+private data or secret material. The pipeline stages it without executing it,
+compares its bytes with the candidate Git blob, attaches it with the APK to the
+same Release and verifies anonymous retrieval of both. Missing HTML blocks
+publication. The in-game session HTML is independent of this engineering report.
+
+The signed manifest/merge is staged before making the Release public. Both
+the raw manifest route and a **deliberately broken primary URL** forcing the
+GitHub Contents fallback are separately exercised on staging and main with
+fresh data profiles and the previous official updater. Preserve legacy code 78.
+
+If a release job fails after staging, rerun only the failed job while the
+original signed artifact still exists (one-day retention). Recovery accepts
+only a staged commit with the exact reconstructed tree and both expected
+parents, a tag bound to the exact reviewed commit, and both identical
+downloaded assets. A completed promotion is checked but not pushed again.
+An expired artifact, a changed candidate, missing asset, mismatched APK/report/
+manifest, or unrelated main change stops the workflow; inspect the existing
+tag, staged commit, and both public manifests. Never replace or resign a
+published asset to force a retry. Do not start a new release merely to repair
+a partial publication.

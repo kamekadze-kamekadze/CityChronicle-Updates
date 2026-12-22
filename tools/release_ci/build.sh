@@ -10,7 +10,12 @@ grep -Eq "^const CODE = $code$" "$candidate/src/updates.gd"
 grep -Fx "const VERSION = \"$version\"" "$candidate/src/updates.gd"
 mode=$(jq -r .mode <<<"$req")
 current=$(jq -r .message "$trusted/update-v2.json" | jq -r .code)
-if [[ "$mode" == release ]]; then ((code>current)); else ((code>=current)); fi
+if [[ "$mode" == release ]]; then
+  ((code>current))
+  python "$trusted/tools/release_ci/report_asset.py" "$candidate" "$version" "$dest/engineering-report.html"
+else
+  ((code>=current))
+fi
 dir="$RUNNER_TEMP/cc-build"; mkdir -p "$dir" "$dest"
 export XDG_DATA_HOME="$dir/data" XDG_CACHE_HOME="$dir/cache" XDG_CONFIG_HOME="$dir/config"
 mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME/godot"
