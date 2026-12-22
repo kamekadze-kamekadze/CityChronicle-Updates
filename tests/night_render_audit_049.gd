@@ -11,6 +11,7 @@ var selected: PackedStringArray
 var passes := [Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_TYPE_CANVAS]
 var pass_names := ["visible","shadow","canvas"]
 var repeat_sky:=false
+var deterministic:=false
 func _initialize():
 	dest=OS.get_environment("CC049_CAPTURE")
 	if DisplayServer.get_name()=="headless" or not dest.is_absolute_path() or FileAccess.file_exists("user://quarter.json"):
@@ -21,6 +22,7 @@ func _initialize():
 	if not OS.get_environment("CC049_MINUTE").is_empty(): minute=int(OS.get_environment("CC049_MINUTE"))
 	selected=OS.get_environment("CC049_AB_CASES").split(",",false)
 	repeat_sky=OS.get_environment("CC049_REPEAT_SKY")=="1"
+	deterministic=OS.get_environment("CC049_DETERMINISTIC")=="1"
 	run.call_deferred()
 
 func rss() -> Dictionary:
@@ -66,7 +68,7 @@ func capture(key:String,count:int):
 	if img==null or img.save_png(dest.path_join(key+".png"))!=OK: printerr("FAIL screenshot ",key);quit(6);return
 	var out:=FileAccess.open(dest.path_join(key+".json"),FileAccess.WRITE)
 	if out==null: quit(7);return
-	out.store_string(JSON.stringify({"case":key,"changed_count":count,"frame_ms":frames,"render_cpu_ms_latest":cpu,"render_gpu_ms_latest":gpu,"pass_metrics":metrics,"host_memory":rss(),"engine_gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"resolution":str(root.size),"minute":minute,"camera":str(game.camera.global_transform),"fov":game.camera.fov,"weather":game.district.weather,"game_process_disabled":true,"repeat_sky_update":repeat_sky,"monitor_active":true,"monitor_panel_hidden":true,"warm":warm,"samples":samples,"fps_cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode()}))
+	out.store_string(JSON.stringify({"case":key,"changed_count":count,"frame_ms":frames,"render_cpu_ms_latest":cpu,"render_gpu_ms_latest":gpu,"pass_metrics":metrics,"host_memory":rss(),"engine_gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"resolution":str(root.size),"minute":minute,"camera":str(game.camera.global_transform),"fov":game.camera.fov,"weather":game.district.weather,"game_process_disabled":true,"repeat_sky_update":repeat_sky,"deterministic_owner_and_seed":deterministic,"monitor_active":true,"monitor_panel_hidden":true,"warm":warm,"samples":samples,"fps_cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode()}))
 	out.close()
 	print("AUDIT ",key," changes=",count)
 
@@ -128,12 +130,17 @@ func changes(key:String,materials:Dictionary,geometry:Array)->Array:
 func run():
 	DirAccess.make_dir_recursive_absolute(dest)
 	RenderingServer.render_loop_enabled=false
+	if deterministic:seed(490049)
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	game=current_scene
 	var deadline:=Time.get_ticks_msec()+180000
 	while not game.boot_ready and Time.get_ticks_msec()<deadline: await process_frame
 	if not game.boot_ready:quit(3);return
+	if deterministic:
+		seed(490049)
+		game.process_mode=Node.PROCESS_MODE_DISABLED
+		game.profile.set_value("local","owner","004900490049004900490049004900490049004900490049")
 	game.tutorial=false;game.open_world(false)
 	if not game.running:quit(4);return
 	await process_frame
@@ -146,6 +153,7 @@ func run():
 	if monitor and "_panel" in monitor and is_instance_valid(monitor._panel):monitor._panel.set_mode("hidden")
 	game.camera.position=Vector3(10,9,13);game.camera.look_at(Vector3(0,1,0))
 	game.district.update(game,minute,"")
+	if deterministic:game.landscape.update()
 	var geometry:Array=[]
 	var materials:Dictionary={}
 	for n in game.find_children("*","GeometryInstance3D",true,false):
@@ -169,6 +177,7 @@ func run():
 				minute=time
 				game.district.clock=-1
 				game.district.update(game,minute,"")
+				if deterministic:game.landscape.update()
 				await capture(profile+"_"+str(minute),0)
 		quit();return
 	await capture("intact_start",0)
