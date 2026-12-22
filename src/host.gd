@@ -751,7 +751,12 @@ func request(q, remote = false):
 		response.me.msg = "Не удалось сохранить мир. Операция отменена"
 	return response
 
-var roads = preload("res://paths.gd").new()
+var roads
+
+func _init(existing_roads = null):
+	# Local game already built and indexed the authoritative grid. Use that
+	# exact object instead of constructing/discarding a quarter-million cells.
+	roads = existing_roads if existing_roads != null else preload("res://paths.gd").new()
 const Supplies = preload("res://supplies.gd")
 const Interior = preload("res://interior.gd")
 const STRUCTURAL_TOOLS := ["wall", "door", "window", "remove", "shift", "run", "door_run", "renew"]
