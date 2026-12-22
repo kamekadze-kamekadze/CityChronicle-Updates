@@ -60,7 +60,18 @@ func run():
 	await process_frame
 	await process_frame
 	check(not is_instance_valid(apt),"overlay freed on exit")
-	check(root.disable_3d==initial,"exit restores previous root rendering")
+	# The apartment releases its own lease on exit, but the production
+	# NPC entry overlay can now legitimately own the root lease while it
+	# is opaque. Verify the intermediate owner and wait for real completion,
+	# rather than treating an active loading overlay as a stuck viewport.
+	var gate=game.original_entry_gate_049
+	if root.disable_3d!=initial:
+		check(gate.active and gate._covers_viewport() and gate.render_viewport==root,"exit retains only the opaque crowd-entry lease")
+	var deadline:int=Time.get_ticks_msec()+gate.MAX_WALL_MS+3000
+	while gate.active and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(not gate.active,"crowd entry completes after apartment exit")
+	check(root.disable_3d==initial,"exit plus entry completion restores previous root rendering")
 	check(not is_instance_id_valid(interior),"subviewport freed normally")
 	print("APARTMENT_CITY_GATE errors=",faults)
 	quit(1 if faults else 0)
