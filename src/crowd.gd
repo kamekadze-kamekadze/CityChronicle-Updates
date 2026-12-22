@@ -180,6 +180,23 @@ var night = false
 var modern: Dictionary = {}
 var retained: Dictionary = {}
 var create_budget := 2
+# Keep the existing count cap; stop spending this presentation slice once
+# a creation/LOD upgrade exceeded its CPU budget. The same pending resident
+# remains visible through the existing batch until its rig is ready.
+const CREATE_SLICE_USEC := 4500
+var create_spent_usec := 0
+var deferred_due_to_cost := 0
+
+func _available_creation()->bool:
+	return create_budget>0 and create_spent_usec<CREATE_SLICE_USEC
+
+func _creation_start()->int:
+	create_budget-=1
+	return Time.get_ticks_usec()
+
+func _creation_done(start:int)->void:
+	if start>0:create_spent_usec+=Time.get_ticks_usec()-start
+
 const RETAIN_LIMIT := 8
 const RETAIN_SECONDS := 2.0
 # Experiment: reuse the same bounded retained pool and creation budget.
@@ -214,7 +231,7 @@ func _prewarm(game,_focus:Vector3)->void:
 	# Prewarming is strictly secondary to the visible resident budget.
 	for entry in prewarm_candidates:
 		var id:int=entry[1][4]
-		if create_budget<=0:break
+		if not _available_creation():break
 		if modern.has(id) or retained.has(id) or game.cottages.resting.has(id+8):continue
 		if retained.size()>=RETAIN_LIMIT:break
 		var outfit:=int(fashion[id+8]) if id+8<fashion.size() else 0
@@ -222,7 +239,7 @@ func _prewarm(game,_focus:Vector3)->void:
 		if not CharacterVisual.Professional049.supports(look) or not CharacterVisual.Professional049.motion_ready(look):continue
 		var key:=str([look.get("profile",[]),outfit,look.get("uniform","")])
 		if prewarm_failed.get(id,"")==key:continue
-		create_budget-=1
+		var cost:=_creation_start()
 		var started:=Telemetry.span_start()
 		var item:=_new_visual_item(game,look,true)
 		item.actor.position=position(entry[1],age)
@@ -238,6 +255,7 @@ func _prewarm(game,_focus:Vector3)->void:
 			prewarm_failed[id]=key
 			_discard(item)
 		Telemetry.span_end(&"npc_visual_create",started)
+		_creation_done(cost)
 
 
 func _discard(item: Dictionary) -> void:
@@ -293,9 +311,10 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 			_discard(item)
 			item = {}
 	var created_at := 0
+	var cost_at := 0
 	var created_new:=false
 	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
-		if create_budget==0 and not item.is_empty() and game.original_street_049.enabled():
+		if not _available_creation() and not item.is_empty() and game.original_street_049.enabled():
 			# Keep existing professional instance during a queued wardrobe
 			# refresh for one tick; no old visual fallback for an active rig.
 			professional_upgrade_pending+=1
@@ -303,8 +322,10 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 			if not item.is_empty():
 				_discard(item)
 				modern.erase(id)
-			if create_budget == 0: return false # Same resident remains in existing batched representation.
-			create_budget -= 1
+			if not _available_creation():
+				if create_budget>0:deferred_due_to_cost+=1
+				return false # Same resident remains in existing batched representation.
+			cost_at = _creation_start()
 			created_at = Telemetry.span_start()
 			created_new=true
 			item = _new_visual_item(game,look)
@@ -344,18 +365,21 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var requested_pack:bool=far_professional and CharacterVisual.Professional049.PackedCrowd.requested() and (item.visual.professional_active or item.visual.professional_failure_key.is_empty()) and CharacterVisual.Professional049.supports(look)
 		var needs_refresh:bool=item.visual.lod!=target_level or item.visual.graphics_key!=str(shadow) or item.visual.model==null or item.visual.packed_requested!=requested_pack
 		if needs_refresh:
-			if created_new or create_budget>0:
-				if not created_new:create_budget-=1
+			if created_new or _available_creation():
+				if not created_new:cost_at=_creation_start()
 				var before_id:int=item.visual.model.get_instance_id() if is_instance_valid(item.visual.model) else 0
 				item.visual.override_level=target_level
 				item.visual.refresh_now()
 				if is_instance_valid(item.visual.model) and item.visual.model.get_instance_id()!=before_id:professional_rebuilds+=1
-			else:professional_upgrade_pending+=1
+			else:
+				professional_upgrade_pending+=1
+				if create_budget>0:deferred_due_to_cost+=1
 	elif item.visual.lod<0:item.visual.refresh_now()
 
 	if game.original_street_049.enabled() and item.visual.has_modern_model() and item.visual.professional_active:
 		professional_visible+=1
 	Telemetry.span_end(&"npc_visual_create", created_at)
+	_creation_done(cost_at)
 	return item.visual.has_modern_model()
 
 ## The light batch keeps the same rest mesh as the rig. Collapse import skin
@@ -633,6 +657,7 @@ func tick(game, dt, focus):
 	if pose_delay > 0 and last.distance_squared_to(focus) < 9 and dark == night: return
 	pose_delay = 1.0 / 30.0
 	create_budget = 2
+	create_spent_usec=0
 	for id in retained.keys():
 		if retained[id].expires <= age:
 			_discard(retained[id])
