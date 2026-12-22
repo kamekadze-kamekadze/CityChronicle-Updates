@@ -52,8 +52,14 @@ var committed_meta := {}
 var reserved_bytes := PackedByteArray()
 var autosave_thread: Thread
 var autosave_pending := false
-var autosave_diagnostics := {"active":0,"queued":0,"coalesced":0,"errors":0,"completed":0,"save_snapshot":0,"save_main_thread_wait":0}
+var autosave_diagnostics := {"active":0,"queued":0,"coalesced":0,"errors":0,"completed":0,"save_snapshot":0,"save_main_thread_wait":0,"location_submitted":0,"location_completed":0,"location_errors":0,"location_prepare_us":0,"location_worker_us":0}
 var autosave_requested_at := 0
+# Explicitly enabled by the local single-player entry point only. Network
+# hosts retain their original synchronous transactional protocol.
+var async_location_commands := false
+var pending_location_commit: Dictionary = {}
+var rejected_location_seq: Variant = null
+var deferred_location_dt := 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and autosave_thread != null:
@@ -75,6 +81,10 @@ func request_autosave() -> bool:
 	var snapshot_started := Telemetry.span_start()
 	var copy: Dictionary = world.duplicate(true)
 	Telemetry.span_end(&"save_snapshot",snapshot_started)
+	return _start_snapshot_worker(copy, started)
+
+# The caller must own a detached snapshot; the worker never reads live world data.
+func _start_snapshot_worker(copy: Dictionary, started: int) -> bool:
 	var previous := {"version":Save.SCHEMA,"_save":committed_meta}
 	var meta: Dictionary = Save.metadata(copy, previous, int(Time.get_unix_time_from_system()))
 	var path := ProjectSettings.globalize_path(PATH)
@@ -85,7 +95,8 @@ func request_autosave() -> bool:
 	var error := autosave_thread.start(AutoSave.run.bind(copy,meta,committed_bytes,reserved_bytes,path,backup), Thread.PRIORITY_LOW)
 	if error != OK:
 		autosave_thread = null
-		autosave_diagnostics.errors += 1
+		if pending_location_commit.is_empty(): autosave_diagnostics.errors += 1
+		else: autosave_diagnostics.location_errors += 1
 		save_error = "Не удалось запланировать автосохранение. Сохраните мир вручную."
 		return false
 	autosave_diagnostics.active = 1
@@ -106,14 +117,24 @@ func _join_autosave() -> void:
 	autosave_diagnostics.active = 0
 	autosave_diagnostics.merge(result.timings_us,true)
 	if result.has("reserved"): reserved_bytes = result.reserved
+	var command := pending_location_commit
+	pending_location_commit = {}
 	if not result.ok:
-		dirty = true
+		dirty = bool(command.get("was_dirty", true))
+		if not command.is_empty(): rejected_location_seq = command.seq
 		save_error = result.error
 		primary_uncertain = result.uncertain or primary_uncertain
-		autosave_diagnostics.errors += 1
+		if command.is_empty(): autosave_diagnostics.errors += 1
+		else: autosave_diagnostics.location_errors += 1
 		return
 	var meta: Dictionary = result.meta
-	# Never swap the live world for the older snapshot; only advance commit metadata.
+	if not command.is_empty():
+		# The staged location command is the only mutating work while this
+		# writer is active. It is now durable; publish it atomically to gameplay.
+		world = command.world
+		history = command.history
+		dirty = false
+	# Ordinary periodic saves never swap the live world for their older snapshot.
 	world.version = Save.SCHEMA
 	world._save = meta
 	saved_at = int(meta.saved_at)
@@ -121,7 +142,11 @@ func _join_autosave() -> void:
 	committed_meta = meta.duplicate()
 	committed_bytes = result.bytes
 	save_error = ""
-	autosave_diagnostics.completed += 1
+	if command.is_empty():
+		autosave_diagnostics.completed += 1
+	else:
+		autosave_diagnostics.location_completed += 1
+		autosave_diagnostics.location_worker_us = int(result.timings_us.get("save_total",0))
 
 
 
@@ -397,6 +422,14 @@ static func verify_bytes(path, bytes):
 
 func tick(dt):
 	_poll_autosave()
+	if not pending_location_commit.is_empty():
+		# Rendering/UI continue while the staged command is written. Preserve
+		# elapsed simulation time and apply it after the commit/rollback.
+		deferred_location_dt += float(dt)
+		return
+	if deferred_location_dt > 0.0:
+		dt += deferred_location_dt
+		deferred_location_dt = 0.0
 	if autosave_pending and autosave_thread == null: request_autosave()
 	if primary_uncertain: return
 	var rental_minute = Housing.Market.minute(world)
@@ -502,9 +535,19 @@ func tick(dt):
 func accelerated():
 	return not online.is_empty() and online.size() == votes.size()
 
+func _can_stage_location(key: String, action: String, remote: bool) -> bool:
+	if not async_location_commands or remote or key != owner or listener.is_listening() or online.size() != 1 or dirty or autosave_thread != null or committed_bytes.is_empty() or committed_meta.is_empty():
+		return false
+	return City.PLACES.has(action) or action.begins_with("go:") or action in ["old_lobby","leave_flat","enter_flat","ride"] or action.begins_with("porch:") or action.begins_with("taxi:") or (action.begins_with("commercial:") and action.get_slice(":",1) in ["enter","leave","visit"])
+
 func request(q, remote = false):
 	_poll_autosave()
 	if primary_uncertain: return {"error": save_error}
+	if not pending_location_commit.is_empty():
+		# Never expose or acknowledge the staged, not-yet-durable command.
+		# This path is unavailable to network/relay games.
+		if remote or q.get("key") != owner: return {"error":"Мир занят сохранением"}
+		return {"save_pending":true,"me":world.players[owner].duplicate(true)}
 	var meta = world.get("_save", {})
 	if q.has("seq") and not meta.is_empty():
 		var epoch = q.get("world_epoch")
@@ -543,6 +586,9 @@ func request(q, remote = false):
 	var p = users[key]
 	Life.prepare(p)
 	var rejected_seq = null
+	if key == owner and rejected_location_seq != null and q.get("seq") == rejected_location_seq:
+		rejected_seq = rejected_location_seq
+		rejected_location_seq = null
 	var transfer_action = q.get("action","")
 	var transfer_requested: bool = transfer_action is String and transfer_action.length() <= 100 and transfer_action.begins_with("business3:transfer:")
 	# An acknowledged command must still be durable. While the periodic
@@ -550,14 +596,25 @@ func request(q, remote = false):
 	# return the previous sequence. The existing network protocol retries
 	# until it receives the matching sequence or an explicit rejection.
 	var save_pending: bool = not dirty and autosave_thread != null and q.get("seq") == p.seq + 1
-	if q.get("seq") == p.seq + 1 and not save_pending:
+	if q.get("seq") == p.seq + 1 and not save_pending and rejected_seq == null:
 		var action = str(q.get("action", ""))
 		# World commands can change money, inventory and more than one player.
 		# Ordinary coordinate updates and session votes keep the lightweight path.
 		# Leaving a visited home can change occupancy even on a movement command.
 		var transactional = action not in ["fast", "normal"] and (not action.begins_with("go:") or p.has("return_room") or p.has("commercial_inside"))
-		var previous = world.duplicate(true) if transactional else {}
-		var previous_history = history.duplicate(true) if transactional else {}
+		var stage := _can_stage_location(key,action,remote)
+		var stage_started := Time.get_ticks_usec()
+		var previous = world if stage else world.duplicate(true) if transactional else {}
+		var previous_history = history if stage else history.duplicate(true) if transactional else {}
+		if stage:
+			var snapshot_span := Telemetry.span_start()
+			# Build the candidate on a detached world; clients and controls
+			# continue seeing the previous live player until the write succeeds.
+			world = world.duplicate(true)
+			history = history.duplicate(true)
+			users = world.players
+			p = users[key]
+			Telemetry.span_end(&"save_snapshot",snapshot_span)
 		var previous_voice = community.voice
 		var previous_voice_serial = community.serial
 		var was_dirty = dirty
@@ -591,7 +648,24 @@ func request(q, remote = false):
 			record_cash_movements(previous.players, users, key, action)
 		p.seq += 1
 		dirty = true
-		if transactional and not save():
+		if stage:
+			var candidate: Dictionary = world
+			var candidate_history: Dictionary = history
+			world = previous
+			history = previous_history
+			users = world.players
+			p = users[key]
+			dirty = was_dirty
+			pending_location_commit = {"world":candidate,"history":candidate_history,"seq":q.seq,"was_dirty":was_dirty}
+			if _start_snapshot_worker(candidate,stage_started):
+				autosave_diagnostics.location_submitted += 1
+				autosave_diagnostics.location_prepare_us = Time.get_ticks_usec()-stage_started
+				save_pending = true
+				# Return a small, honest response: no new sequence or location.
+				return {"save_pending":true,"me":p.duplicate(true)}
+			pending_location_commit = {}
+			rejected_seq = q.seq
+		elif transactional and not save():
 			rejected_seq = q.seq
 			world = previous
 			history = previous_history
