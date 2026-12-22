@@ -102,20 +102,26 @@ static func _hair_template(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
 	for n in source.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
 		if not _is_hair(mi) or mi.skin==null:source.free();return {}
-		# Validate all source skin weights exactly once per approved module.
+		# Resolve each skin binding once. A weighted vertex must still refer
+		# to the identical Head binding; unused bones are not rejected.
+		var bone_count:=mi.skin.get_bind_count()
+		var head_bindings:=PackedByteArray()
+		head_bindings.resize(bone_count)
+		for bind in bone_count:
+			var label:=String(mi.skin.get_bind_name(bind))
+			if label.is_empty():
+				var bone:=mi.skin.get_bind_bone(bind)
+				if bone>=0 and bone<source_rig.get_bone_count():label=source_rig.get_bone_name(bone)
+			head_bindings[bind]=int(label=="Head")
 		for si in mi.mesh.get_surface_count():
 			var a:=mi.mesh.surface_get_arrays(si)
 			var joints:PackedInt32Array=a[Mesh.ARRAY_BONES]
 			var weights:PackedFloat32Array=a[Mesh.ARRAY_WEIGHTS]
+			if joints.size()!=weights.size():source.free();return {}
 			for j in joints.size():
 				if weights[j]<.0001:continue
 				var bind:=joints[j]
-				if bind<0 or bind>=mi.skin.get_bind_count():source.free();return {}
-				var label:=String(mi.skin.get_bind_name(bind))
-				if label.is_empty():
-					var bone:=mi.skin.get_bind_bone(bind)
-					if bone>=0 and bone<source_rig.get_bone_count():label=source_rig.get_bone_name(bone)
-				if label!="Head":source.free();return {}
+				if bind<0 or bind>=bone_count or head_bindings[bind]==0:source.free();return {}
 		var skin:=mi.skin.duplicate() as Skin
 		for b in skin.get_bind_count():
 			var label:=String(skin.get_bind_name(b))
