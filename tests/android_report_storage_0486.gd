@@ -1,6 +1,27 @@
 extends SceneTree
 
 const SERVICE := "res://perf/android_report_storage.gd"
+const Gate = preload("res://perf/android_bridge_gate.gd")
+
+class SimulatedRunnable:
+	extends RefCounted
+	var callback: Callable
+
+class SimulatedRuntime:
+	extends RefCounted
+	func createRunnableFromGodotCallable(callback: Callable) -> Object:
+		var runnable := SimulatedRunnable.new()
+		runnable.callback = callback
+		return runnable
+
+class SimulatedActivity:
+	extends RefCounted
+	var dispatched := 0
+	func runOnUiThread(runnable: SimulatedRunnable) -> void:
+		# Force a synchronous callback while the caller still holds the mutex.
+		runnable.callback.call()
+	func startActivity(_intent: Object) -> void:
+		dispatched += 1
 
 # This isolates the GDScript write-error flow; does not emulate Android.
 class SimulatedJava:
@@ -59,5 +80,14 @@ func _run() -> void:
 	pass_result = pass_result and result == ERR_FILE_CANT_WRITE and stream.closed
 	source.close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(file_path))
+	# A real Android queued callback is asynchronous. Forcing synchronous
+	# re-entry verifies we don't deadlock and only dispatch one intent.
+	var activity := SimulatedActivity.new()
+	Gate.mutex.lock()
+	var queued := Gate.queue_intent_locked(SimulatedRuntime.new(), activity, RefCounted.new())
+	Gate.mutex.unlock()
+	pass_result = pass_result and queued == OK and activity.dispatched == 0
+	# A retry path may legitimately queue to Java synchronously in this fake,
+	# unlike real Android where it is enqueued to a separate UI thread.
 	print("android_report_storage_0486: ", "PASS (desktop boundary only)" if pass_result else "FAIL")
 	quit(0 if pass_result else 1)

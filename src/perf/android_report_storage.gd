@@ -235,6 +235,4 @@ static func _send_intent_locked(path: String, saved_uri: String, sending: bool) 
 	var chooser = intents.createChooser(intent, label)
 	if chooser == null:
 		return ERR_UNAVAILABLE
-	# This sends an intent to Android; it does not mutate a View in this process.
-	activity.startActivity(chooser)
-	return OK if java.get_exception() == null else ERR_CANT_OPEN
+	return Gate.queue_intent_locked(runtime, activity, chooser)
