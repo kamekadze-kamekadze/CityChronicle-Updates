@@ -4,6 +4,9 @@ const Paths = preload("res://paths.gd")
 var game
 var rng = RandomNumberGenerator.new()
 var batches = {}
+# Identical geometry on every renderer. Mobile retains the original larger
+# batches: measured software Vulkan draw-call tradeoff did not pass the gate.
+var visual_chunk_size := 48.0 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 0.0
 var sky
 var water
 var grain
@@ -36,35 +39,51 @@ func add_piece(key, pos, scale3, c, angle = 0.0):
 
 func flush():
 	for key in batches:
-		var mesh = MultiMesh.new()
-		mesh.transform_format = MultiMesh.TRANSFORM_3D
-		mesh.use_colors = true
+		var shape: Mesh
 		if key in ["wood", "garden_wood"]:
 			var tree = CylinderMesh.new()
 			tree.top_radius = 0.025
 			tree.bottom_radius = 0.5
 			tree.height = 1
 			tree.radial_segments = 7
-			mesh.mesh = tree
-		else: mesh.mesh = BoxMesh.new()
-		mesh.instance_count = batches[key].size()
-		for i in range(mesh.instance_count):
-			if mesh.mesh is BoxMesh:
-				var bounds = batches[key][i][0] * mesh.mesh.get_aabb()
+			shape=tree
+		else: shape=BoxMesh.new()
+		var entries:Array=batches[key]
+		# Preserve the exact original authoritative navigation/inspection
+		# ordering. Only visual batches are partitioned; no collider is cut.
+		for row in entries:
+			if shape is BoxMesh:
+				var bounds = row[0] * shape.get_aabb()
 				game.roads.block_bounds(bounds)
 				if inspect_box.is_valid(): inspect_box.call(bounds)
-			mesh.set_instance_transform(i, batches[key][i][0])
-			mesh.set_instance_color(i, batches[key][i][1])
-		var mi = MultiMeshInstance3D.new()
-		mi.multimesh = mesh
 		var mat = StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		game.add_child(mi)
-		if key.begins_with("house_"):
-			houses[mi] = batches[key][0][0].origin
-		if key.begins_with("garden_"): blocks.append(mi)
+		var chunks:Dictionary={}
+		if visual_chunk_size > 0.0 and entries.size() >= 128 and not key.begins_with("house_") and not key.begins_with("garden_"):
+			# Keep whole instances with their original transform and color;
+			# MultiMesh AABBs now allow the engine to cull off-screen cells.
+			for row in entries:
+				var pos:Vector3=row[0].origin
+				var tile:=Vector2i(floori(pos.x/visual_chunk_size),floori(pos.z/visual_chunk_size))
+				if not chunks.has(tile): chunks[tile]=[]
+				chunks[tile].append(row)
+		else: chunks[Vector2i.ZERO]=entries
+		for chunk in chunks.values():
+			var mesh = MultiMesh.new()
+			mesh.transform_format = MultiMesh.TRANSFORM_3D
+			mesh.use_colors = true
+			mesh.mesh = shape
+			mesh.instance_count = chunk.size()
+			for i in range(mesh.instance_count):
+				mesh.set_instance_transform(i, chunk[i][0])
+				mesh.set_instance_color(i, chunk[i][1])
+			var mi = MultiMeshInstance3D.new()
+			mi.multimesh = mesh
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			game.add_child(mi)
+			if key.begins_with("house_"): houses[mi] = entries[0][0].origin
+			if key.begins_with("garden_"): blocks.append(mi)
 	batches.clear()
 
 func build(g):

@@ -5,12 +5,14 @@ var profile := "medium"
 var samples := 18
 var warmup := 8
 var uncapped := false
+var fast_boot := false
 func _initialize():
 	dest = OS.get_environment("CC049_CAPTURE")
 	if not OS.get_environment("CC049_PROFILE").is_empty(): profile=OS.get_environment("CC049_PROFILE")
 	if not OS.get_environment("CC049_SAMPLES").is_empty(): samples=clampi(int(OS.get_environment("CC049_SAMPLES")),18,900)
 	if not OS.get_environment("CC049_WARMUP").is_empty(): warmup=clampi(int(OS.get_environment("CC049_WARMUP")),8,600)
 	uncapped=OS.get_environment("CC049_UNCAPPED")=="1"
+	fast_boot=OS.get_environment("CC049_FAST_BOOT")=="1"
 	if profile not in ["medium","ultra"]:
 		quit(2);return
 	if DisplayServer.get_name()=="headless" or not dest.is_absolute_path() or FileAccess.file_exists("user://quarter.json"):
@@ -21,6 +23,7 @@ func capture(game, key: String, pos: Vector3, target: Vector3, minute: int):
 	game.camera.position = pos
 	game.camera.look_at(target)
 	game.district.update(game,minute,"")
+	if fast_boot: RenderingServer.render_loop_enabled=true
 	for _i in range(warmup): await process_frame
 	var points: Array[float] = []
 	var calls: Array[int] = []
@@ -36,11 +39,12 @@ func capture(game, key: String, pos: Vector3, target: Vector3, minute: int):
 	if img == null or img.save_png(dest.path_join(key+".png")) != OK:
 		failed=true; print("FAIL ",key); return
 	var f := FileAccess.open(dest.path_join(key+".json"),FileAccess.WRITE)
-	f.store_string(JSON.stringify({"frame_ms":points,"draw_calls":calls,"primitives":prims,"camera":str(game.camera.global_transform),"minute":minute,"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"samples":samples,"warmup_frames":warmup,"fps_cap":Engine.max_fps,"vsync_mode":DisplayServer.window_get_vsync_mode(),"window_size":str(root.size),"render_scale":root.scaling_3d_scale,"simulation_paused":true,"weather":game.district.weather,"camera_fov":game.camera.fov}))
+	f.store_string(JSON.stringify({"frame_ms":points,"draw_calls":calls,"primitives":prims,"camera":str(game.camera.global_transform),"minute":minute,"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"samples":samples,"warmup_frames":warmup,"fps_cap":Engine.max_fps,"vsync_mode":DisplayServer.window_get_vsync_mode(),"window_size":str(root.size),"render_scale":root.scaling_3d_scale,"simulation_paused":true,"render_loop_paused_during_boot":fast_boot,"weather":game.district.weather,"camera_fov":game.camera.fov}))
 	print("CAPTURE ",key)
 
 func run():
 	DirAccess.make_dir_recursive_absolute(dest)
+	if fast_boot: RenderingServer.render_loop_enabled=false
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	var game = current_scene

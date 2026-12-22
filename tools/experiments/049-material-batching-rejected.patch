@@ -1,0 +1,115 @@
+--- a/src/static_visual_batch.gd
++++ b/src/static_visual_batch.gd
+@@ -25,7 +25,19 @@
+ 		groups[key].append(node)
+ 	for key in groups:
+ 		var items = groups[key]
+-		if items.size() < 4: continue
++		if items.size() < 4:
++			# Exact-material pairs/triples still save a draw without a palette
++			# conversion. Never merge unlike material state or animate a batch.
++			var pairs: Array = []
++			for node in items:
++				var found := false
++				for subset in pairs:
++					if same_material(subset[0].material_override,node.material_override):
++						subset.append(node); found=true; break
++				if not found: pairs.append([node])
++			for subset in pairs:
++				if subset.size() >= 2: _exact_batch(parent,subset,key)
++			continue
+ 		var multi := MultiMesh.new()
+ 		multi.transform_format = MultiMesh.TRANSFORM_3D
+ 		multi.use_colors = true
+@@ -58,3 +70,28 @@
+ 	if mesh is SphereMesh:
+ 		return ["sphere", mesh.radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.is_hemisphere]
+ 	return []
++
++static func same_material(a: StandardMaterial3D, b: StandardMaterial3D) -> bool:
++	if a == b: return true
++	for info in a.get_property_list():
++		var name: String = info.name
++		if (int(info.usage) & PROPERTY_USAGE_STORAGE) == 0 or name in ["resource_name","resource_path","resource_local_to_scene","resource_scene_unique_id"]: continue
++		if a.get(name) != b.get(name): return false
++	return true
++
++static func _exact_batch(parent: Node3D, items: Array, key: Array):
++	var multi := MultiMesh.new()
++	multi.transform_format = MultiMesh.TRANSFORM_3D
++	multi.mesh=items[0].mesh
++	multi.instance_count=items.size()
++	for i in range(items.size()):
++		multi.set_instance_transform(i,items[i].transform)
++	var visual:=MultiMeshInstance3D.new()
++	visual.name="ExactStaticVisualBatch"
++	visual.multimesh=multi
++	visual.cast_shadow=key[2]
++	visual.layers=key[3]
++	if key[6]: visual.set_meta("distant_decor",true)
++	visual.material_override=items[0].material_override
++	parent.add_child(visual,true)
++	for node in items: node.free()
+--- a/src/city_art_049.gd
++++ b/src/city_art_049.gd
+@@ -91,6 +91,11 @@
+ 			var base := visual.mesh.surface_get_material(i) as StandardMaterial3D
+ 			if base==null: continue
+ 			var material := finish(base,color)
++			if id in ["bench","espresso"] and not private_colors:
++				# These procedural derivative surfaces were checked for closed,
++				# consistently oriented edges. Preserve material; cull backs.
++				material=material.duplicate()
++				material.cull_mode=BaseMaterial3D.CULL_BACK
+ 			if private_colors:
+ 				# A furniture finish is mutable (paint, varnish). Keep baked albedo, no normal/roughness tier state.
+ 				var own := material.duplicate() as StandardMaterial3D
+@@ -120,10 +125,37 @@
+ 	var model := fitted(parent,"house",Vector3(6,3.10,-1.90),Vector3(8.40,12.38,7.52))
+ 	if model==null: return null
+ 	# Existing ground floor, sign, front door and cutaway remain untouched.
++	_merge_house_materials(model)
+ 	for node in parent.get_children():
+ 		if node!=model and node is MeshInstance3D and node.position.y>3.25:
+ 			node.hide()
+ 	return model
++
++
++static func _merge_house_materials(model: Node3D) -> void:
++	var groups: Dictionary={}
++	for n in model.get_children():
++		if not n is MeshInstance3D or n.mesh.get_surface_count()!=1: continue
++		var mat: Material=n.get_surface_override_material(0)
++		if mat==null or not mat is StandardMaterial3D or mat.resource_name=="lightglass" or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED: continue
++		if not groups.has(mat): groups[mat]=[]
++		groups[mat].append(n)
++	for material in groups:
++		var items: Array=groups[material]
++		if items.size()<2: continue
++		var surface:=SurfaceTool.new()
++		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
++		for n in items:
++			surface.append_from(n.mesh,0,n.transform)
++		surface.set_material(material)
++		var combined:=surface.commit()
++		if combined==null: continue
++		var visual:=MeshInstance3D.new()
++		visual.name="Combined_"+str(material.resource_name)
++		visual.mesh=combined
++		visual.material_override=material
++		model.add_child(visual,true)
++		for n in items: n.free()
+ 
+ static func trees(parent: Node3D,positions: Array) -> void:
+ 	var cells := {}
+@@ -156,6 +188,10 @@
+ 		var visual:=MultiMeshInstance3D.new()
+ 		visual.name="CityArt049Tree_"+str(piece[2])
+ 		visual.multimesh=mm
++		if str(piece[2]).begins_with("Geometry_bark"):
++			var bark=mm.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
++			bark.cull_mode=BaseMaterial3D.CULL_BACK
++			visual.material_override=bark
+ 		visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ 		if str(piece[2]).begins_with("TreeLeaves"): visual.set_meta("distant_decor",true)
+ 		parent.add_child(visual)
