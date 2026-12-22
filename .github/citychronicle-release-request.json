@@ -1,1 +1,6 @@
-{"mode":"verify","commit":"c272f744e3f26a9c961c3ac08454b32ca2782992","version":"0.4.9.1","code":79}
+{
+  "mode": "verify",
+  "commit": "c272f744e3f26a9c961c3ac08454b32ca2782992",
+  "version": "0.4.9.1",
+  "code": 79
+}
