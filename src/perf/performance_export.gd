@@ -17,7 +17,7 @@ const METRIC_KEYS := [
 	"t", "game_minute_of_day", "night_factor", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
 	"p50", "p95", "p99", "p999", "p50_ms", "p95_ms", "p99_ms", "p999_ms", "frames", "samples", "count", "frame_count",
 	"render_cpu_ms", "render_gpu_ms", "process_ms", "physics_ms", "physics_process_ms", "draw_calls", "objects", "primitives", "shadow_primitives", "shadow_draw_calls", "adaptive_enabled", "adaptive_scale", "adaptive_reason", "adaptive_changes",
-	"npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation", "npc_home", "npc_sleep", "npc_work", "npc_outside", "npc_nearby", "npc_pooled", "npc_pending_visual", "npc_prewarm_failed", "npc_in_transport", "npc_named_visible", "npc_batched_visible",
+	"presentation_goal_hits", "presentation_goal_misses", "presentation_goal_entries", "legacy_models_retired", "legacy_glow_retired", "npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation", "npc_home", "npc_sleep", "npc_work", "npc_outside", "npc_nearby", "npc_pooled", "npc_pending_visual", "npc_prewarm_failed", "npc_in_transport", "npc_named_visible", "npc_batched_visible",
 	"godot_bytes", "godot_static_bytes", "pss_bytes", "rss_bytes", "gpu_bytes", "gpu_memory_bytes", "available_memory_bytes",
 	"pss_peak_bytes", "rss_peak_bytes", "gpu_peak_bytes", "thermal_status", "thermal", "real_refresh_hz", "refresh_hz", "fps_cap", "vsync",
 	"renderer", "renderer_driver", "driver", "profile", "render_width", "render_height", "render_size", "render_scale",
@@ -32,7 +32,7 @@ const DEVICE_KEYS := ["model", "device_model", "manufacturer", "os", "android", 
 const SUBSYSTEM_KEYS := ["npc_ai", "npc", "ai", "pathfinding", "npc_routes", "npc_animation", "economy", "needs", "physics", "animation",
 	"animations", "transport", "lighting", "resources", "resource_load", "loading", "spawn", "despawn", "object_create", "object_delete", "save",
 	"autosave", "ui", "network", "transition", "textures", "texture_load", "shader_compile", "shader", "telemetry_memory", "npc_visual", "world_load", "save_snapshot", "save_serialize", "save_compress", "save_checksum", "save_write", "save_flush", "save_atomic_replace", "save_backup", "save_validation", "save_main_thread_wait", "save_total", "resource_request", "resource_wait", "resource_ready", "scene_instantiate", "scene_attach", "world_restore", "npc_initialize", "npc_visual_create", "animation_initialize", "navigation_initialize", "shader_warmup", "scene_cleanup"]
-const JOB_KEYS := ["location_submitted", "location_completed", "location_errors", "location_prepare_us", "location_worker_us", "active", "queued", "coalesced", "errors", "completed", "cancelled", "job_elapsed_us", "wait_us", "main_thread_wait_us", "active_tasks", "queue_size", "loaded_bytes", "objects_created", "requests", "ready", "waiting", "loaded", "load_count", "budget_usec", "resource_count", "wait_usec", "elapsed_usec", "load_usec"]
+const JOB_KEYS := ["domestic_submitted", "domestic_completed", "domestic_errors", "domestic_prepare_us", "domestic_worker_us", "location_submitted", "location_completed", "location_errors", "location_prepare_us", "location_worker_us", "active", "queued", "coalesced", "errors", "completed", "cancelled", "job_elapsed_us", "wait_us", "main_thread_wait_us", "active_tasks", "queue_size", "loaded_bytes", "objects_created", "requests", "ready", "waiting", "loaded", "load_count", "budget_usec", "resource_count", "wait_usec", "elapsed_usec", "load_usec"]
 const MARKERS := ["save", "autosave", "load_world", "load_resources", "switch_location", "npc_visual_create", "thermal_change", "heavy_operation"]
 const MIME := {"json": "application/json", "csv": "text/csv", "html": "text/html", "txt": "text/plain", "zip": "application/zip"}
 const CHARTS := [
@@ -73,6 +73,8 @@ static func safe_report(raw: Dictionary) -> Dictionary:
 			for value in raw[key].slice(0, 8):
 				if (value is int or value is float) and is_finite(float(value)): numbers.append(value)
 			result[key] = numbers
+	result["build_identity"] = _flat(raw.get("build_identity"), ["source_commit","ci_run","version","version_code"])
+	result["production_features"] = _flat(raw.get("production_features"), ["engine","production_graphics","graphics_cli","android_runtime","hardware_attested","professional_city_active","resource_retirement","presentation_cache"])
 	result["summary"] = _point(raw.get("summary"), METRIC_KEYS + CONTEXT_KEYS)
 	result["steady_summary"] = _point(raw.get("steady_summary"), METRIC_KEYS + CONTEXT_KEYS)
 	result["device"] = _point(raw.get("device"), DEVICE_KEYS + METRIC_KEYS)
@@ -296,6 +298,9 @@ static func _html_sections(report: Dictionary) -> String:
 	html.append("</header><nav aria-label='Навигация'><a href='#s3'>Игровой процесс</a><a href='#s4'>Локации</a><a href='#s12'>События</a><a href='#s14'>Выводы</a><a href='#s15'>Исходные данные</a></nav>")
 	var settings: Dictionary = {
 		"Версия игры":report.get("version"), "Version Code":report.get("version_code"),
+		"Commit сборки":report.build_identity.get("source_commit"), "CI build":report.build_identity.get("ci_run"),
+		"Godot":report.production_features.get("engine"), "Production graphics feature":report.production_features.get("production_graphics"), "Профессиональный город активен":report.production_features.get("professional_city_active"),
+		"Android runtime (не доказательство физического GPU)":report.production_features.get("android_runtime"),
 		"Идентификатор сеанса":report.get("session_id"), "Начало сеанса":report.get("started_at"),
 		"Окончание сеанса":report.get("ended_at"), "Активное время, с":report.get("duration_seconds"),
 		"В фоне, с":report.get("background_seconds"), "Платформа":report.device.get("platform"),
