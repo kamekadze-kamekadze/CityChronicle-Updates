@@ -320,9 +320,14 @@ func button(parent, txt, fn):
 var boot_ready := false
 var boot_layer: CanvasLayer
 var boot_progress: Label
+var boot_resource_job := {"active":0,"queued":0,"requests":0,"completed":0,"errors":0,"wait_usec":0,"loaded":0}
 
 func _ready():
 	Telemetry.marker(&"load_resources")
+	var previous_job: Variant = get_tree().root.get_meta("citychronicle_startup_resource_job",null)
+	if previous_job is Dictionary:
+		boot_resource_job.merge(previous_job,true)
+		get_tree().root.remove_meta("citychronicle_startup_resource_job")
 	var staged := DisplayServer.get_name() != "headless" or "--staged-startup" in OS.get_cmdline_user_args()
 	if staged:
 		boot_layer = CanvasLayer.new()
@@ -343,19 +348,33 @@ func _ready():
 		for i in CharacterVisual.PATHS.size():
 			if CharacterVisual.scenes.has(i): continue
 			var path: String = CharacterVisual.PATHS[i]
+			var started_job := Time.get_ticks_usec()
+			var previous_wait: int = boot_resource_job.wait_usec
+			boot_resource_job.requests += 1
 			var requested := Telemetry.span_start()
 			var err := ResourceLoader.load_threaded_request(path, "PackedScene", false)
 			Telemetry.span_end(&"resource_request", requested)
-			if err != OK and err != ERR_BUSY: continue
+			if err != OK and err != ERR_BUSY:
+				boot_resource_job.errors += 1
+				continue
+			boot_resource_job.active = 1
 			var status := ResourceLoader.load_threaded_get_status(path)
 			while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				await get_tree().process_frame
+				boot_resource_job.wait_usec = previous_wait+Time.get_ticks_usec()-started_job
 				status = ResourceLoader.load_threaded_get_status(path)
+			boot_resource_job.active = 0
+			boot_resource_job.wait_usec = previous_wait+Time.get_ticks_usec()-started_job
 			if status == ResourceLoader.THREAD_LOAD_LOADED:
 				var loaded := Telemetry.span_start()
 				var packed := ResourceLoader.load_threaded_get(path) as PackedScene
-				if packed != null: CharacterVisual.scenes[i] = packed
+				if packed != null:
+					CharacterVisual.scenes[i] = packed
+					boot_resource_job.loaded += 1
+					boot_resource_job.completed += 1
+				else: boot_resource_job.errors += 1
 				Telemetry.span_end(&"resource_ready", loaded)
+			else: boot_resource_job.errors += 1
 	await _ready_profiled(staged)
 	boot_ready = true
 	if is_instance_valid(boot_layer): boot_layer.queue_free()
@@ -2523,8 +2542,8 @@ func performance_startup_ready() -> bool:
 	return boot_ready
 
 func performance_context() -> Dictionary:
-	if not boot_ready: return {"location":"Запуск приложения","phase":"startup","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":176}
-	var ctx := {"location":"Главное меню","phase":"menu","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":preload("res://residents.gd").COUNT}
+	if not boot_ready: return {"location":"Запуск приложения","phase":"startup","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":176,"resource_diagnostics":boot_resource_job.duplicate()}
+	var ctx := {"location":"Главное меню","phase":"menu","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":preload("res://residents.gd").COUNT,"resource_diagnostics":boot_resource_job.duplicate()}
 	if not running:
 		return ctx
 	if me.is_empty():
