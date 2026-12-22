@@ -173,6 +173,7 @@ const CityArt = preload("res://city_art_049.gd")
 const Surfaces = preload("res://surface_library_048.gd")
 const StaticVisuals = preload("res://static_visual_batch.gd")
 var street_decor := []
+var residential_blocks: Array[Dictionary] = []
 
 func build(g):
 	game = g
@@ -189,19 +190,25 @@ func build(g):
 		for i in range(7): box(g, side * 20, 0.015, 7 + i * 0.58, 2.1, 0.025, 0.27, "fff5d6")
 		for x in [11, 28]:
 			for z in [11.45, 5.9]:
+				var lamp_start: int=g.get_child_count()
 				box(g, x * side, 1.5, z, 0.11, 3, 0.11, "364951", true)
 				box(g, x * side, 3, z, 0.72, 0.2, 0.44, "353c46")
 				var bulb = box(g, x * side, 2.87, z, 0.54, 0.09, 0.31, "fff1c8")
 				g.district.glow.append(bulb.material_override)
+				for n in g.get_children().slice(lamp_start): n.set_meta("original_049_old_lamp",true)
+				if x==11 and is_equal_approx(z,11.45):
+					for n in g.get_children().slice(lamp_start): n.set_meta("original_street_marking",true)
 		for i in range(3):
 			var x = side * (14.5 + i * 6)
 			var height = 5 + (i % 2) * 3
+			var first: int = g.get_child_count()
 			g.block(g,Vector3(x,height/2,-7.75),Vector3(5.75,height,5),"a99484",false,Surfaces.surface("brick",Color(["ab8e7b","b3a798","9aaba7"][i])))
 			box(g, x, height, -7.75, 6, 0.36, 5.2, "494955")
 			for j in range(3):
 				for level in range(2):
 					var window = box(g, x - 1.65 + j * 1.65, 1.45 + level * 2.3, -5.2, 1, 1.4, 0.14, "7193a6")
 					g.district.glow.append(window.material_override)
+			residential_blocks.append({"position": Vector3(x,0,-7.75), "height": height, "legacy": g.get_children().slice(first)})
 	for x in City.CROSSINGS:
 		for z in [6.15, 11.45]:
 			box(g, x + 1.45, 1, z, 0.08, 2, 0.08, "354452")
@@ -209,6 +216,7 @@ func build(g):
 			box(g, x + 1.45, 2, z, 0.42, 0.42, 0.15, "f2f1d7").rotation.z = PI / 4
 	for x in STOPS:
 		for side in [-1, 1]:
+			var stop_start: int=g.get_child_count()
 			var z = 8.75 + side * 2.95
 			box(g, x, 0.042, z - side * 0.65, 5.6, 0.035, 0.14, "f5be47")
 			box(g, x, 1.25, z, 0.09, 2.5, 0.09, "31495c")
@@ -217,6 +225,9 @@ func build(g):
 			box(g, x, 2.34, z, 0.51, 0.14, 0.18, "315570")
 			for dx in [ - 0.19, 0.19]:
 				box(g, x + dx, 2.09, z, 0.11, 0.12, 0.18, "263944")
+			for n in g.get_children().slice(stop_start): n.set_meta("original_049_old_stop",true)
+			if x==10.0 and side==1:
+				for n in g.get_children().slice(stop_start): n.set_meta("original_street_marking",true)
 	for side in [-1, 1]:
 		var x = -34 - side * 4
 		var z = 8.75 + side * 2.55
@@ -265,7 +276,9 @@ func build(g):
 				box(car, - 0.93, 1.32, 0, 0.73, 0.1, 1.22, c)
 		for x in [ - 0.89, 0.89]:
 			box(car, x, 0.33, 0, 0.33, 1.49, 0.33, "b9c5c4", true).rotation.x = PI / 2
-		CityArt.vehicle(car,bus,car.has_meta("taxi"),Color(c))
+		if game.original_street_049.enabled():
+			game.original_street_049.original_vehicle(car,bus,car.has_meta("taxi"),Color(c))
+		else: CityArt.vehicle(car,bus,car.has_meta("taxi"),Color(c))
 		car.rotation.y = PI if i % 2 else 0
 		car.position = Vector3(i * 18 - 83, 0, 7.65 if i % 2 else 9.8)
 		cars.append(car)
@@ -402,6 +415,7 @@ func traffic(dt):
 	var pedestrians: Array = game.people.values() + walkers
 	for i in range(cars.size()):
 		var car = cars[i]
+		if game.original_street_049.active and game.original_street_049.taxi_dwell(car): continue
 		var dir = 1 if i % 2 == 0 else -1
 		if car.has_meta("turn"):
 			turn_corner(car, step)
@@ -448,6 +462,9 @@ func traffic(dt):
 			car.set_meta("turn", 0.0)
 		else:
 			car.position.x = wrapf(car.position.x + dir * travel, -90, 90)
+
+	if game.original_street_049.enabled():
+		for car in cars: game.original_street_049.tick_vehicle(car,step,int(game.latest.get("minutes",480)))
 
 const ARC = PI * 1.25
 const STRAIGHT = 25.65

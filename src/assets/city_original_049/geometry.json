@@ -1,0 +1,37 @@
+{
+  "residential_2": {
+    "vertices": 22300,
+    "triangles": 39400,
+    "batches": 26,
+    "materials": 22,
+    "bytes": 2372952
+  },
+  "residential_3": {
+    "vertices": 34940,
+    "triangles": 63160,
+    "batches": 26,
+    "materials": 22,
+    "bytes": 3814768
+  },
+  "tree_0": {
+    "vertices": 6746,
+    "triangles": 7708,
+    "batches": 8,
+    "materials": 5,
+    "bytes": 528648
+  },
+  "tree_1": {
+    "vertices": 6746,
+    "triangles": 7708,
+    "batches": 8,
+    "materials": 5,
+    "bytes": 529252
+  },
+  "tree_2": {
+    "vertices": 6746,
+    "triangles": 7708,
+    "batches": 8,
+    "materials": 5,
+    "bytes": 527964
+  }
+}

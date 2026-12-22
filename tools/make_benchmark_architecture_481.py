@@ -158,21 +158,42 @@ def tree(x,z,s=1):
 def walllamp(x,y,z):
     box("graphite",x,y,z,.21,.33,.13,.04);box("warm",x,y-.045,z+.077,.12,.19,.034,.013)
 
-def house():
+def house(floors=5, dual_entry=False):
+    """The approved five-storey source remains the default. Other storey
+    counts use the same authored modules, not a reduced-polygon asset."""
+    assert 2<=floors<=5
+    cut=2.64*(5-floors)
+    floor_y=(3.14,5.78,8.42,11.06)[:floors-1]
+    def checkpoint():
+        return {key:(len(v),len(f)) for key,(v,f,sm) in B.items()}
+    def mirror_front(saved, move_x=0.0, depth_offset=0.0):
+        # The rear references exactly the original front meshes with
+        # mirrored winding, not duplicated coplanar or interpolated faces.
+        for (group,key),(v,f,sm) in list(B.items()):
+            n,m=saved.get((group,key),(0,0))
+            if len(v)==n: continue
+            vv=[(x+move_x,y,-z-depth_offset) for x,y,z in v[n:]]
+            ff=[tuple(i-n for i in reversed(face)) for face in f[m:]]
+            if not ff: continue
+            source_smooth=sm[m:].copy()
+            add(key,vv,ff,group)
+            sm[-len(ff):]=source_smooth
+
     box("concrete",0,.14,0,11.9,.28,7.2,.055)
     box("stone",0,.44,0,11.45,.65,6.85,.075)
-    box("brick",0,6.96,-.18,11.15,13.27,6.55,.074)
-    box("cream",-3.52,6.95,2.94,3.62,13.28,.46,.055)
-    box("concrete",4.36,6.90,2.95,1.96,13.45,.53,.03)
-    box("graphite",-.58,7.20,3.32,2.38,10.75,.34,.024)
-    box("concrete",0,13.72,0,11.6,.37,7.07,.05)
-    wall("cream",-5.74,3.4,5.74,3.4,13.96,.28,.26)
-    wall("cream",-5.74,-3.35,5.74,-3.35,13.96,.28,.26)
-    wall("concrete",-5.66,3.45,-5.66,-3.4,13.96,.28,.26)
-    wall("concrete",5.66,3.45,5.66,-3.4,13.96,.28,.26)
-    box("cream",-2,14.28,-1.2,2.3,.88,2.12,.05)
-    box("graphite",-2,14.73,-1.2,2.4,.12,2.22,.023)
-    for y in (3.14,5.78,8.42,11.06):
+    box("brick",0,6.96-cut/2,-.18,11.15,13.27-cut,6.55,.074)
+    box("cream",-3.52,6.95-cut/2,2.94,3.62,13.28-cut,.46,.055)
+    box("concrete",4.36,6.90-cut/2,2.95,1.96,13.45-cut,.53,.03)
+    box("graphite",-.58,7.20-cut/2,3.32,2.38,10.75-cut,.34,.024)
+    box("concrete",0,13.72-cut,0,11.6,.37,7.07,.05)
+    wall("cream",-5.74,3.4,5.74,3.4,13.96-cut,.28,.26)
+    wall("cream",-5.74,-3.35,5.74,-3.35,13.96-cut,.28,.26)
+    wall("concrete",-5.66,3.45,-5.66,-3.4,13.96-cut,.28,.26)
+    wall("concrete",5.66,3.45,5.66,-3.4,13.96-cut,.28,.26)
+    box("cream",-2,14.28-cut,-1.2,2.3,.88,2.12,.05)
+    box("graphite",-2,14.73-cut,-1.2,2.4,.12,2.22,.023)
+    for y in floor_y:
+        front=checkpoint() if dual_entry else None
         for x,w in ((-4.13,1.54),(-2.32,1.40),(-.57,1.35),(1.42,1.40),(3.23,1.45),(4.6,1.05)):
             z=3.42 if -.60<x<-.54 else (3.26 if x<-1.8 or x>4.3 else 3.13)
             frame(x,y+.86,z,w,1.67,'lightglass' if (round(x*20)+round(y*20))%4==1 else 'glass')
@@ -186,6 +207,10 @@ def house():
             if bx>0 and y<10:
                 box("ceramic",bx+.97,y+.24,4.30,.75,.48,.28,.05)
                 for i in range(4):blobs("leaf_light",bx+.72+i*.165,y+.57,4.30,.26,.35,.25,noise=.2)
+        # Rear brick face extends .36m farther than the front base face.
+        # Translate the complete window/balcony modules outward so the
+        # rear glazing is not hidden inside the solid structural shell.
+        if dual_entry: mirror_front(front,depth_offset=.42)
         for side in (-1,1):
             xx=side*5.61
             for zz in (-1.95,.1,1.87):
@@ -196,9 +221,10 @@ def house():
         box("steel",5.68,y+.23,1.86,.25,.33,.68,.06)
         for j in range(5):box("graphite",5.814,y+.13+j*.055,1.86,.021,.013,.49,.004,group="DetailFine")
     for xx in (-5.16,5.18):
-        tube("copper",(xx,.37,3.44),(xx,13.63,3.44),.045,12)
-        tube("copper",(xx,13.38,3.44),(xx,13.53,3.1),.047,12)
-        for y in range(1,14):box("graphite",xx,y,3.435,.13,.08,.11,.007,group="DetailFine")
+        tube("copper",(xx,.37,3.44),(xx,13.63-cut,3.44),.045,12)
+        tube("copper",(xx,13.38-cut,3.44),(xx,13.53-cut,3.1),.047,12)
+        for y in range(1,14-round(cut)):box("graphite",xx,y,3.435,.13,.08,.11,.007,group="DetailFine")
+    front=checkpoint() if dual_entry else None
     box("stone",-.62,1.44,3.26,3.22,2.82,.38,.052)
     frame(-.62,1.52,3.487,2.59,2.22,"clear")
     box("lightglass",-.62,1.55,3.426,2.45,2.16,.031,0)
@@ -211,9 +237,10 @@ def house():
     for x in (-4.6,4.5):plant(x,.21,3.69,1.20)
     box("stone",3.14,.25,4.17,1.82,.51,.75,.055)
     for i in range(6):blobs("leaf",2.45+i*.27,.67,4.19,.47,.47,.59,noise=.3)
-    box("brass",-1.77,2.62,3.5,.62,.23,.044,.018)
+    box("brass",-2.42 if dual_entry else -1.77,2.62,3.5,.62,.23,.044,.018)
+    if dual_entry: mirror_front(front)
     # Vertically varied masonry ribbons and roof ducts.
-    for k in range(3):box("copper",-3.92+k*.52,14,-2.45,.31,.36,.47,.035)
+    for k in range(3):box("copper",-3.92+k*.52,14-cut,-2.45,.31,.36,.47,.035)
 
 def cafe(equipment=None):
     box('concrete',0,.08,0,10.75,.16,8.58,.035)

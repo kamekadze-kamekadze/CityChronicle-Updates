@@ -6,6 +6,9 @@ const CharacterVisual = preload("res://character_visual.gd")
 
 const Life = preload("res://life.gd")
 var district = preload("res://district.gd").new()
+var original_street_049 = preload("res://original_street_049.gd").new()
+var original_entry_gate_049=preload("res://original_crowd_entry_049.gd").new()
+var original_entry_last_focus:=Vector3.INF
 var tools_bar = HBoxContainer.new()
 var panel = VBoxContainer.new()
 var bars = {}
@@ -247,6 +250,7 @@ func person(n, i, style = [0, 0, 0, 0], years: int = 24, uniform: String = ""):
 	for child in body.get_children(): legacy.append(child)
 	var description := CharacterAppearance.decode(i, style, palette, years)
 	CharacterAppearance.work_clothes(description, uniform)
+	if original_street_049.enabled(): body.set_meta("qa_professional_049",true)
 	visual.setup(description, graphics_settings, legacy)
 	body.add_child(visual)
 	caption(body, Vector3(0, 2.25, 0), n)
@@ -279,6 +283,7 @@ func street():
 	for z in range(1, 7):
 		block(self, Vector3(0, - 0.009, z), Vector3(23, 0.004, 0.018), "c2af94")
 	for x in [-6, 6]:
+		var shell_start := get_child_count()
 		var wall = "ce7156" if x < 0 else "699798"
 		var floor_tile = block(self, Vector3(x, 0.04, -2), Vector3(8, 0.1, 6), "bb916e")
 		var rear = block(self, Vector3(x, 2, -5), Vector3(8, 4, 0.25), wall, false, Surfaces.surface("brick", Color("b18470"), "brick") if x < 0 else null)
@@ -291,13 +296,15 @@ func street():
 		caption(self, Vector3(x, 3.3, -4.6), "КАФЕ  •  ЛИПА" if x < 0 else "ДОМ  •  7")
 		if x > 0: district.sign_label = get_child(-1)
 		else: cafe_label = get_child(-1)
-	block(self, Vector3(-7, 0.6, -2.7), Vector3(4, 1.2, 0.85), "76402c")
+		for shell_node in get_children().slice(shell_start):
+			if shell_node is MeshInstance3D: shell_node.set_meta("original_street_shell", "home" if x > 0 else "cafe")
+	block(self, Vector3(-7, 0.6, -2.7), Vector3(4, 1.2, 0.85), "76402c").set_meta("original_street_shell","cafe")
 	cafe_public_anna = person("Анна", 1)
 	cafe_public_anna.position = Vector3(-7, 0.1, -3.65)
-	block(self, Vector3(-3.5, 0.52, -1.8), Vector3(1.55, 1, 1.55), "f9d496", true)
+	block(self, Vector3(-3.5, 0.52, -1.8), Vector3(1.55, 1, 1.55), "f9d496", true).set_meta("original_street_shell","cafe")
 	caption(self, Vector3(-3.5, 1.4, -1.8), "3")
-	block(self, Vector3(7, 0.42, -3), Vector3(3, 0.75, 2), "fff1d9")
-	block(self, Vector3(7, 0.82, -2.6), Vector3(3, 0.15, 1.25), "5499ad")
+	block(self, Vector3(7, 0.42, -3), Vector3(3, 0.75, 2), "fff1d9").set_meta("original_street_shell","home")
+	block(self, Vector3(7, 0.82, -2.6), Vector3(3, 0.15, 1.25), "5499ad").set_meta("original_street_shell","home")
 	var street_leaves := SphereMesh.new()
 	street_leaves.radial_segments = 9
 	street_leaves.rings = 5
@@ -313,7 +320,7 @@ func street():
 			canopy.scale.y = 0.98
 	block(self, Vector3(0, 0.45, -2), Vector3(3, 0.9, 3), "fff5df", true)
 	block(self, Vector3(0, 0.91, -2), Vector3(2.7, 0.08, 2.7), "49aebd", true)
-	block(self, Vector3(0, 0.38, 4), Vector3(3, 0.75, 0.65), "945538", false, Surfaces.surface("wood", Color("9f795a"), "wood"))
+	block(self, Vector3(0, 0.38, 4), Vector3(3, 0.75, 0.65), "945538", false, Surfaces.surface("wood", Color("9f795a"), "wood")).set_meta("original_street_marking",true)
 
 func button(parent, txt, fn):
 	var b = Button.new()
@@ -433,10 +440,21 @@ func _ready_profiled(staged := false):
 	roads.index_scene(self)
 	for node in get_children():
 		if node.has_meta("city_tree_legacy") or node.has_meta("city_bench_legacy"): node.hide()
-	CityArt.trees(self,city_trees)
-	for bench in city_benches: CityArt.fitted(self,"bench",bench[0],Vector3(2.25,1.15,.78),bench[1])
-	district.add_city_art()
-	CityArt.fitted(self,"espresso",Vector3(-6.0,1.21,-2.70),Vector3(1.04,.63,.70))
+	if original_street_049.enabled() and original_street_049.install(self):
+		var farther_trees: Array = []
+		for t in city_trees:
+			if not (is_equal_approx(t.z,5.0) and int(t.x) in [-12,-9,-3,3,9,12]): farther_trees.append(t)
+		if not original_street_049.install_trees(self,farther_trees): CityArt.trees(self,farther_trees)
+		if original_street_049.closed_cull.requested():original_street_049.closed_cull.install(self)
+		if original_street_049.shadow_pack.requested():original_street_049.shadow_pack.install(original_street_049)
+		if not original_street_049.extended_street_ready:
+			for bench in city_benches:
+				CityArt.fitted(self,"bench",bench[0],Vector3(2.25,1.15,.78),bench[1])
+	else:
+		CityArt.trees(self,city_trees)
+		for bench in city_benches: CityArt.fitted(self,"bench",bench[0],Vector3(2.25,1.15,.78),bench[1])
+		district.add_city_art()
+		CityArt.fitted(self,"espresso",Vector3(-6.0,1.21,-2.70),Vector3(1.04,.63,.70))
 	Telemetry.span_end(&"navigation_initialize", stage)
 	if staged:
 		boot_progress.text = "Готовим отрисовку…  6/7"
@@ -852,6 +870,7 @@ func open_world(lan = true):
 	info_until = Time.get_ticks_msec() + 16000
 	pending = {"key": key, "name": nickname.text, "start": float(capital.get_selected_id()), "look": float(look.selected)}
 	running = true
+	if original_entry_gate_049.requested() and original_street_049.active:pending.npc_view_047=true
 	show_world(host_server.request(pending))
 
 func _notification(what):
@@ -891,6 +910,7 @@ func _sync_apartment_profiled():
 	var inside = not me.is_empty() and me.place == "home" and me.room > 0 and running
 	if is_instance_valid(home_view):
 		if inside and home_view.n == me.room: return
+		if not inside and running:original_entry_gate_049.begin(self,"transition")
 		var remove_started := Telemetry.span_start()
 		home_view.hide()
 		home_view.queue_free()
@@ -921,7 +941,12 @@ func _process(dt):
 		elif pos.z < -5: target.y = 1.05
 		elif pos.z > 12: target.z += 1.1
 		focus = focus.lerp(target, 1.0 - exp( - dt * 6))
+	if original_entry_gate_049.requested() and original_street_049.active:
+		if running and not me.is_empty() and not is_instance_valid(home_view) and original_entry_last_focus!=Vector3.INF and original_entry_last_focus.distance_squared_to(focus)>=324.0:
+			original_entry_gate_049.begin(self,"transition")
+		original_entry_last_focus=focus if running else Vector3.INF
 	boulevard.tick(dt, focus, actor, me.get("place", ""))
+	original_entry_gate_049.observe(self)
 	landscape.update()
 	if not running or me.get("place", "") != "cafe":
 		if is_instance_valid(coffee_employee.actor): coffee_employee.clear()
@@ -938,11 +963,13 @@ func _process(dt):
 		var spin = 0.34 + 0.14 * sin(Time.get_ticks_msec() * 0.00012)
 		camera.position = Vector3(4 + sin(spin) * 20, 8.8, cos(spin) * 20)
 		camera.look_at(Vector3(1, 2.15, 1.7))
+		if original_street_049.active:original_street_049.skyline_lod.update(camera.global_position)
 		return
 	var angle = maxf(pitch, 0.54 if me.get("place", "") in ["home", "cafe", "bank", "market", "clinic", "bakery"] else 0.12)
 	var orbit = Vector3(sin(yaw) * cos(angle), sin(angle), cos(yaw) * cos(angle))
 	camera.position = focus + orbit * camera.size * 1.13
 	camera.look_at(focus)
+	if original_street_049.active:original_street_049.skyline_lod.update(camera.global_position)
 	landscape.clear_view(focus, camera.position)
 	cottages.visibility(focus, camera.position)
 	if actor:
@@ -981,9 +1008,19 @@ func _process(dt):
 			var inside = actor.position.z >= -5.3 and actor.position.z < 1.85 and absf(actor.position.x - x) < 4.5
 			var cover = AABB(Vector3(x - 4.3, 2.92, -5.7 if id == "home" else -5.3), Vector3(8.6, 12.7 if id == "home" else 0.5, 7.6 if id == "home" else 6.8))
 			var obstructed = not cover.has_point(focus) and cover.intersects_segment(focus, camera.position)
-			district.roofs[id].visible = not inside and not obstructed
+			if original_street_049.active and id == "cafe":
+				district.roofs[id].visible = true
+				original_street_049.cafe_cutaway(inside or obstructed)
+			elif original_street_049.active and id == "home":
+				# A full original facade must not pop out of view outdoors.
+				district.roofs[id].visible = not inside
+			else:
+				district.roofs[id].visible = not inside and not obstructed
 		for id in boulevard.fronts:
-			if actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4: boulevard.fronts[id].hide()
+			var inside_shop:bool=actor.position.z > 14.1 and actor.position.z < 21.2 and absf(actor.position.x - City.PLACES[id][1].x) < 4.4
+			if inside_shop:boulevard.fronts[id].hide()
+			if original_street_049.active:
+				original_street_049.commercial_cutaway(id,inside_shop or me.get("place","")==id)
 	if actor and not me.is_empty():
 		var transit_started := Telemetry.span_start()
 		transit(actor)
@@ -1133,6 +1170,7 @@ func notify_company_transfer(d: Dictionary, acknowledgement: String) -> void:
 func show_world(d):
 	if is_instance_valid(mail_banner): mail_banner.hide()
 	if d.has("error"):
+		original_entry_gate_049.finish("cancelled")
 		var transfer_awaiting := str(pending.get("action","")).begins_with("business3:transfer:")
 		notify_company_transfer(d,"error")
 		if host_server and host_server.primary_uncertain:
@@ -1172,6 +1210,7 @@ func show_world(d):
 		if transfer_awaiting and not company_transfer_notice.is_empty(): reason += "\n" + company_transfer_notice
 		failure(reason)
 		return
+	if me.is_empty():original_entry_gate_049.begin(self,"loading")
 	menu.hide()
 	menu_frame.hide()
 	bar.show()
@@ -1272,6 +1311,8 @@ func show_world(d):
 		actor.visible = not (p.place == "home" and p.room and p.room != me.room)
 		if p.place == "home" and me.place != "home" and p.room: actor.visible = false
 		var goal = roads.target(p)
+		var old_position:Vector3=actor.position
+		var had_goal:bool=actor.has_meta("goal")
 		if not actor.has_meta("goal"):
 			actor.position = roads.point(goal)
 			actor.set_meta("path", [])
@@ -1283,6 +1324,9 @@ func show_world(d):
 			actor.position.y = roads.floor_y(actor.position.z, actor.position.x)
 			actor.rotation.x = 0
 			actor.set_meta("path", roads.route(actor.position, goal))
+		if p.id==me.id and original_entry_gate_049.requested() and original_street_049.active and (not had_goal or old_position.distance_squared_to(actor.position)>=144.0):
+			if had_goal:original_entry_gate_049.begin(self,"transition")
+			if tracking:focus=actor.position
 		if p.id == me.id and actor.get_meta("place", "") != p.place and (p.place == "home" or p.place == "porch") and actor.get_meta("path").is_empty():
 			tracking = true
 			focus = actor.position
@@ -1386,6 +1430,7 @@ func taxi_trip(actor):
 					boulevard.cab_target = start_x
 		if boulevard.cab and boulevard.cab.position.x == start_x:
 			riding = boulevard.cab
+			if original_street_049.active: original_street_049.taxi_stop(riding)
 			boulevard.cab_target = end_x
 			if id in City.NORTH or id == "gallery": boulevard.north_drop = id
 			tracking = true
@@ -1400,6 +1445,7 @@ func taxi_trip(actor):
 		if id == "gallery": at_stop = is_equal_approx(riding.position.z, -13)
 		elif id in City.NORTH: at_stop = at_stop and is_equal_approx(riding.position.z, -23)
 		if at_stop:
+			if original_street_049.active: original_street_049.taxi_stop(riding)
 			ride_from = "arrived"
 			delay = 0
 
@@ -1707,6 +1753,7 @@ func clear_world_touch():
 	press = null
 
 func world_modal_active() -> bool:
+	if original_entry_gate_049.active:return true
 	if is_instance_valid(Telemetry.active) and Telemetry.active.settings_open(): return true
 	if me.is_empty() or is_instance_valid(home_view): return true
 	for child in ui.get_children():
@@ -1878,6 +1925,10 @@ func apply_graphics():
 	get_viewport().scaling_3d_scale = render_scale.scale
 	camera.far = quality.distance
 	Surfaces.quality(quality.textures)
+	cottages.apply_original_quality(self)
+	if original_street_049.enabled():
+		for preview in find_children("PersistentHousePreview","SubViewportContainer",true,false):
+			if preview.has_method("apply_original_quality"):preview.apply_original_quality(self)
 	get_viewport().msaa_3d = quality.msaa
 	Engine.max_fps = graphics_settings.effective_fps()
 	for node in distant_decor:
@@ -2641,4 +2692,8 @@ func performance_context() -> Dictionary:
 	ctx.npc_batched_visible = 0 if indoors else maxi(0, crowd.visible_ids.size() - crowd.modern.size())
 	if host_server:
 		ctx.npc_simplified = maxi(0,ctx.npc_active - (0 if indoors else crowd.modern.size() + named_detailed))
+	if original_entry_gate_049.active:
+		ctx.phase=original_entry_gate_049.phase
+		ctx.location="Подготовка жителей" if ctx.phase=="loading" else "Переход"
+		ctx.action="Подготовка профессиональных моделей"
 	return ctx

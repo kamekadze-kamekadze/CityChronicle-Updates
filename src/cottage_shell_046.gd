@@ -3,6 +3,7 @@ extends RefCounted
 ## partitions, furniture and stair coordinates are not drawn outdoors.
 const Lots = preload("res://lots.gd")
 const Surfaces049 = preload("res://surface_library_048.gd")
+const Art049=preload("res://original_furniture_049.gd")
 const SX := 0.53
 const SZ := 0.64
 const HEIGHT := 2.65
@@ -59,7 +60,7 @@ static func visual_upper(record: Dictionary) -> String:
 		mask = mask.substr(0, index) + "1" + mask.substr(index + 1)
 	return mask
 
-static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, wall_color: String, roof_style: String, level: int, cover: String) -> void:
+static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, wall_color: String, roof_style: String, level: int, cover: String, professional:=false,gables:Array=[]) -> void:
 	var y := level * LEVEL
 	var bounds: Rect2 = Lots.bounds(plan)
 	for z in range(-4, 6):
@@ -118,11 +119,43 @@ static func storey(pieces: Dictionary, plan: Dictionary, openings: Dictionary, w
 			wall_piece(pieces, "75543f", origin(x, z, y + 1.19), horizontal, width - 0.06, 1.98, 0.065)
 		else:
 			wall_piece(pieces, wall_color, point, horizontal, width, HEIGHT, WALL)
+		if professional:
+			# Preserve the exact occupied-cell outline and opening; add a
+			# narrow real sill/frame and facade plinth using 483 materials.
+			if type!="door":
+				wall_piece(pieces,"orig_plinth",origin(x,z,y+.32),horizontal,width,.26,WALL+.028)
+			if type=="window":
+				var pane_width:=width*.76
+				for sign_x in [-1.,1.]:
+					var off:float=(pane_width-.035)*.5*float(sign_x)
+					var side_point:=origin(x,z,y+1.60)+(Vector3(off,0,0) if horizontal else Vector3(0,0,off))
+					wall_piece(pieces,"orig_frame",side_point,horizontal,.035,1.28,WALL+.038)
+				for yy in [y+.98,y+2.22]:
+					wall_piece(pieces,"orig_frame",origin(x,z,yy),horizontal,pane_width,.038,WALL+.038)
+				wall_piece(pieces,"orig_sill",origin(x,z,y+.94),horizontal,pane_width+.04,.065,WALL+.13)
+			elif type=="door":
+				for off in [-width*.5+.038,width*.5-.038]:
+					var side_point:=origin(x,z,y+1.19)+(Vector3(off,0,0) if horizontal else Vector3(0,0,off))
+					wall_piece(pieces,"orig_frame",side_point,horizontal,.035,2.04,WALL+.04)
+				wall_piece(pieces,"orig_frame",origin(x,z,y+2.205),horizontal,width,.055,WALL+.045)
 		if not roof_style.is_empty():
 			var fill := roof_height(x, bounds, roof_style) - HEIGHT
-			# Vertical closures stay under the pitched roof; do not impose street colliders.
-			wall_piece(pieces, wall_color, origin(x, z, y + HEIGHT + 0.10 + fill * 0.5), horizontal, width, maxf(fill - 0.09, 0.03), WALL)
-static func add(parent: Node3D, record: Dictionary, house_color: String, existing: Node3D = null) -> void:
+			# Close the actual inclined roof against its original footprint.
+			# The legacy boxes made visibly stepped stair-shaped gables.
+			if professional and horizontal:
+				var cuts:Array[float]=[x-.5]
+				var ridge:float=bounds.get_center().x
+				if roof_style=="roof" and x-.5<ridge and ridge<x+.5:cuts.append(ridge)
+				cuts.append(x+.5)
+				for j in range(cuts.size()-1):
+					var a:float=cuts[j];var b:float=cuts[j+1]
+					var bottom:=y+HEIGHT+.14
+					var high_a:=maxf(bottom+.025,y+roof_height(a,bounds,roof_style)-.015)
+					var high_b:=maxf(bottom+.025,y+roof_height(b,bounds,roof_style)-.015)
+					gables.append([origin(a,z,bottom),origin(b,z,bottom),high_a,high_b])
+			else:
+				wall_piece(pieces, wall_color, origin(x, z, y + HEIGHT + 0.10 + fill * 0.5), horizontal, width, maxf(fill - 0.09, 0.03), WALL)
+static func add(parent: Node3D, record: Dictionary, house_color: String, existing: Node3D = null, professional:=false, quality:Dictionary={}) -> void:
 	var tiles: String = record.get("tiles", "")
 	if tiles.length() != Lots.W * Lots.D: return
 	var openings: Dictionary = record.get("facade_openings", {})
@@ -133,8 +166,9 @@ static func add(parent: Node3D, record: Dictionary, house_color: String, existin
 	var facade := facade_style(extras)
 	var wall_key := "facade_wall"
 	var pieces := {}
-	storey(pieces, Lots.plan(tiles), openings, wall_key, roof_style if upper.is_empty() else "", 0, upper)
-	if not upper.is_empty(): storey(pieces, Lots.plan(upper), upper_openings, wall_key, roof_style, 1, "")
+	var gables:Array=[]
+	storey(pieces, Lots.plan(tiles), openings, wall_key, roof_style if upper.is_empty() else "", 0, upper,professional,gables)
+	if not upper.is_empty(): storey(pieces, Lots.plan(upper), upper_openings, wall_key, roof_style, 1, "",professional,gables)
 	var shell := existing if existing != null else Node3D.new()
 	var old_geometry := shell.get_children()
 	shell.name = "FootprintShell"
@@ -142,6 +176,8 @@ static func add(parent: Node3D, record: Dictionary, house_color: String, existin
 	shell.set_meta("facade_style", facade)
 	shell.set_meta("windows", openings.size() + upper_openings.size())
 	shell.set_meta("levels", 1 if upper.is_empty() else 2)
+	shell.set_meta("original_049_facade",professional)
+	shell.set_meta("original_049_quality",quality.duplicate())
 	if existing == null: parent.add_child(shell)
 	if shared_unit == null: shared_unit = BoxMesh.new()
 	for hex in pieces:
@@ -154,8 +190,42 @@ static func add(parent: Node3D, record: Dictionary, house_color: String, existin
 		visual.multimesh = batch
 		if hex == wall_key:
 			visual.set_meta("facade_wall", true)
-			visual.material_override = facade_material(facade, house_color)
+			visual.material_override = professional_facade(facade,house_color,quality) if professional else facade_material(facade, house_color)
+		elif professional and hex=="orig_plinth":
+			visual.set_meta("orig_plinth",true)
+			visual.material_override=professional_plinth(facade,house_color,quality)
+		elif professional:
+			match hex:
+				"orig_frame","385b70":
+					visual.material_override=professional_glass() if hex=="385b70" else professional_trim()
+				"orig_sill","394a56","43596a","4e616e","984e40":
+					visual.material_override=Art049.finish_material("stone",Color("b4aa96") if hex=="orig_sill" else Color(hex),quality)
+				"75543f":visual.material_override=Art049.finish_material("oak",Color("75543f"),quality)
+				_:visual.material_override=material(hex)
 		else: visual.material_override = material(hex)
+		shell.add_child(visual)
+	if not gables.is_empty():
+		var surface:=SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for row in gables:
+			var a:Vector3=row[0];var b:Vector3=row[1]
+			var top_a:=Vector3(a.x,float(row[2]),a.z)
+			var top_b:=Vector3(b.x,float(row[3]),b.z)
+			var off:=Vector3(0,0,WALL*.5)
+			var vertices:Array[Vector3]=[a-off,b-off,top_b-off,top_a-off,a+off,b+off,top_b+off,top_a+off]
+			# Godot's clockwise winding; both faces closed and non-overlapping.
+			for face in [[0,1,2,3],[7,6,5,4],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]:
+				for i in [face[0],face[1],face[2],face[0],face[2],face[3]]:
+					var v:Vector3=vertices[i]
+					surface.set_uv(Vector2(v.x,v.y))
+					surface.add_vertex(v)
+		surface.generate_normals()
+		var visual:=MeshInstance3D.new()
+		visual.name="OriginalSlopedGable"
+		visual.mesh=surface.commit()
+		visual.material_override=professional_facade(facade,house_color,quality)
+		visual.set_meta("facade_wall",true)
+		visual.set_meta("original_049_sloped_gable",true)
 		shell.add_child(visual)
 	for previous in old_geometry:
 		shell.remove_child(previous)
@@ -183,10 +253,36 @@ static func facade_material(style: String, house_color: String) -> StandardMater
 	if key.is_empty(): return material(house_color)
 	return Surfaces049.surface(key,Color(FACADE_TINT[style]),key)
 
+static var original_frame:StandardMaterial3D
+static var original_glazing:StandardMaterial3D
+static func professional_trim()->StandardMaterial3D:
+	if original_frame==null:
+		original_frame=StandardMaterial3D.new()
+		original_frame.albedo_color=Color("343d42")
+		original_frame.roughness=.54
+		original_frame.metallic=.42
+	return original_frame
+static func professional_glass()->StandardMaterial3D:
+	if original_glazing==null:
+		original_glazing=StandardMaterial3D.new()
+		original_glazing.albedo_color=Color("68848a")
+		original_glazing.roughness=.22
+		original_glazing.metallic=.60
+	return original_glazing
+static func professional_facade(style:String,house_color:String,quality:Dictionary)->StandardMaterial3D:
+	var kind:String={"facade_brick":"brick","facade_wood":"oak","facade_plaster":"plaster","facade_stone":"stone","facade_mixed":"plaster"}.get(style,"brick")
+	var tint:=Color(FACADE_TINT.get(style,house_color))
+	return Art049.finish_material(kind,tint,quality)
+static func professional_plinth(style:String,house_color:String,quality:Dictionary)->StandardMaterial3D:
+	# Mixed is a real upper plaster/lower stone finish. Other styles keep
+	# their chosen material on the narrow plinth, avoiding a uniform style.
+	return Art049.finish_material("stone",Color("8a9193"),quality) if style=="facade_mixed" else professional_facade(style,house_color,quality)
 static func update_facade(shell: Node3D, style: String, house_color: String) -> bool:
 	if shell.get_meta("facade_style", "") == style: return false
 	for child in shell.get_children():
-		if child is MultiMeshInstance3D and child.has_meta("facade_wall"):
-			child.material_override = facade_material(style, house_color)
+		if child is GeometryInstance3D and child.has_meta("facade_wall"):
+			child.material_override = professional_facade(style,house_color,shell.get_meta("original_049_quality",{})) if shell.get_meta("original_049_facade",false) else facade_material(style, house_color)
+		elif child is MultiMeshInstance3D and child.has_meta("orig_plinth"):
+			child.material_override=professional_plinth(style,house_color,shell.get_meta("original_049_quality",{}))
 	shell.set_meta("facade_style", style)
 	return true

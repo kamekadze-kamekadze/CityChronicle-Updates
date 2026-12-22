@@ -5,16 +5,35 @@ const ACTIONS := ["sit", "sleep", "domestic", "prop"]
 const CHAINS := [["thigh.R", "shin.R", "upper_arm.R", "forearm.R", "hand.R"],
 	["thigh.L", "shin.L", "upper_arm.L", "forearm.L", "hand.L"]]
 
+# Semantic names used by existing game actions. Resolve original citizen
+# names first; the approved lab 0.4.8.3 rig has a single upper torso bone
+# rather than separate spine/chest. Do not rename skinned bones or Skin binds.
+const LAB_ALIASES := {
+	"pelvis": "Pelvis", "spine": "Spine", "chest": "Spine", "neck": "Neck", "head": "Head",
+	"thigh.L": "Thigh_L", "thigh.R": "Thigh_R", "shin.L": "Shin_L", "shin.R": "Shin_R",
+	"upper_arm.L": "UpperArm_L", "upper_arm.R": "UpperArm_R",
+	"forearm.L": "Forearm_L", "forearm.R": "Forearm_R",
+	"hand.L": "Hand_L", "hand.R": "Hand_R", "foot.L": "Foot_L", "foot.R": "Foot_R",
+}
 var rig: Skeleton3D
 var bones: Dictionary = {}
+
+static func bone_index(skeleton: Skeleton3D, semantic: String) -> int:
+	var id := skeleton.find_bone(semantic)
+	if id >= 0: return id
+	if not LAB_ALIASES.has(semantic): return -1
+	# The fallback is exclusive to the laboratory skeleton signature.
+	if skeleton.find_bone("Pelvis") < 0 or skeleton.find_bone("Eye_L") < 0 or skeleton.find_bone("Digit_L1_0") < 0:
+		return -1
+	return skeleton.find_bone(LAB_ALIASES[semantic])
 
 func bind(skeleton: Skeleton3D):
 	rig = skeleton
 	bones.clear()
 	for name in ["pelvis", "spine", "chest", "neck", "head"]:
-		bones[name] = rig.find_bone(name)
+		bones[name] = bone_index(rig, name)
 	for chain in CHAINS:
-		for name in chain: bones[name] = rig.find_bone(name)
+		for name in chain: bones[name] = bone_index(rig, name)
 
 func rotation_in_rig(name: String, axis: Vector3, amount: float):
 	var id: int = bones[name]
@@ -110,3 +129,4 @@ func aim(id: int, from: Vector3, towards: Vector3):
 	var pose := rig.get_bone_global_pose(id)
 	pose.basis = Basis(Quaternion(from, towards)) * pose.basis
 	rig.set_bone_global_pose(id, pose)
+

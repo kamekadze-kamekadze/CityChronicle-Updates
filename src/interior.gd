@@ -703,6 +703,10 @@ static func basic_use(p, key, prices):
 	return ITEMS[key][2] + " • готово"
 
 static func model(f, k, x, z, lit):
+	if is_instance_valid(f.game) and "original_street_049" in f.game and f.game.original_street_049.enabled():
+		var quality:Dictionary=f.game.original_street_049.main_quality(f.game.graphics_settings.values)
+		var original:Dictionary=preload("res://original_furniture_049.gd").install(f.stage,base(k),SIZES[base(k)],quality,style(k))
+		if not original.is_empty():return original
 	if style(k) == 0 and base(k) in ["bed","sofa"]:
 		var dims := Vector3(3.0,1.58,2.75) if base(k)=="bed" else Vector3(3.3,1.47,1.48)
 		if preload("res://city_art_049.gd").furniture(f.stage,base(k),dims): return

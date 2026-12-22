@@ -1,6 +1,7 @@
 extends RefCounted
 var f
 var rng = RandomNumberGenerator.new()
+const OriginalGarden=preload("res://original_garden_049.gd")
 func b(x, y, z, w, h, d, c):
 	return f.block(x, y, z, w, h, d, c)
 func ball(x, y, z, w, h, d, c):
@@ -17,39 +18,59 @@ func pot(x, y, z, s):
 func garden(flat, w, d):
 	f = flat
 	rng.seed = 2597
+	var original:RefCounted=null
+	if flat.game.original_street_049.enabled():
+		var candidate:=OriginalGarden.new()
+		if candidate.prepare(["tree_0","tree_1","tree_2","garden_shrub","garden_flower"],flat.game.original_street_049.main_quality(flat.game.graphics_settings.values)):
+			original=candidate
 	b(w * 0.5, - 0.66, d * 0.5 - 4, 130, 0.35, 130, "769f58")
 	for dx in [-1, 1]:
 		var x = w * 0.5 + dx * (w * 0.5 + 3.7)
-		b(x, - 0.47, d * 0.5 - 4, 1.85, 0.05, 80, "cfc4a6")
+		garden_pave(original,x, - 0.47, d * 0.5 - 4, 1.85, 0.05, 80, "cfc4a6")
 		for j in range(-12, 20):
-			b(x, - 0.431, j * 1.35, 1.82, 0.04, 1.31, "e0d4b5")
+			garden_pave(original,x, - 0.431, j * 1.35, 1.82, 0.04, 1.31, "e0d4b5")
 	for j in range(-13, 18):
-		b(j * 1.5, - 0.43, d - 1.2, 1.47, 0.08, 1.6, "d5c5a5")
+		garden_pave(original,j * 1.5, - 0.43, d - 1.2, 1.47, 0.08, 1.6, "d5c5a5")
 	for i in range(4):
-		b(5, - 0.41, d - 3.55 + i * 0.57, 2, 0.12, 0.53, "ddd1be")
+		garden_pave(original,5, - 0.41, d - 3.55 + i * 0.57, 2, 0.12, 0.53, "ddd1be")
 	for i in range(70):
 		var x = rng.randf_range(-12, w + 12)
 		var z = rng.randf_range(-15, d + 8)
 		if x > -5 and x < w + 5 and z > -8 and z < d + 1: continue
 		if abs(z - d + 1.2) < 1.5 or abs(abs(x - w * 0.5) - w * 0.5 - 3.7) < 1.5: continue
 		var s = rng.randf_range(0.7, 1.5)
-		b(x, 0.77, z, 0.36, 2.5, 0.36, "79523c")
-		for j in range(3):
-			ball(x + 0.57 * cos(j * 2.09) * s, 1.8 + 0.66 * j, z + 0.59 * sin(j * 2.09) * s, 2.45 * s, 2.6 * s, 2.45 * s, ["346851", "548349", "85a64c"][j])
+		if original!=null:
+			original.add("tree_%d"%(i%3),Vector3(x,-.485,z),Vector3.ONE*s,float(i%8)*.78)
+		else:
+			b(x, 0.77, z, 0.36, 2.5, 0.36, "79523c")
+			for j in range(3):
+				ball(x + 0.57 * cos(j * 2.09) * s, 1.8 + 0.66 * j, z + 0.59 * sin(j * 2.09) * s, 2.45 * s, 2.6 * s, 2.45 * s, ["346851", "548349", "85a64c"][j])
 	for j in range(2):
 		var x = -1.15 if j == 0 else w + 1.15
 		for i in range(d + 1):
-			ball(x, - 0.17, -4 + i, 1.3, 1.08, 1.35, ["45774a", "528346", "709b4b"][i % 3])
+			if original!=null:original.add("garden_shrub",Vector3(x,-.485,-4+i),Vector3.ONE*1.14,float(i%5)*1.1)
+			else:ball(x, - 0.17, -4 + i, 1.3, 1.08, 1.35, ["45774a", "528346", "709b4b"][i % 3])
 			for k in range(3):
-				ball(x + rng.randf_range( - 0.38, 0.38), 0.29, -4 + i + rng.randf_range( - 0.35, 0.35), 0.19, 0.2, 0.19, ["fff2c0", "f0a268", "e78a8a"][(i + j) % 3])
+				var fx:float=x+rng.randf_range(-.38,.38)
+				var fz:float=-4+i+rng.randf_range(-.35,.35)
+				var hue:String=["fff2c0","f0a268","e78a8a"][(i+j)%3]
+				if original!=null:original.add("garden_flower",Vector3(fx,.055,fz),Vector3.ONE*.9,float(k)*1.8,Color(hue))
+				else:ball(fx,.29,fz,.19,.2,.19,hue)
 	for x in range(w):
 		if x in [4, 5]: continue
-		ball(x + 0.5, - 0.29, d - 3.22, 1.32, 0.92, 1.18, "4b874f")
+		if original!=null:original.add("garden_shrub",Vector3(x+.5,-.485,d-3.22),Vector3.ONE, float(x%7)*.83)
+		else:ball(x + 0.5, - 0.29, d - 3.22, 1.32, 0.92, 1.18, "4b874f")
 	for i in range(100):
 		var x = rng.randf_range(-8, w + 8)
 		var z = rng.randf_range(-10, d + 4)
 		if x > 0 and x < w and z > -4 and z < d - 4: continue
 		b(x, - 0.48, z, 0.24, 0.015, 0.11, "90af63")
+	if original!=null:original.finish(flat.stage)
+
+func garden_pave(original,x,y,z,w,h,d,c):
+	if original!=null:original.add_paving(Vector3(x,y,z),Vector3(w,h,d),Color(c))
+	else:b(x,y,z,w,h,d,c)
+
 static func furnish(flat, k):
 	var t = load("res://decor.gd").new()
 	t.f = flat

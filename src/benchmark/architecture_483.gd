@@ -61,9 +61,23 @@ static func build_street() -> Node3D:
 	_label(n, "ОСТАНОВКА  ·  07", Vector3(7.24, 2.57, 11.7), 35, 0.0037, Color("eef1dc"))
 	return n
 
-static func _instantiate(id: String) -> Node3D:
+static func build_residential(floors: int) -> Node3D:
+	if floors not in [2, 3]: return null
+	var path := "res://assets/city_original_049/residential_%d.glb" % floors
+	if not ResourceLoader.exists(path): return null
+	var n := _instantiate("residential_%d" % floors, path)
+	if n.get_child_count() == 0:
+		n.free()
+		return null
+	var lamps := _group(n,"LocalLamps")
+	for side in [-1,1]:
+		for x in [-2.18,1.02]:
+			_omni(lamps,"EntryLight",Vector3(x,1.99,side*3.77),3.65,.96)
+	return n
+
+static func _instantiate(id: String, path: String = "") -> Node3D:
 	# The four architectural scenes are loaded only after entering the lab.
-	var packed := load(ASSETS + id + ".glb") as PackedScene
+	var packed := load(ASSETS + id + ".glb" if path.is_empty() else path) as PackedScene
 	if packed == null:
 		push_error("Missing benchmark architecture asset: " + id)
 		return Node3D.new()
@@ -96,17 +110,63 @@ static func set_material_quality(stage: Node3D, tier: int, requested_size: int =
 		for i in range(mi.mesh.get_surface_count()):
 			var m := mi.get_surface_override_material(i) as StandardMaterial3D
 			if m == null or not TEXTURED.has(m.resource_name): continue
-			var texture_id: String = TEXTURED[m.resource_name]
-			var full: int = DETAIL_SIZES[texture_id]
-			var directory := PRIOR_TEXTURES if texture_id in ["boucle", "terrazzo"] else LEGACY_MAPS
-			var large := requested_size >= 1024 if requested_size > 0 else tier >= 3
-			var dim: int = full if large else 512
-			m.albedo_texture = load(directory + "%s_base_%s.jpg" % [texture_id, dim]) as Texture2D if tier > 0 else null
-			m.normal_enabled = tier >= 2
-			m.normal_scale = 0.47 if texture_id == "boucle" else (0.84 if tier < 4 else 1.0)
-			m.normal_texture = load(directory + texture_id + "_normal.png") as Texture2D if m.normal_enabled else null
-			m.roughness_texture = load(directory + texture_id + "_rough.jpg") as Texture2D if tier >= 3 else null
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if tier >= 4 else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			configure_material_quality(m,tier,requested_size)
+
+# GameOptimizer static load-in-loop finding. Scope references to one
+# complete synchronous quality pass, never retain old high-resolution maps
+# after a different profile is chosen.
+static var optimizer_quality_cache:Dictionary={}
+static var optimizer_quality_depth:=0
+static var optimizer_quality_enabled:=false
+static var optimizer_quality_requests:=0
+static var optimizer_quality_loads:=0
+static var optimizer_quality_start:=0
+static func begin_optimizer_quality_batch()->void:
+	if optimizer_quality_depth==0:
+		optimizer_quality_cache.clear()
+		optimizer_quality_enabled="--optimizer-quality-cache-049" in OS.get_cmdline_user_args()
+		optimizer_quality_requests=0
+		optimizer_quality_loads=0
+		optimizer_quality_start=Time.get_ticks_usec()
+	optimizer_quality_depth+=1
+
+static func end_optimizer_quality_batch()->Dictionary:
+	optimizer_quality_depth=maxi(0,optimizer_quality_depth-1)
+	if optimizer_quality_depth>0:return {}
+	var result:Dictionary={"requests":optimizer_quality_requests,"loads":optimizer_quality_loads,"unique":optimizer_quality_cache.size(),"elapsed_us":Time.get_ticks_usec()-optimizer_quality_start,"enabled":optimizer_quality_enabled}
+	optimizer_quality_cache.clear()
+	result.released=optimizer_quality_cache.is_empty()
+	return result
+
+static func optimizer_quality_map(path:String)->Texture2D:
+	if optimizer_quality_depth<=0:return load(path) as Texture2D
+	optimizer_quality_requests+=1
+	if optimizer_quality_enabled and optimizer_quality_cache.has(path):
+		return optimizer_quality_cache[path] as Texture2D
+	var result:=load(path) as Texture2D
+	optimizer_quality_loads+=1
+	if optimizer_quality_enabled:optimizer_quality_cache[path]=result
+	return result
+
+static func configure_material_quality(m:StandardMaterial3D,tier:int,requested_size:int=0):
+	if m==null or not TEXTURED.has(m.resource_name):return
+	# Sharing is limited to immutable world architecture. Re-applying the
+	# identical profile to the same material cannot change the result.
+	if m.get_meta("optimizer_shared_static_049",false):
+		var signature:Vector2i=Vector2i(tier,requested_size)
+		if m.get_meta("optimizer_quality_key_049",Vector2i(-1,-1))==signature:return
+		m.set_meta("optimizer_quality_key_049",signature)
+	var texture_id: String = TEXTURED[m.resource_name]
+	var full: int = DETAIL_SIZES[texture_id]
+	var directory := PRIOR_TEXTURES if texture_id in ["boucle", "terrazzo"] else LEGACY_MAPS
+	var large := requested_size >= 1024 if requested_size > 0 else tier >= 3
+	var dim: int = full if large else 512
+	m.albedo_texture = optimizer_quality_map(directory + "%s_base_%s.jpg" % [texture_id, dim]) if tier > 0 else null
+	m.normal_enabled = tier >= 2
+	m.normal_scale = 0.47 if texture_id == "boucle" else (0.84 if tier < 4 else 1.0)
+	m.normal_texture = optimizer_quality_map(directory + texture_id + "_normal.png") if m.normal_enabled else null
+	m.roughness_texture = optimizer_quality_map(directory + texture_id + "_rough.jpg") if tier >= 3 else null
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if tier >= 4 else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 static func set_lighting(stage: Node3D, artificial: bool, daylight_multiplier: float, shadow_budget: int = 0, lamp_budget: int = 8):
 	if stage.get_meta("architecture_482", "") == "apartment":

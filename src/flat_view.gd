@@ -24,6 +24,7 @@ var dust_count := -1
 var last_lighting := []
 var last_daylight := -1
 var last_light_mix := -1.0
+var original_quality_signature:=""
 var sun: DirectionalLight3D
 signal used
 signal arrived(index)
@@ -246,13 +247,31 @@ func refresh_room_state():
 func _refresh_room_profiled():
 	if not visiting or not is_instance_valid(dust_root): return
 	scoped_shadows()
+	if game.original_street_049.enabled():
+		var quality:Dictionary=game.original_street_049.main_quality(game.graphics_settings.values)
+		var signature:=JSON.stringify([quality,game.graphics_settings.values.scale,game.graphics_settings.values.msaa])
+		if signature!=original_quality_signature:
+			original_quality_signature=signature
+			view.scaling_3d_scale=float(game.graphics_settings.values.scale)/100.
+			view.msaa_3d=int(game.graphics_settings.values.msaa)
+			preload("res://original_furniture_049.gd").apply_surface_quality(quality)
+			for garden in stage.find_children("OriginalGarden049","Node3D",true,false):
+				preload("res://original_garden_049.gd").apply_quality(garden,quality)
+			for model in models.values():
+				if model.has_meta("original_049_furniture"):
+					preload("res://original_furniture_049.gd").apply_quality(model,quality,int(model.get_meta("original_049_finish",0)))
 	var minutes := int(game.latest.get("minutes", 480))
 	var lit := bool(game.me.get("light", false))
 	var dim := bool(game.me.get("dim", false))
 	var level := clampi(int(game.me.get("lighting", 0)), 0, 2)
 	var light_mix := maxf(float(level) * 0.5, (0.30 if dim else 0.65) if lit else 0.0)
 	if last_daylight != minutes or last_light_mix != light_mix:
-		SkyLight.interior(sun, camera.environment, SkyLight.sample(minutes, 0), light_mix)
+		var daylight:=SkyLight.sample(minutes,0)
+		SkyLight.interior(sun, camera.environment, daylight, light_mix)
+		if game.original_street_049.enabled():
+			# Match the approved apartment exposure/ambient/direct light
+			# without altering existing lamp states or saved paint colors.
+			preload("res://benchmark/lighting_482.gd").room(camera.environment,sun,daylight,true,lit or level>0)
 		last_daylight = minutes
 		last_light_mix = light_mix
 	var spots: int = clampi(I.Dream.dirt(game.me), 0, 100) / 5
@@ -329,7 +348,11 @@ func furniture(k, v):
 	var task_fixture: bool = I.base(k) in ["lamp", "pendant"]
 	# Legacy models can create embedded emitters from the global lamp flag. The live
 	# fixture below is the sole emitter so energy, floor placement and budget agree.
-	I.model(self, k, 0, 0, not task_fixture and game.me.get("light", false))
+	var original_info = I.model(self, k, 0, 0, not task_fixture and game.me.get("light", false))
+	if original_info is Dictionary and not original_info.is_empty():
+		group.set_meta("original_049_furniture",original_info)
+		group.set_meta("original_049_custom_finish",int(plan.get("surface", {}).get(k,0))!=0)
+		group.set_meta("original_049_finish",int(plan.get("surface", {}).get(k,0)))
 	for child in stage.get_children().slice(start):
 		if child is MeshInstance3D and plan.get("colors", {}).has(k):
 			var c = child.material_override.albedo_color
@@ -339,17 +362,20 @@ func furniture(k, v):
 			var mat = child.material_override
 			if finish == 1:
 				mat.roughness = 0.18
+				if child.has_meta("original_furniture_049"):mat.roughness_texture=null
 				mat.metallic = 0.48
 				mat.albedo_color = mat.albedo_color.lerp(Color("b3c7d0"), 0.35)
 			elif finish == 2:
 				mat.albedo_texture = I.Dream.grain()
 				mat.roughness = 0.96
+				if child.has_meta("original_furniture_049"):mat.roughness_texture=null
 				mat.albedo_color = mat.albedo_color.lerp(Color("b57d4b"), 0.42)
 		if task_fixture and child is MeshInstance3D and child.position.y > 1.4 and child.scale.x > 0.12:
 			child.set_meta("fixture_shade", true)
 		child.reparent(group, false)
 	if task_fixture:
-		var emitter_y := 1.25 if I.base(k) == "lamp" else 1.78
+		var emitter_y:float = 1.25 if I.base(k) == "lamp" else 1.78
+		if original_info is Dictionary:emitter_y=float(original_info.get("fixture_y",emitter_y))
 		var point := glow(Vector3(0, emitter_y, 0), 5.0, 2.35, group)
 		point.name = "TaskLight"
 		point.visible = false
@@ -616,6 +642,8 @@ func bed_anchor(furniture_model: Node3D, item: String) -> Vector3:
 	var body_scale: Vector3 = actor.scale * appearance_scale
 	var standard: bool = I.style(item) == 0
 	var depth := 1.011 if standard else 0.915
+	var info:Dictionary=furniture_model.get_meta("original_049_furniture",{})
+	depth=float(info.get("bed_surface",depth))
 	var length_factor := maxf(0.1, furniture_model.scale.z)
 	var foot := clampf(1.62 * body_scale.y - (0.82 if standard else 0.88) * length_factor, 0.62, 1.30 * length_factor)
 	return furniture_model.to_global(Vector3(-0.68 if standard else -0.66, depth + 0.11 * body_scale.z, foot / length_factor))
@@ -666,6 +694,8 @@ func _process(dt):
 		actor.set_meta("character_action_phase", clampf(timer / 1.65, 0.0, 1.0))
 		if furniture_model and base == "shower" and doing in ["wash", "rinse"]:
 			var tray := 0.34 if I.style(target) == 0 else 0.28
+			var info:Dictionary=furniture_model.get_meta("original_049_furniture",{})
+			tray=float(info.get("shower_tray",tray))
 			actor.position = furniture_model.to_global(Vector3(0, tray, 0.05))
 			actor.get_child(1).rotation.x = -1.5 + 0.3 * sin(timer * 12)
 			actor.get_child(3).rotation.x = -1.5 - 0.3 * sin(timer * 12)
@@ -676,8 +706,10 @@ func _process(dt):
 		elif furniture_model and SEAT_HEIGHT.has(base) and (base != "wc" or doing == "toilet"):
 			actor.set_meta("character_pose", "sit")
 			actor.rotation.y = furniture_model.rotation.y
-			actor.position = furniture_model.to_global(Vector3(0, 0.1, 0.26 if base == "sofa" else 0.11))
-			actor.set_meta("character_seat_height", seat_height(target) - 0.1)
+			var contact:Dictionary=furniture_model.get_meta("original_049_furniture",{})
+			var seat_offset:Vector3=contact.get("seat_offset",Vector3(0,.1,.26 if base=="sofa" else .11))
+			actor.position = furniture_model.to_global(seat_offset)
+			actor.set_meta("character_seat_height",float(contact.get("seat_height",seat_height(target)))-.1)
 			for j in [0, 2]:
 				actor.get_child(j).rotation.x = -1.45
 				actor.get_child(j).get_child(1).rotation.x = 1.45
@@ -737,6 +769,20 @@ func reveal(high, angle):
 	else:
 		for groups in floor_walls: apply_cut(groups, high, angle)
 func panel(parent, x, y, z, sx, sy, sz, tint):
+	if game.original_street_049.enabled():
+		var art=preload("res://original_furniture_049.gd")
+		var quality:Dictionary=game.original_street_049.main_quality(game.graphics_settings.values)
+		var material:StandardMaterial3D
+		if Color(tint)==Color("92cde0") and sy>.8:
+			material=art.original_glass()
+		elif sy>=.32 and maxf(sx,sz)>=.72 and minf(sx,sz)<=.26 and Color(tint)!=Color("6ca5ad"):
+			# Keep the existing selected hue, avoid the flat saturated
+			# surface by using the approved non-glossy plaster maps.
+			material=art.finish_material("plaster",Color(tint).darkened(.14),quality)
+		if material!=null:
+			var node:MeshInstance3D=game.block(parent,Vector3(x,y,z),Vector3(sx,sy,sz),tint,false,material)
+			node.set_meta("authored_finish",true)
+			return node
 	return game.block(parent, Vector3(x, y, z), Vector3(sx, sy, sz), tint)
 
 func construct(width, paint, finish):
@@ -873,6 +919,9 @@ func construct(width, paint, finish):
 		# Compensate the direct material so custom colors stay recognizable.
 		var floor_tint := Color(tint).darkened(0.30 if tiled else 0.24)
 		var mat := Surfaces.surface(finish_kind, floor_tint, "" if tiled else "wood")
+		if game.original_street_049.enabled():
+			var quality:Dictionary=game.original_street_049.main_quality(game.graphics_settings.values)
+			mat=preload("res://original_furniture_049.gd").finish_material("stone" if tiled else "oak",floor_tint,quality)
 		game.block(stage, Vector3(x, 0.005, r.get_center().y), Vector3(r.size.x, 0.01, r.size.y - 0.003), tint, false, mat).set_meta("authored_finish", true)
 		for j in range(int(r.size.y * 2)):
 			var z = r.position.y + j * 0.5 + 0.25

@@ -79,11 +79,13 @@ func run():
 	RenderingServer.render_loop_enabled=true
 	for i in 36:await process_frame
 	await segment("square",36)
-	var cell:Vector2i=game.roads.nearest(Vector2(2.3,5.8))
+	var cell:Vector2i=game.roads.nearest(Vector2(2.25,8.8))
 	command("go:%d:%d"%[cell.x,cell.y])
 	await segment("walk_street",36,true)
+	check(game.me.get("place")=="street","actual street path target")
 	command("cafe")
 	check(game.me.get("place")=="cafe","cafe transition")
+	if game.original_street_049.active:check(game.original_street_049.cafe.is_visible_in_tree(),"original cafe interior visible")
 	await segment("cafe",36,true)
 	command("market")
 	check(game.me.get("place")=="market","shop transition")

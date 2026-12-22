@@ -1,0 +1,10 @@
+# Сборочный статус 0.4.9
+Кандидат Android ARM64, version code 78, package org.citychronicle.firstday (проверка исходных параметров, не APK).
+Сборка пока НЕ готова к публикации. Все реальные новые интеграции активируются внутренними аргументами:
+```
+--original-street-049 --original-skyline-lod-049 --original-skyline-baked-049 --original-crowd-pack-049 --original-crowd-prewarm-049 --original-crowd-entry-049 --original-landscape-refine-049
+```
+Единый эквивалент: `--city-graphics-candidate-049`. Для контролируемого Android-экспорта предусмотрен custom feature `city_graphics_049_candidate`, пока не установленный в публичном preset. Проверены активное и неактивное состояния в Godot headless; actual Android feature не проверена.
+Теневые экспериментальные --original-shadow-pack-049 / --original-shadow-lod-safe-049 / --original-closed-cull-049 не включать как production до дополнительного профилирования. 
+При восстановлении точной среды Godot 4.7.2 требуется регенерация ресурсов движения/предсобранного skyline (tools/bake_professional_motion_049.gd, tests/bake_original_skyline_049.gd), проверка кандидатной Android-активации по feature без аргументов, проверка Vulkan Mobile / Compatibility и штатного запускателя, штатное управление 6 пресетами и old-save/update test. Только после прохождения проверок сборка должна получить исходную подпись и попасть в официальный канал. Не создавать новый ключ.
+Публичный канал по состоянию на 13:37 UTC 22.12.2026 содержит 0.4.8.6 Code77. Оригинальная подпись и SHA256 APK 0.4.9 не проверены, APK не собран. Возможность записи на GitHub не подтверждена ранее; не подменять публикацию локальным ZIP. Текущая облачная среда Godot 4.8, отсутствуют Android SDK/шаблоны и физический Vulkan; попытка доступа к exact engine и старому APK не завершилась. Независимая read-only проверка подключённой Windows: нет зарегистрированного checkout CityChronicle, Godot/adb/aapt/javac в PATH не обнаружены (не доказано отсутствие вне PATH); личные каталоги не просматривались.

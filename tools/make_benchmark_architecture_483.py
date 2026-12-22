@@ -401,9 +401,10 @@ def apartment():
         m.lathe("graphite",x,y+.10,z,[(0,.195),(.054,.207),(.086,.20)],24,group="CeilingCutaway")
         m.lathe("warm",x,y+.092,z,[(0,.17),(.009,.173)],20,group="CeilingCutaway")
 
-def house():
-    m.house()
-    for y in (3.14,5.78,8.42,11.06):
+def house(floors=5, dual_entry=False):
+    m.house(floors, dual_entry)
+    cut=2.64*(5-floors)
+    for y in (3.14,5.78,8.42,11.06)[:floors-1]:
         for x in (-4.88,3.84):
             # Privacy louvres, interlocking bracket / separate cap surface.
             for i in range(10):
@@ -412,7 +413,7 @@ def house():
         for bx in (-3.48,2.26):
             box("copper",bx,y-.218,4.54,3.38,.021,.038,.005,group=FINE)
     for x in (2.60,3.11,3.62):
-        m.lathe("steel",x,13.93,-1.58,[(0,.14),(.38,.14),(.45,.19),(.54,.16)],20)
+        m.lathe("steel",x,13.93-cut,-1.58,[(0,.14),(.38,.14),(.45,.19),(.54,.16)],20)
     for x in (-2.13,1.00):
         tube("brass",(x,2.76,3.49),(x,2.76,4.58),.014,8,FINE)
     box("terrazzo",-2.95,.312,4.83,1.42,.052,.66,.10)

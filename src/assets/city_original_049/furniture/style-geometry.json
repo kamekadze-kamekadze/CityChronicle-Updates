@@ -1,0 +1,1134 @@
+{
+  "style4_bed_canopy": {
+    "vertices": 472,
+    "triangles": 880,
+    "batches": 2,
+    "materials": 2,
+    "bytes": 40592
+  },
+  "style1_bed": {
+    "vertices": 3052,
+    "triangles": 6044,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 191828,
+    "contacts": {
+      "bed": [
+        0,
+        0.864,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_bed": {
+    "vertices": 2892,
+    "triangles": 5728,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 172044,
+    "contacts": {
+      "bed": [
+        0,
+        0.864,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_bed": {
+    "vertices": 3626,
+    "triangles": 7216,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 194476,
+    "contacts": {
+      "bed": [
+        0,
+        0.864,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_sofa": {
+    "vertices": 3260,
+    "triangles": 6088,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 235088,
+    "contacts": {
+      "seat": [
+        -0.735,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_sofa": {
+    "vertices": 3228,
+    "triangles": 6088,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 236532,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_sofa": {
+    "vertices": 3904,
+    "triangles": 7380,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 270092,
+    "contacts": {
+      "seat": [
+        -0.735,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_sofa": {
+    "vertices": 6380,
+    "triangles": 12112,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 429964,
+    "contacts": {
+      "seat": [
+        -0.3675,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_chair": {
+    "vertices": 2344,
+    "triangles": 4360,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 176092,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_chair": {
+    "vertices": 1396,
+    "triangles": 2632,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 116836,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_chair": {
+    "vertices": 2674,
+    "triangles": 5028,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 194868,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_chair": {
+    "vertices": 2690,
+    "triangles": 5056,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 200296,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_bench": {
+    "vertices": 1210,
+    "triangles": 2272,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 118312,
+    "contacts": {
+      "seat": [
+        0,
+        0.65,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_bench": {
+    "vertices": 858,
+    "triangles": 1584,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 73896,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_bench": {
+    "vertices": 1470,
+    "triangles": 2820,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 106720,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_bench": {
+    "vertices": 1486,
+    "triangles": 2848,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 112020,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_pouf": {
+    "vertices": 816,
+    "triangles": 1600,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 50880,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_pouf": {
+    "vertices": 858,
+    "triangles": 1584,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 74340,
+    "contacts": {
+      "seat": [
+        0,
+        0.6,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_pouf": {
+    "vertices": 832,
+    "triangles": 1644,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 50648,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_pouf": {
+    "vertices": 960,
+    "triangles": 1880,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 62312,
+    "contacts": {
+      "seat": [
+        0,
+        0.61,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_table": {
+    "vertices": 1294,
+    "triangles": 2552,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 79720,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_table": {
+    "vertices": 1390,
+    "triangles": 2732,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 91736,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_table": {
+    "vertices": 1502,
+    "triangles": 2980,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 105328,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_table": {
+    "vertices": 1390,
+    "triangles": 2748,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 95672,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_low": {
+    "vertices": 1294,
+    "triangles": 2552,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 79716,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_low": {
+    "vertices": 1390,
+    "triangles": 2732,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 91724,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_low": {
+    "vertices": 1502,
+    "triangles": 2980,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 105316,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_low": {
+    "vertices": 1390,
+    "triangles": 2748,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 95672,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_desk": {
+    "vertices": 4466,
+    "triangles": 8656,
+    "batches": 8,
+    "materials": 7,
+    "bytes": 531592,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_desk": {
+    "vertices": 4562,
+    "triangles": 8836,
+    "batches": 9,
+    "materials": 8,
+    "bytes": 541696,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_desk": {
+    "vertices": 4640,
+    "triangles": 8976,
+    "batches": 11,
+    "materials": 10,
+    "bytes": 548376,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_desk": {
+    "vertices": 5162,
+    "triangles": 10012,
+    "batches": 11,
+    "materials": 10,
+    "bytes": 620064,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_rug": {
+    "vertices": 512,
+    "triangles": 992,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 65648,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_rug": {
+    "vertices": 512,
+    "triangles": 992,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 65808,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_rug": {
+    "vertices": 640,
+    "triangles": 1264,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 74092,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_rug": {
+    "vertices": 384,
+    "triangles": 744,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 49972,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_lamp": {
+    "vertices": 238,
+    "triangles": 460,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 21184,
+    "contacts": {
+      "lamp": [
+        0,
+        1.52,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_lamp": {
+    "vertices": 272,
+    "triangles": 524,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 28876,
+    "contacts": {
+      "lamp": [
+        0,
+        1.52,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_lamp": {
+    "vertices": 238,
+    "triangles": 460,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 21216,
+    "contacts": {
+      "lamp": [
+        0,
+        1.52,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_lamp": {
+    "vertices": 588,
+    "triangles": 1132,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 46764,
+    "contacts": {
+      "lamp": [
+        0,
+        1.52,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_fridge": {
+    "vertices": 240,
+    "triangles": 460,
+    "batches": 2,
+    "materials": 2,
+    "bytes": 30112,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_fridge": {
+    "vertices": 240,
+    "triangles": 460,
+    "batches": 1,
+    "materials": 1,
+    "bytes": 29108,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_fridge": {
+    "vertices": 240,
+    "triangles": 460,
+    "batches": 2,
+    "materials": 2,
+    "bytes": 30136,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_fridge": {
+    "vertices": 304,
+    "triangles": 584,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 39032,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_washer": {
+    "vertices": 364,
+    "triangles": 696,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 47964,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_washer": {
+    "vertices": 640,
+    "triangles": 1252,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 66716,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_washer": {
+    "vertices": 704,
+    "triangles": 1376,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 74628,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_washer": {
+    "vertices": 768,
+    "triangles": 1500,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 82544,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_stove": {
+    "vertices": 1996,
+    "triangles": 3492,
+    "batches": 4,
+    "materials": 3,
+    "bytes": 199724,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_stove": {
+    "vertices": 2060,
+    "triangles": 3616,
+    "batches": 4,
+    "materials": 3,
+    "bytes": 207648,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_stove": {
+    "vertices": 2124,
+    "triangles": 3740,
+    "batches": 5,
+    "materials": 4,
+    "bytes": 216592,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_stove": {
+    "vertices": 2188,
+    "triangles": 3864,
+    "batches": 4,
+    "materials": 3,
+    "bytes": 223472,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_pendant": {
+    "vertices": 672,
+    "triangles": 1288,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 54692,
+    "contacts": {
+      "lamp": [
+        0,
+        1.82,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_pendant": {
+    "vertices": 820,
+    "triangles": 1572,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 65652,
+    "contacts": {
+      "lamp": [
+        0,
+        1.82,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_pendant": {
+    "vertices": 968,
+    "triangles": 1856,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 76560,
+    "contacts": {
+      "lamp": [
+        0,
+        1.82,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_pendant": {
+    "vertices": 1116,
+    "triangles": 2140,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 87496,
+    "contacts": {
+      "lamp": [
+        0,
+        1.82,
+        0
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_shelf": {
+    "vertices": 2080,
+    "triangles": 4020,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 253812,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_shelf": {
+    "vertices": 2688,
+    "triangles": 5192,
+    "batches": 8,
+    "materials": 8,
+    "bytes": 326756,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_shelf": {
+    "vertices": 2096,
+    "triangles": 4064,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 254580,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_shelf": {
+    "vertices": 3264,
+    "triangles": 6324,
+    "batches": 9,
+    "materials": 8,
+    "bytes": 400356,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_night": {
+    "vertices": 568,
+    "triangles": 1072,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 67088,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_night": {
+    "vertices": 600,
+    "triangles": 1128,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 72064,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_night": {
+    "vertices": 692,
+    "triangles": 1316,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 80832,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_night": {
+    "vertices": 816,
+    "triangles": 1544,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 100636,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_chest": {
+    "vertices": 568,
+    "triangles": 1072,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 67092,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_chest": {
+    "vertices": 600,
+    "triangles": 1128,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 72064,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_chest": {
+    "vertices": 692,
+    "triangles": 1316,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 80832,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_chest": {
+    "vertices": 816,
+    "triangles": 1544,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 100636,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_linen": {
+    "vertices": 1144,
+    "triangles": 2188,
+    "batches": 8,
+    "materials": 8,
+    "bytes": 140804,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_linen": {
+    "vertices": 1608,
+    "triangles": 3044,
+    "batches": 10,
+    "materials": 10,
+    "bytes": 193592,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_linen": {
+    "vertices": 1160,
+    "triangles": 2232,
+    "batches": 9,
+    "materials": 8,
+    "bytes": 142376,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_linen": {
+    "vertices": 1824,
+    "triangles": 3460,
+    "batches": 10,
+    "materials": 9,
+    "bytes": 221084,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_tv": {
+    "vertices": 720,
+    "triangles": 1364,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 86172,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_tv": {
+    "vertices": 752,
+    "triangles": 1420,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 90096,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_tv": {
+    "vertices": 876,
+    "triangles": 1664,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 104712,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_tv": {
+    "vertices": 968,
+    "triangles": 1836,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 119724,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_coffee": {
+    "vertices": 1014,
+    "triangles": 1900,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 115744,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_coffee": {
+    "vertices": 1046,
+    "triangles": 1956,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 119672,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_coffee": {
+    "vertices": 1320,
+    "triangles": 2464,
+    "batches": 8,
+    "materials": 8,
+    "bytes": 146404,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_coffee": {
+    "vertices": 1444,
+    "triangles": 2692,
+    "batches": 9,
+    "materials": 9,
+    "bytes": 166204,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_sink": {
+    "vertices": 1148,
+    "triangles": 2110,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 115220,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_sink": {
+    "vertices": 1180,
+    "triangles": 2166,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 119156,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_sink": {
+    "vertices": 1272,
+    "triangles": 2354,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 129996,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_sink": {
+    "vertices": 1396,
+    "triangles": 2582,
+    "batches": 8,
+    "materials": 8,
+    "bytes": 149804,
+    "contacts": {},
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_wc": {
+    "vertices": 690,
+    "triangles": 1318,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 52656,
+    "contacts": {
+      "seat": [
+        0,
+        0.689,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_wc": {
+    "vertices": 690,
+    "triangles": 1318,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 52724,
+    "contacts": {
+      "seat": [
+        0,
+        0.689,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_wc": {
+    "vertices": 690,
+    "triangles": 1318,
+    "batches": 3,
+    "materials": 3,
+    "bytes": 52660,
+    "contacts": {
+      "seat": [
+        0,
+        0.689,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_wc": {
+    "vertices": 754,
+    "triangles": 1442,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 61604,
+    "contacts": {
+      "seat": [
+        0,
+        0.689,
+        0.11
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_shower": {
+    "vertices": 922,
+    "triangles": 1768,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 106220,
+    "contacts": {
+      "shower": [
+        0,
+        0.29,
+        0.05
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style2_shower": {
+    "vertices": 986,
+    "triangles": 1892,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 115020,
+    "contacts": {
+      "shower": [
+        0,
+        0.29,
+        0.05
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style3_shower": {
+    "vertices": 1362,
+    "triangles": 2514,
+    "batches": 7,
+    "materials": 7,
+    "bytes": 134664,
+    "contacts": {
+      "shower": [
+        0,
+        0.16,
+        0.05
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style4_shower": {
+    "vertices": 1114,
+    "triangles": 2140,
+    "batches": 5,
+    "materials": 5,
+    "bytes": 130848,
+    "contacts": {
+      "shower": [
+        0,
+        0.29,
+        0.05
+      ]
+    },
+    "source": "new original authored 483 modeling pipeline; paid legacy style morphology"
+  },
+  "style1_office": {
+    "vertices": 1920,
+    "triangles": 3688,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 140772,
+    "contacts": {
+      "seat": [
+        0,
+        0.58,
+        0
+      ]
+    },
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style2_office": {
+    "vertices": 1728,
+    "triangles": 3312,
+    "batches": 6,
+    "materials": 6,
+    "bytes": 114484,
+    "contacts": {
+      "seat": [
+        0,
+        0.58,
+        0
+      ]
+    },
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style3_office": {
+    "vertices": 1712,
+    "triangles": 3300,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 110144,
+    "contacts": {
+      "seat": [
+        0,
+        0.58,
+        0
+      ]
+    },
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style4_office": {
+    "vertices": 3314,
+    "triangles": 6464,
+    "batches": 4,
+    "materials": 4,
+    "bytes": 195428,
+    "contacts": {
+      "seat": [
+        0,
+        0.58,
+        0
+      ]
+    },
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style1_pc": {
+    "vertices": 3998,
+    "triangles": 7748,
+    "batches": 9,
+    "materials": 7,
+    "bytes": 474852,
+    "contacts": {},
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style2_pc": {
+    "vertices": 4046,
+    "triangles": 7836,
+    "batches": 9,
+    "materials": 7,
+    "bytes": 478104,
+    "contacts": {},
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style3_pc": {
+    "vertices": 4402,
+    "triangles": 8544,
+    "batches": 9,
+    "materials": 7,
+    "bytes": 516256,
+    "contacts": {},
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  },
+  "style4_pc": {
+    "vertices": 4770,
+    "triangles": 9252,
+    "batches": 11,
+    "materials": 9,
+    "bytes": 574644,
+    "contacts": {},
+    "source": "new original authored 483 pipeline; distinct physical supports"
+  }
+}

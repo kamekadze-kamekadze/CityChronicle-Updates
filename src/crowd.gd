@@ -45,6 +45,11 @@ var node
 var mesh = MultiMesh.new() # Emergency primitive fallback only.
 var lanes: Dictionary = {}
 var lane_count := 0
+var professional_pending:=0
+var visual_sequence:=0
+var professional_visible:=0
+var professional_rebuilds:=0
+var professional_upgrade_pending:=0
 var accessories: MultiMesh
 var accessory_count := 0
 const ACCESSORIES_PER_PERSON := 3
@@ -176,6 +181,63 @@ var retained: Dictionary = {}
 var create_budget := 2
 const RETAIN_LIMIT := 8
 const RETAIN_SECONDS := 2.0
+# Experiment: reuse the same bounded retained pool and creation budget.
+# No simulation changes, hidden rigs, and only real public-route residents.
+const PREWARM_RADIUS_SQ:=34.0*34.0
+const PREWARM_SECONDS:=4.0
+var prewarm_count:=0
+var prewarm_hits:=0
+var prewarm_failed:Dictionary={}
+var prewarm_candidates:Array=[]
+static func prewarm_requested()->bool:
+	return preload("res://original_graphics_flags_049.gd").enabled("--original-crowd-prewarm-049")
+
+func _new_visual_item(game,look:Dictionary,hidden:=false)->Dictionary:
+	var actor:=Node3D.new()
+	actor.set_meta("mobile",true)
+	if game.original_street_049.enabled():actor.set_meta("qa_professional_049",true)
+	actor.scale=Appearance.body_scale(look.style)
+	if hidden:
+		actor.hide()
+		actor.process_mode=Node.PROCESS_MODE_DISABLED
+	game.add_child(actor)
+	var visual:=CharacterVisual.new()
+	visual.setup(look,game.graphics_settings)
+	visual.externally_managed=game.original_street_049.enabled()
+	actor.add_child(visual)
+	return {"actor":actor,"visual":visual,"outfit":look.outfit,"uniform":look.get("uniform",""),"profile":look.get("profile",[])}
+
+func _prewarm(game,_focus:Vector3)->void:
+	if not authoritative or not prewarm_requested() or not game.original_street_049.enabled():return
+	prewarm_count=0
+	# Prewarming is strictly secondary to the visible resident budget.
+	for entry in prewarm_candidates:
+		var id:int=entry[1][4]
+		if create_budget<=0:break
+		if modern.has(id) or retained.has(id) or game.cottages.resting.has(id+8):continue
+		if retained.size()>=RETAIN_LIMIT:break
+		var outfit:=int(fashion[id+8]) if id+8<fashion.size() else 0
+		var look:=citizen_look(game,id,outfit)
+		if not CharacterVisual.Professional049.supports(look) or not CharacterVisual.Professional049.motion_ready(look):continue
+		var key:=str([look.get("profile",[]),outfit,look.get("uniform","")])
+		if prewarm_failed.get(id,"")==key:continue
+		create_budget-=1
+		var started:=Telemetry.span_start()
+		var item:=_new_visual_item(game,look,true)
+		item.actor.position=position(entry[1],age)
+		item.actor.set_meta("professional_far_049",true)
+		item.visual.override_level=2
+		item.visual.refresh_now(true)
+		if item.visual.professional_active and item.visual.has_modern_model():
+			item.prewarmed=true
+			item.expires=age+PREWARM_SECONDS
+			retained[id]=item
+			prewarm_count+=1
+		else:
+			prewarm_failed[id]=key
+			_discard(item)
+		Telemetry.span_end(&"npc_visual_create",started)
+
 
 func _discard(item: Dictionary) -> void:
 	item.actor.hide()
@@ -213,7 +275,7 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 		looks[id] = current
 	return current
 
-func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float) -> bool:
+func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float, far_professional:=false) -> bool:
 	if not CharacterVisual.scene_for(1): return false
 	var item: Dictionary = modern.get(id, {})
 	if item.is_empty() and retained.has(id):
@@ -221,27 +283,30 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		retained.erase(id)
 		if item.outfit == look.outfit and item.uniform == look.get("uniform", "") and item.get("profile",[]) == look.get("profile",[]):
 			item.actor.process_mode = Node.PROCESS_MODE_INHERIT
+			if item.get("prewarmed",false):
+				prewarm_hits+=1
+				item.erase("prewarmed")
 			modern[id] = item
 		else:
 			_discard(item)
 			item = {}
 	var created_at := 0
+	var created_new:=false
 	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
-		if not item.is_empty():
-			_discard(item)
-			modern.erase(id)
-		if create_budget == 0: return false # Same resident remains in existing batched representation.
-		create_budget -= 1
-		created_at = Telemetry.span_start()
-		var actor := Node3D.new()
-		actor.set_meta("mobile", true)
-		actor.scale = Appearance.body_scale(look.style)
-		game.add_child(actor)
-		var visual := CharacterVisual.new()
-		visual.setup(look, game.graphics_settings)
-		actor.add_child(visual)
-		item = {"actor": actor, "visual": visual, "outfit": look.outfit, "uniform": look.get("uniform", ""), "profile":look.get("profile",[])}
-		modern[id] = item
+		if create_budget==0 and not item.is_empty() and game.original_street_049.enabled():
+			# Keep existing professional instance during a queued wardrobe
+			# refresh for one tick; no old visual fallback for an active rig.
+			professional_upgrade_pending+=1
+		else:
+			if not item.is_empty():
+				_discard(item)
+				modern.erase(id)
+			if create_budget == 0: return false # Same resident remains in existing batched representation.
+			create_budget -= 1
+			created_at = Telemetry.span_start()
+			created_new=true
+			item = _new_visual_item(game,look)
+			modern[id] = item
 	item.actor.position = pos
 	item.actor.rotation.y = yaw
 	item.actor.show()
@@ -260,7 +325,31 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		item.visual.explicit_speed = speed
 	if item.visual.explicit_motion in ["walk","run"] and previous not in ["walk","run"]:
 		item.visual.explicit_phase = fposmod(phase,TAU)/TAU
-	if item.visual.lod < 0: item.visual.refresh_now()
+	if game.original_street_049.enabled():
+		var quality:String=game.graphics_settings.mode
+		var shadow:int=game.graphics_settings.values.shadows
+		var distance:float=item.actor.global_position.distance_to(game.camera.global_position)
+		var target_level:int=2 if far_professional else Appearance.level(quality,distance,shadow)
+		# Preserve the original near LOD hysteresis; all actual rig changes
+		# now share the same two-per-30Hz-tick presentation budget.
+		if not far_professional and item.visual.lod>=0 and target_level!=item.visual.lod:
+			var biased:float=distance-.65 if target_level>item.visual.lod else distance+.65
+			if Appearance.level(quality,biased,shadow)==item.visual.lod:target_level=item.visual.lod
+		item.actor.set_meta("professional_far_049",far_professional)
+		var requested_pack:bool=far_professional and CharacterVisual.Professional049.PackedCrowd.requested() and (item.visual.professional_active or item.visual.professional_failure_key.is_empty()) and CharacterVisual.Professional049.supports(look)
+		var needs_refresh:bool=item.visual.lod!=target_level or item.visual.graphics_key!=str(shadow) or item.visual.model==null or item.visual.packed_requested!=requested_pack
+		if needs_refresh:
+			if created_new or create_budget>0:
+				if not created_new:create_budget-=1
+				var before_id:int=item.visual.model.get_instance_id() if is_instance_valid(item.visual.model) else 0
+				item.visual.override_level=target_level
+				item.visual.refresh_now()
+				if is_instance_valid(item.visual.model) and item.visual.model.get_instance_id()!=before_id:professional_rebuilds+=1
+			else:professional_upgrade_pending+=1
+	elif item.visual.lod<0:item.visual.refresh_now()
+
+	if game.original_street_049.enabled() and item.visual.has_modern_model() and item.visual.professional_active:
+		professional_visible+=1
 	Telemetry.span_end(&"npc_visual_create", created_at)
 	return item.visual.has_modern_model()
 
@@ -476,6 +565,10 @@ func tick(game, dt, focus):
 		for item in retained.values(): _discard(item)
 		modern.clear()
 		retained.clear()
+		prewarm_candidates.clear()
+		prewarm_failed.clear()
+		prewarm_count=0
+		prewarm_hits=0
 		looks.clear()
 		uniforms.clear()
 		uniform_minute = -1
@@ -489,6 +582,8 @@ func tick(game, dt, focus):
 		visible_positions.clear()
 		visible_ids.clear()
 		active_pose_count = 0
+		professional_pending=0
+		professional_visible=0
 		count = 0
 		return
 	var mode: bool = game.latest.get("npc_047") is Dictionary
@@ -499,6 +594,8 @@ func tick(game, dt, focus):
 		named_rows.clear()
 		named_displaced.clear()
 		nearby.clear()
+		prewarm_candidates.clear()
+		prewarm_failed.clear()
 		live_snapshot = null
 		uniform_minute = -1
 		refresh = 0.0
@@ -539,20 +636,33 @@ func tick(game, dt, focus):
 		last = focus
 		refresh = 0.22
 		nearby.clear()
+		prewarm_candidates.clear()
+		var should_prewarm:bool=authoritative and prewarm_requested() and game.original_street_049.enabled()
 		var center = Vector3(focus.x, 0, focus.z)
 		for c in live_entries if authoritative else circuits:
 			if not authoritative and known.has(c[4]) and known[c[4]] == null: continue
 			if not authoritative and not known.has(c[4]) and night and not c[5] and c[4] != talking: continue
 			var dist = center.distance_squared_to(position(c, age))
 			if dist < 625: nearby.append([dist, c])
+			elif should_prewarm and dist<PREWARM_RADIUS_SQ:prewarm_candidates.append([dist,c])
 		nearby.sort_custom(closer)
+		if should_prewarm:
+			prewarm_candidates.sort_custom(closer)
+			for entry in prewarm_candidates:
+				var id:int=entry[1][4]
+				if retained.has(id) and retained[id].get("prewarmed",false):retained[id].expires=age+PREWARM_SECONDS
 	var distant_budget: int = game.graphics_settings.values.crowd
 	var distant_count := 0
 	var detailed := {}
+	var near_detailed_count:=0
 	var budget := 4 if game.graphics_settings.mode in ["minimum", "low"] else (8 if game.graphics_settings.mode in ["high", "ultra", "extreme"] else 6)
 	var hero = game.people.get(game.me.get("id", -1))
 	cursor = 0
 	lane_count = 0
+	professional_pending=0
+	professional_visible=0
+	professional_rebuilds=0
+	professional_upgrade_pending=0
 	accessory_count = 0
 	visible_positions.clear()
 	visible_ids.clear()
@@ -637,13 +747,20 @@ func tick(game, dt, focus):
 		var outfit := int(fashion[c[4] + 8]) if c[4] + 8 < fashion.size() else 0
 		var look := citizen_look(game, c[4], outfit)
 		var range_sq := 55.0 if modern.has(c[4]) else 38.0
-		if c[4] == talking or (detailed.size() < budget and pos.distance_squared_to(focus) < range_sq):
+		var near:bool=c[4]==talking or (near_detailed_count<budget and pos.distance_squared_to(focus)<range_sq)
+		if near:near_detailed_count+=1
+		if near or game.original_street_049.enabled():
 			detailed[c[4]] = true
-			if detailed_person(game, c[4], pos, yaw, walking, speed, look, phase):
+			# First prove full visual coverage on the EXISTING visible
+			# population, with original professional LOD for far residents.
+			# Keep the existing 2-rigs-per-tick budget; any not-yet-created
+			# resident remains visible in the previous lane temporarily.
+			if detailed_person(game,c[4],pos,yaw,walking,speed,look,phase,not near):
 				active_pose_count += 1
 				# Polling a seated NPC references the same anchor shown by its rig.
 				if authoritative: visible_positions[-1] = modern[c[4]].actor.position
 				continue
+		if game.original_street_049.enabled():professional_pending+=1
 		if walking: active_pose_count += 1
 		draw_person(pos, yaw, c[4], phase, look, minf(speed, 1.65) / 1.65 if walking else 0.0)
 	for id in modern.keys():
@@ -653,6 +770,8 @@ func tick(game, dt, focus):
 	live_heading = present_heading
 	finish_visuals()
 	count = visible_positions.size()
+	visual_sequence+=1
+	_prewarm(game,focus)
 
 func finish_visuals():
 	if lanes.is_empty():

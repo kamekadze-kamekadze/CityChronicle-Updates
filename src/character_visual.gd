@@ -3,6 +3,8 @@ extends Node3D
 const Appearance = preload("res://character_appearance.gd")
 const Workwear = preload("res://professional_clothing.gd")
 const InteractionPose = preload("res://character_pose.gd")
+const Professional049 = preload("res://professional_character_049.gd")
+const Details049 = preload("res://professional_details_049.gd")
 const PATHS := [
 	"res://assets/characters/citizen_lod0.glb",
 	"res://assets/characters/citizen_lod1.glb",
@@ -19,6 +21,10 @@ var look: Dictionary
 var graphics
 var legacy: Array[Node3D] = []
 var model: Node3D
+var professional_active := false
+var packed_requested:=false
+var professional_failure_key:=""
+var externally_managed:=false
 var animation: AnimationPlayer
 var lod := -1
 var clip := ""
@@ -185,13 +191,13 @@ func _compatibility(active: bool):
 	for node in legacy:
 		if is_instance_valid(node): node.visible = active
 
-func refresh_now():
+func refresh_now(allow_hidden := false):
 	if not is_inside_tree(): return
 	var actor := get_parent() as Node3D
 	if not actor: return
 	var preview: bool = actor.get_meta("character_preview", false)
 	var cam := get_viewport().get_camera_3d()
-	if not actor.is_visible_in_tree() or not cam: return
+	if (not actor.is_visible_in_tree() and not allow_hidden) or not cam: return
 	var shadows: int = graphics.values.shadows if graphics != null else 1
 	var quality: String = graphics.mode if graphics != null else "medium"
 	var distance := global_position.distance_to(cam.global_position)
@@ -204,7 +210,11 @@ func refresh_now():
 	quality_key = policy
 	if override_level >= 0: desired = override_level
 	if preview: desired = 0
-	var changed := lod != desired or graphics_key != str(shadows)
+	var request_professional := bool(actor.get_meta("qa_professional_049",false)) and Professional049.supports(look) and Professional049.motion_ready(look)
+	var variant_query:=str([Professional049.variant_key(look),desired,shadows,look.style,look.get("uniform","")])
+	if request_professional and professional_failure_key==variant_query:request_professional=false
+	var pack_request:bool=request_professional and desired==2 and bool(actor.get_meta("professional_far_049",false)) and Professional049.PackedCrowd.requested()
+	var changed := lod != desired or graphics_key != str(shadows) or professional_active != request_professional or packed_requested!=pack_request
 	if changed:
 		graphics_key = str(shadows)
 		lod = desired
@@ -219,9 +229,19 @@ func refresh_now():
 		animation = null
 		active_pose = ""
 		clip = ""
-		var packed := scene_for(lod)
-		if packed:
-			var instance := packed.instantiate()
+		professional_active = false
+		packed_requested=pack_request
+		var instance: Node3D = Professional049.create(lod,look,shadows > 0 and lod < 2,pack_request) if request_professional else null
+		if instance != null:
+			professional_active=true
+			professional_failure_key=""
+		else:
+			if request_professional:
+				professional_failure_key=variant_query
+				push_warning("Professional character import rejected once for "+variant_query)
+			var packed := scene_for(lod)
+			if packed: instance = packed.instantiate() as Node3D
+		if instance:
 			if instance is Node3D:
 				model = instance
 				add_child(model)
@@ -231,12 +251,19 @@ func refresh_now():
 					model.free()
 					model = null
 					animation = null
+					professional_active = false
 				else:
 					animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 					interaction.bind(model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D)
-					paint(model, shadows > 0 and lod < 2)
-					personalize_head()
-					personalize_clothes()
+					if not professional_active:
+						paint(model, shadows > 0 and lod < 2)
+						personalize_head()
+						personalize_clothes()
+					else:
+						Details049.attach(model,interaction.rig,look,lod)
+						Details049.attach_clothing(model,interaction.rig,look)
+						if Workwear.OUTFITS.has(str(look.get("uniform",""))):
+							Workwear.attach(model,interaction.rig,str(look.uniform),lod)
 					if old_phase >= 0.0 and animation.has_animation(old_clip):
 						_play(old_clip, old_ratio, old_phase, 0.0)
 			else: instance.free()
@@ -307,7 +334,7 @@ func _process(dt: float):
 	if check_after <= 0.0 or not visible_before or pose_variant != str(actor.get_meta("character_pose", "")):
 		check_after = 0.24
 		pose_variant = str(actor.get_meta("character_pose", ""))
-		refresh_now()
+		if not externally_managed:refresh_now()
 	visible_before = true
 	if preview: return
 	var delta := Vector3.ZERO if previous == Vector3.INF else global_position - previous

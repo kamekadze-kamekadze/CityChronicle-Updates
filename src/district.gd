@@ -30,16 +30,18 @@ func build(g):
 	var rails = StandardMaterial3D.new()
 	rails.albedo_color = Color("40505a")
 	Surfaces.configure(rails, "metal")
-	b.call(g, Vector3(0, - 0.025, 8.8), Vector3(60, 0.04, 4.5), "525b64", false, Surfaces.surface("asphalt", Color("59606a"), "asphalt"))
+	b.call(g, Vector3(0, - 0.025, 8.8), Vector3(60, 0.04, 4.5), "525b64", false, Surfaces.surface("asphalt", Color("59606a"), "asphalt")).set_meta("original_049_road_base",true)
 	b.call(g, Vector3(0, 0, 6.25), Vector3(45, 0.1, 0.45), "eee0c9", false, Surfaces.surface("concrete", Color("bcb4a4"), "concrete"))
 	for i in range(-9, 10):
-		b.call(g, Vector3(i * 2, 0, 8.8), Vector3(1.2, 0.02, 0.08), "fff6cf")
+		b.call(g, Vector3(i * 2, 0, 8.8), Vector3(1.2, 0.02, 0.08), "fff6cf").set_meta("original_street_marking",true)
 	for i in range(7):
-		b.call(g, Vector3(2.2, 0, 7 + i * 0.58), Vector3(2, 0.025, 0.27), "f3e9cd")
+		b.call(g, Vector3(2.2, 0, 7 + i * 0.58), Vector3(2, 0.025, 0.27), "f3e9cd").set_meta("original_street_marking",true)
 	for x in [-10.8, -5, 5, 10.8]:
-		b.call(g, Vector3(x, 1.6, 5.75), Vector3(0.13, 3.2, 0.13), "344353", true)
-		b.call(g, Vector3(x, 3.7, 5.75), Vector3(0.7, 0.13, 0.7), "273344", true)
-		glow.append(b.call(g, Vector3(x, 3.38, 5.75), Vector3(0.48, 0.58, 0.48), "ffdeb0", true).material_override)
+		b.call(g, Vector3(x, 1.6, 5.75), Vector3(0.13, 3.2, 0.13), "344353", true).set_meta("original_street_marking",true)
+		b.call(g, Vector3(x, 3.7, 5.75), Vector3(0.7, 0.13, 0.7), "273344", true).set_meta("original_street_marking",true)
+		var lantern_mesh = b.call(g, Vector3(x, 3.38, 5.75), Vector3(0.48, 0.58, 0.48), "ffdeb0", true)
+		lantern_mesh.set_meta("original_street_marking",true)
+		glow.append(lantern_mesh.material_override)
 		var lamp = OmniLight3D.new()
 		lamp.position = Vector3(x, 3.2, 5.75)
 		lamp.light_color = Color("ffcb88")
@@ -97,7 +99,7 @@ func build(g):
 		g.caption(roof, Vector3(x, 3.75, 1.2), "ДОМ 7" if x > 0 else "ЛИПА")
 		for side in [-1, 1]:
 			for j in range(3):
-				b.call(g, Vector3(x + side * (2 + j * 0.5), 0.35, 5.65), Vector3(0.6, 0.7, 0.6), "57805b", true)
+				b.call(g, Vector3(x + side * (2 + j * 0.5), 0.35, 5.65), Vector3(0.6, 0.7, 0.6), "57805b", true).set_meta("original_street_marking",true)
 	street_decor = g.get_children().slice(start)
 	rug = b.call(g, Vector3(6, 0.099, - 0.45), Vector3(2.43, 0.012, 1.64), "457388")
 	for x in [-1, 1]:
@@ -153,10 +155,10 @@ func build(g):
 		b.call(g, Vector3(x, 0.89, -3.56), Vector3(1.09, 0.24, 0.53), "f4ece3")
 	covers = b.call(g, Vector3(7, 0.94, -2.65), Vector3(3.02, 0.12, 1.2), "c76f53")
 	for x in [-8, -6.7]:
-		b.call(g, Vector3(x, 1.34, -2.7), Vector3(0.25, 0.29, 0.25), "ffeddb", true)
-	b.call(g, Vector3(0, 0.95, 4.35), Vector3(3, 0.52, 0.16), "ac7653")
+		b.call(g, Vector3(x, 1.34, -2.7), Vector3(0.25, 0.29, 0.25), "ffeddb", true).set_meta("original_street_shell","cafe")
+	b.call(g, Vector3(0, 0.95, 4.35), Vector3(3, 0.52, 0.16), "ac7653").set_meta("original_street_marking",true)
 	for i in range(7):
-		b.call(g, Vector3(i * 0.41 - 1.23, 0.78, 4), Vector3(0.38, 0.07, 0.68), "ca8d5c")
+		b.call(g, Vector3(i * 0.41 - 1.23, 0.78, 4), Vector3(0.38, 0.07, 0.68), "ca8d5c").set_meta("original_street_marking",true)
 	rain.position = Vector3(0, 9, 0)
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	rain.emission_box_extents = Vector3(14, 0.1, 9)
@@ -189,7 +191,7 @@ func bake_scenery(g):
 		StaticVisuals.bake(roof, roof.get_children(), glow)
 
 func update(g, m, place):
-	for k in roofs: roofs[k].visible = k != place
+	for k in roofs: roofs[k].visible = k != place or (g.original_street_049.active and k=="cafe")
 	sign_label.visible = place == "home"
 	g.cafe_label.visible = place == "cafe"
 	if not g.me.is_empty():
@@ -198,7 +200,9 @@ func update(g, m, place):
 	if rain.amount != maxi(1, rain_count):
 		rain.amount = maxi(1, rain_count)
 		clock = -1
-	if clock == m: return
+	if clock == m:
+		if g.original_street_049.active: g.original_street_049.update(g,m,place,SkyLight.sample(m,0.23).night)
+		return
 	clock = m
 	var schedule := [0, 1, 0, 2, 1, 0, 2, 0, 0, 1, 2]
 	var slot := int(m / 240)
@@ -217,4 +221,11 @@ func update(g, m, place):
 	for mat in glow:
 		mat.emission_enabled = true
 		mat.emission = Color("ffd4a1") * lighting.night * 0.57
+	if g.original_street_049.active:
+		var env:Environment = g.camera.environment
+		env.background_mode=Environment.BG_COLOR
+		env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
+		env.fog_density=(0.0038+lighting.clouds*0.0032)*0.52
+		preload("res://benchmark/lighting_482.gd").room(g.camera.environment,g.get_node("Sun"),lighting,false,false)
+		g.original_street_049.update(g,m,place,lighting.night)
 	rain.emitting = state == 2 and rain_count > 0

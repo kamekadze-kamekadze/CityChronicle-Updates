@@ -1,0 +1,72 @@
+{
+  "commercial_market": {
+    "vertices": 19996,
+    "triangles": 36092,
+    "batches": 41,
+    "materials": 25,
+    "bytes": 1887136
+  },
+  "commercial_bakery": {
+    "vertices": 16100,
+    "triangles": 29480,
+    "batches": 45,
+    "materials": 28,
+    "bytes": 1682808
+  },
+  "commercial_bank": {
+    "vertices": 18398,
+    "triangles": 34152,
+    "batches": 36,
+    "materials": 21,
+    "bytes": 2182416
+  },
+  "commercial_clinic": {
+    "vertices": 15728,
+    "triangles": 28940,
+    "batches": 36,
+    "materials": 23,
+    "bytes": 1825108
+  },
+  "skyline_3": {
+    "vertices": 11392,
+    "triangles": 21776,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 1385700
+  },
+  "skyline_4": {
+    "vertices": 14876,
+    "triangles": 28408,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 1805164
+  },
+  "skyline_5": {
+    "vertices": 18360,
+    "triangles": 35040,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 2224616
+  },
+  "skyline_6": {
+    "vertices": 21844,
+    "triangles": 41672,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 2644072
+  },
+  "skyline_7": {
+    "vertices": 25328,
+    "triangles": 48304,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 3284240
+  },
+  "skyline_8": {
+    "vertices": 28812,
+    "triangles": 54936,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 3734644
+  }
+}

@@ -1,6 +1,7 @@
 extends RefCounted
 const M = preload("res://property_market.gd")
 const Shell = preload("res://cottage_shell_046.gd")
+const OriginalGarden=preload("res://original_garden_049.gd")
 var roots = {}
 var resting = {}
 var stamps = {}
@@ -36,7 +37,7 @@ static func create(g, parent, index, rec):
 	var width = 4.6 + rec.tiles.count("1") * 0.011
 	var color = ["c77b59", "579797", "cf9750", "899dc0"][index]
 	if levels == 1 or not Shell.visual_upper(rec).is_empty():
-		Shell.add(root, rec, color)
+		Shell.add(root,rec,color,null,g.original_street_049.enabled(),g.original_street_049.main_quality(g.graphics_settings.values))
 	else:
 		for storey in range(levels):
 			var y = storey * 2.8
@@ -78,10 +79,17 @@ static func create(g, parent, index, rec):
 		for j in range(7): g.block(root, Vector3(3.42, 0.17 + j * 0.28, -1.19), Vector3(2.4, 0.26, 0.09), trim)
 		g.block(root, Vector3(3.42, 0.01, -3.1), Vector3(2.65, 0.05, 3.82), "acada3")
 	if extras.has("garden"):
+		var garden:RefCounted=null
+		if g.original_street_049.enabled():
+			var candidate:=OriginalGarden.new()
+			if candidate.prepare(["tree_0","tree_1","tree_2"],g.original_street_049.main_quality(g.graphics_settings.values)):garden=candidate
 		for j in range(3):
 			var x = -3.98 + j * 0.3
-			g.block(root, Vector3(x, 0.85, -3.94 + j * 1.65), Vector3(0.22, 1.7, 0.22), wood)
-			g.rounded(root, Vector3(x, 1.91, -3.94 + j * 1.65), Vector3(1.58, 1.94, 1.58), ["4a8457", "79a852", "448470"][j])
+			if garden!=null:garden.add("tree_%d"%j,Vector3(x,0,-3.94+j*1.65),Vector3(.60,.74,.60),float(j)*1.1)
+			else:
+				g.block(root, Vector3(x, 0.85, -3.94 + j * 1.65), Vector3(0.22, 1.7, 0.22), wood)
+				g.rounded(root, Vector3(x, 1.91, -3.94 + j * 1.65), Vector3(1.58, 1.94, 1.58), ["4a8457", "79a852", "448470"][j])
+		if garden!=null:garden.finish(root)
 	if extras.has("patio"):
 		g.block(root, Vector3( - 0.9, 0.12, -2.25), Vector3(4.3, 0.25, 1.6), wood)
 		g.block(root, Vector3( - 0.9, 2.45, -2.22), Vector3(4.4, 0.13, 1.76), slate)
@@ -118,3 +126,13 @@ func visibility(focus, eye):
 				gate.position.x = - 0.9 + side * (0.84 - 0.42 * cos(gate.rotation.y))
 				gate.position.z = -4.9 + side * 0.42 * sin(gate.rotation.y)
 		root.visible = focus.distance_squared_to(root.position) < 2400 and not AABB(root.position - Vector3(5, 0, 5), Vector3(10, 8, 10)).intersects_segment(focus, eye)
+
+func apply_original_quality(g):
+	if not g.original_street_049.enabled():return
+	var quality:Dictionary=g.original_street_049.main_quality(g.graphics_settings.values)
+	preload("res://original_furniture_049.gd").apply_surface_quality(quality)
+	for root in roots.values():
+		if not is_instance_valid(root):continue
+		for garden in root.find_children("OriginalGarden049","Node3D",true,false):OriginalGarden.apply_quality(garden,quality)
+		var shell:Node3D=root.get_node_or_null("FootprintShell")
+		if shell and shell.get_meta("original_049_facade",false):shell.set_meta("original_049_quality",quality.duplicate())

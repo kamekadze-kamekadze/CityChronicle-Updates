@@ -1,0 +1,44 @@
+{
+  "skyline_far_3": {
+    "vertices": 2296,
+    "triangles": 3584,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 244548
+  },
+  "skyline_far_4": {
+    "vertices": 3072,
+    "triangles": 4800,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 323068
+  },
+  "skyline_far_5": {
+    "vertices": 3848,
+    "triangles": 6016,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 401544
+  },
+  "skyline_far_6": {
+    "vertices": 4624,
+    "triangles": 7232,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 480024
+  },
+  "skyline_far_7": {
+    "vertices": 5400,
+    "triangles": 8448,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 558492
+  },
+  "skyline_far_8": {
+    "vertices": 6176,
+    "triangles": 9664,
+    "batches": 12,
+    "materials": 11,
+    "bytes": 636396
+  }
+}

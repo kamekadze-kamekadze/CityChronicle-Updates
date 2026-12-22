@@ -19,6 +19,7 @@ var elevation := float(ELEVATIONS[0])
 var distance := 14.3
 var fingers: Dictionary = {}
 var pointer_drag := false
+var original_quality_signature:=""
 
 func _ready() -> void:
 	stretch = true
@@ -88,11 +89,24 @@ func show_house(game, lot: int, record: Dictionary, draft: String = "") -> void:
 		if roof != roof_selection:
 			# The selected roof changes the slope and gable fills, so replace
 			# the generated shell batches, not the house or preview world.
-			Shell.add(house, model, COLORS[lot], shell)
+			Shell.add(house,model,COLORS[lot],shell,game.original_street_049.enabled(),game.original_street_049.main_quality(game.graphics_settings.values))
 			_request_frame()
 		elif Shell.update_facade(shell, facade, COLORS[lot]):
 			_request_frame()
 	roof_selection = roof
+	apply_original_quality(game)
+
+func apply_original_quality(game):
+	if not is_instance_valid(house) or not game.original_street_049.enabled():return
+	var q:Dictionary=game.original_street_049.main_quality(game.graphics_settings.values)
+	var signature:=JSON.stringify([q,house.get_instance_id()])
+	if signature==original_quality_signature:return
+	original_quality_signature=signature
+	preload("res://original_furniture_049.gd").apply_surface_quality(q)
+	for garden in house.find_children("OriginalGarden049","Node3D",true,false):preload("res://original_garden_049.gd").apply_quality(garden,q)
+	var shell:=house.get_node_or_null("FootprintShell")
+	if shell and shell.get_meta("original_049_facade",false):shell.set_meta("original_049_quality",q.duplicate())
+	_request_frame()
 
 func view_angle(angle: int) -> void:
 	yaw = ANGLES[angle]

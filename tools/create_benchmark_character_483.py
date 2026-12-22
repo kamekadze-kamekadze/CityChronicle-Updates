@@ -3,12 +3,26 @@ Run blender -b -t 2 -P tools/create_benchmark_character_483.py.
 Coordinates in the authoring functions are Godot world axes (face +Z).
 """
 from pathlib import Path
+import os
 from math import *
 from array import array
 import bpy
 from mathutils import Vector
 
-dst=Path(__file__).resolve().parent.parent/'src/benchmark/character483_assets'
+project=Path(__file__).resolve().parent.parent
+variant=os.environ.get('CC049_VARIANT','')
+hair_style=int(os.environ.get('CC049_HAIR','0'))
+assert hair_style in (0,1,2)
+if variant:
+    variant_sex,variant_age=variant.split('_')
+    assert variant_sex in ('male','female') and variant_age in ('young','old','child')
+    dst=project/'src/assets/city_original_049/characters'/variant
+    if hair_style:dst=dst/('hair_'+str(hair_style))
+else:
+    variant_sex,variant_age='female','young'
+    assert not hair_style, 'Hair modules need an explicit city anatomy variant'
+    dst=project/'src/benchmark/character483_assets'
+
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 def alb(n, rgb, rough=.55, metal=0):
  m=bpy.data.materials.new(n); m.use_nodes=True
@@ -110,32 +124,59 @@ def obj_parser(path):
         if t[0]=='g': group=t[1]
         if t[0]=='f': fs.append((group,[tuple(int(q)-1 for q in f.split('/')[:2]) for f in t[1:]]))
     return vs,uv,fs
-mh_v,mh_uv,mh_f=obj_parser(sources/'base.obj')
-for ancestry,weight in [('caucasian',.27),('asian',.20),('african',.53)]:
-    for line in (sources/(ancestry+'-female-young.target')).read_text().splitlines():
-        if not line or line.startswith('#'): continue
-        idx,x,y,z=line.split()
-        mh_v[int(idx)]+=weight*Vector((float(x),float(y),float(z)))
-head_ids=set(i for group,face in mh_f if group=='body' for i,_ in face if mh_v[i].y>6.4)
+mh_base,mh_uv,mh_f=obj_parser(sources/'base.obj')
+def macro_shape(sex,age):
+    result=[v.copy() for v in mh_base]
+    for ancestry,weight in [('caucasian',.27),('asian',.20),('african',.53)]:
+        for line in (sources/(ancestry+'-'+sex+'-'+age+'.target')).read_text().splitlines():
+            if not line or line.startswith('#'): continue
+            idx,x,y,z=line.split()
+            result[int(idx)]+=weight*Vector((float(x),float(y),float(z)))
+    return result
+mh_reference=macro_shape('female','young')
+mh_v=macro_shape(variant_sex,variant_age) if variant else mh_reference
+# Select the original anatomical seam by vertex identity, not arbitrary
+# coordinates on the changed male/child source. All 50 neck-boundary vertices
+# survive the change, with the exact native UV topology.
+head_ids=set(i for group,face in mh_f if group=='body' for i,_ in face if mh_reference[i].y>6.4)
+head_selection={i for group,face in mh_f if group=='body' for i,_ in face if mh_reference[i].y>5.76 and abs(mh_reference[i].x)<1.02}
 head_floor=min(p.y for p in mh_v)
 head_top=max(mh_v[i].y for i in head_ids)
-scale=.1008
-head_origin=1.703-head_top*scale
+scale=.1008*(1.24 if variant_age=='child' and variant else 1.)
+head_origin=(1.735 if variant_age=='child' and variant else (1.715 if variant_sex=='male' else 1.703))-head_top*scale
+def center(p,positions=None):
+    idx=set(i for g,f in mh_f if g==p for i,_ in f)
+    pos=mh_v if positions is None else positions
+    return sum((pos[i] for i in idx),Vector((0,0,0)))/len(idx)
+# Align the eye axis to the calibrated original depth while retaining the
+# native facial protrusions, eye separation and male/age morphology.
+head_depth=.069 if not variant else center('joint-l-eye').z*scale-.0411
 def head_map(v):
     x,y,z=v
-    return (x*scale,head_origin+y*scale,z*scale-.069)
-def center(p):
-    idx=set(i for g,f in mh_f if g==p for i,_ in f)
-    return sum((mh_v[i] for i in idx),Vector((0,0,0)))/len(idx)
+    return (x*scale,head_origin+y*scale,z*scale-head_depth)
+def body_map(p):
+    x,y,z=p
+    if not variant:return tuple(p)
+    # Widen the masculine shoulder and waist, narrow pelvis and scale the
+    # child's shoulders relative to the larger head, while staying on the
+    # authored arm and leg pivots. Skin and garment get the same transform.
+    if variant_sex=='male':
+        wide=1.+.19*exp(-((y-1.356)/.16)**2)+.075*exp(-((y-1.05)/.15)**2)-.045*exp(-((y-.88)/.12)**2)
+    else: wide=1.
+    if variant_age=='child':wide*=.89+.09*min(1,max(0,(y-1.35)/.09))
+    if y>1.43:wide=1+(wide-1)*max(0,(1.53-y)/.10)
+    return (x*wide,y,z)
+if variant:
+    bones=[(name,par,body_map(a),body_map(b)) if not name.startswith('Eye_') and name not in ('Head','Neck') else (name,par,a,b) for name,par,a,b in bones]
 eye_center={k:head_map(center('joint-'+('l' if k=='L' else 'r')+'-eye')) for k in ['L','R']}
 bones=[(name,par,eye_center[name[-1]],tuple(Vector(eye_center[name[-1]])+Vector((0,.023,0)))) if name.startswith('Eye_') else (name,par,a,b) for name,par,a,b in bones]
 # Rebase finger geometry at native wrist and reconstruct the digit articulation
 # from the MakeHuman landmark joints rather than distorting a guessed axis.
-def hand_frame(s,key):
+def hand_frame(s,key,positions=None):
  token=key.lower()
- wrist=center('joint-'+token+'-hand')
- mcp=[center(f'joint-{token}-finger-{i}-1') for i in range(2,6)]
- tips=[center(f'joint-{token}-finger-{i}-4') for i in range(2,6)]
+ wrist=center('joint-'+token+'-hand',positions)
+ mcp=[center(f'joint-{token}-finger-{i}-1',positions) for i in range(2,6)]
+ tips=[center(f'joint-{token}-finger-{i}-4',positions) for i in range(2,6)]
  down=(sum(tips,Vector())/4-wrist).normalized()
  width=(mcp[0]-mcp[-1]); width=(width-down*width.dot(down)).normalized()
  palm=down.cross(width).normalized()*s
@@ -143,10 +184,16 @@ def hand_frame(s,key):
   q=p-wrist
   a,b,c=q.dot(width), q.dot(down), q.dot(palm)
   # 20° tilt about the palm's long axis preserves volume in frontal and side views.
-  return (s*(.286+a*.094*.94-c*.101*.342),.949-b*.076,.036+a*.094*.342+c*.101*.94)
- fingers=[[center(f'joint-{token}-finger-{f}-{j}') for j in range(1,5)] for f in range(1,6)]
+  return body_map((s*(.286+a*.094*.94-c*.101*.342),.949-b*.076,.036+a*.094*.342+c*.101*.94))
+ fingers=[[center(f'joint-{token}-finger-{f}-{j}',positions) for j in range(1,5)] for f in range(1,6)]
  return wrist,down,width,palm,fit,fingers
 hands={key:hand_frame(s,key) for s,key in [(1,'L'),(-1,'R')]}
+hand_selection={}
+if variant:
+    for side,key in [(1,'L'),(-1,'R')]:
+        wr,down,*_=hand_frame(side,key,mh_reference)
+        hand_selection[key]={i for g,f in mh_f if g=='body' for i,_ in f if side*mh_reference[i].x>3.7 and (mh_reference[i]-wr).dot(down)>-.14}
+
 for key,(_,_,_,_,fit,fingers) in hands.items():
  for f,chain in enumerate(fingers,1):
   parent='Hand_'+key
@@ -220,8 +267,8 @@ def tube(n,pts,rads,m,w,sides=8):
   out.append((center,u,v,*ra))
  return around(n,out,sides,lambda r,a:tuple(r[0]+r[1]*r[3]*cos(a)+r[2]*r[4]*sin(a)),m,w)
 def G(v,x,width):return exp(-((v-x)/width)**2)
-def native_surface(name,source,uv,vs,predicate,convert,weight,material=skin,winding=True):
-    fs=[f for g,f in source if (g in ('body',) or source is not mh_f) and all(predicate(vs[i]) for i,_ in f)]
+def native_surface(name,source,uv,vs,predicate,convert,weight,material=skin,winding=True,selection=None):
+    fs=[f for g,f in source if (g in ('body',) or source is not mh_f) and all((i in selection) if selection is not None else predicate(vs[i]) for i,_ in f)]
     # Remap positions independently of loop UVs: vertices are welded, islands are not.
     ids=sorted(set(i for f in fs for i,_ in f)); idx={j:i for i,j in enumerate(ids)}
     points=[convert(vs[i]) for i in ids]
@@ -239,7 +286,7 @@ def native_surface(name,source,uv,vs,predicate,convert,weight,material=skin,wind
                 edges[tuple(sorted((a,b)))].append((a,b,tex[k],tex[(k+1)%len(face)]))
         boundary=[v[0] for v in edges.values() if len(v)==1]
         ring=sorted({i for a,b,_,_ in boundary for i in (a,b)})
-        assert len(ring)==50 and max(points[i][1] for i in ring)<1.51, 'Unexpected anatomical cut boundary'
+        assert len(ring)==50 and max(points[i][1] for i in ring)<(1.56 if variant else 1.51), 'Unexpected anatomical cut boundary'
         old={i:i for i in ring}
         for t,factor in [(.46,.98),(1.,1.34)]:
             new={}
@@ -264,7 +311,7 @@ def native_surface(name,source,uv,vs,predicate,convert,weight,material=skin,wind
 def headweight(p):
     a=smooth(max(0,min(1,(p[1]-1.411)/.104)))
     return {'Head':a,'Neck':1-a}
-head,indices=native_surface('Arianna anatomical head • CC0 derivative',mh_f,mh_uv,mh_v,lambda p:p.y>5.76 and abs(p.x)<1.02,head_map,headweight)
+head,indices=native_surface('Arianna anatomical head • CC0 derivative',mh_f,mh_uv,mh_v,lambda p:p.y>5.76 and abs(p.x)<1.02,head_map,headweight,selection=head_selection if variant else None)
 # Localized skeletal gaze and an independent eyelid morph preserve the volume of the iris.
 head.name='Arianna_Head'
 head.shape_key_add(name='Basis')
@@ -340,7 +387,11 @@ for s,key in [(1,'L'),(-1,'R')]:
  # +Z is the character's anterior. Preserve the rigid eye skeleton for animated gaze.
  for li,loop in enumerate(ob.data.loops):
   x,y,z=ob.data.vertices[loop.vertex_index].co
-  ob.data.uv_layers.active.data[li].uv=(.5+(s*x-.0293)/.037,.5+(z-1.5968)/.037)
+  if variant:
+   ratio=scale/.1008
+   eye_x,eye_y,eye_z=eye_center[key]
+   ob.data.uv_layers.active.data[li].uv=(.5+(s*x-abs(eye_x)-.0005*ratio)/(.037*ratio),.5+(z-eye_y+.0006*ratio)/(.037*ratio))
+  else: ob.data.uv_layers.active.data[li].uv=(.5+(s*x-.0293)/.037,.5+(z-1.5968)/.037)
 
 # Sculpted cut follows the actual head instead of leaving an ellipsoid under oversized tubes.
 # A closed contiguous silhouette stops the cards revealing scalp when viewed from top or rear.
@@ -348,11 +399,11 @@ from mathutils.bvhtree import BVHTree
 head_index={k:i for i,k in enumerate(indices)}
 bvh=BVHTree.FromPolygons([Vector(head_map(mh_v[k])) for k in indices],
  [tuple(head_index[i] for i,_ in f) for group,f in mh_f if group=='body' and all(i in head_index for i,_ in f)])
-scalp_center=Vector((0,1.601,-.032))
+scalp_center=Vector((0,eye_center['L'][1]+.0036,eye_center['L'][2]-.0731)) if variant else Vector((0,1.601,-.032))
 def clamp(x):return min(1,max(0,x))
 def hairline(phi):
  rear=.5*(1-cos(phi))
- return .93+.78*rear+.21*max(0,sin(phi-.23))+.074*max(0,-sin(phi*2))
+ return .93+(.48 if variant_sex=='male' else .78)*rear+.21*max(0,sin(phi-.23))+.074*max(0,-sin(phi*2))
 def scalp(phi,theta,lift):
  ray=Vector((sin(theta)*sin(phi),cos(theta),sin(theta)*cos(phi)))
  pos,normal,ix,dist=bvh.ray_cast(scalp_center,ray,.24)
@@ -400,6 +451,70 @@ for layer in range(2):
     verts.append(tuple(vtx));uv.append((u,t))
   faces=[(y*cols+x,y*cols+x+1,(y+1)*cols+x+1,(y+1)*cols+x) for y in range(steps-1) for x in range(cols-1)]
   mesh(f'Swept alpha hair card {layer}-{strand:02d}',verts,faces,hairmid,'Head',uv)
+# Source-derived alternative hair styles: fully textured continuous sculpted
+# volume, with actual strand cards following the anatomical scalp. Export as
+# independent head-rigid modules, not six duplicated clothed characters.
+if hair_style==1:
+ # Shoulder-length back curtain. Front facial opening remains untouched.
+ def long_point(phi,t):
+  start=scalp(phi,1.07+.10*max(0,-cos(phi)),.007)
+  radius=.084+.012*sin(phi*3)
+  yy=1.405+.080*max(0,cos(phi))+.014*sin(phi*5)
+  end=Vector((radius*sin(phi),yy,scalp_center.z+radius*cos(phi)))
+  bend=Vector((.012*sin(phi),-.028,.014*cos(phi)))*sin(t*pi)
+  return start.lerp(end,smooth(t))+bend
+ columns=54;rows=16
+ vs=[];uv=[];fs=[]
+ for j in range(rows):
+  t=j/(rows-1)
+  for k in range(columns):
+   u=k/(columns-1);phi=.86+(2*pi-1.72)*u
+   p=long_point(phi,t)
+   vs.append(tuple(p));uv.append((u,t))
+ for j in range(rows-1):
+  for k in range(columns-1):
+   a=j*columns+k;fs.append((a,a+1,a+columns+1,a+columns))
+ mesh("Long sculpted hair curtain",vs,fs,hair,"Head",uv)
+ for layer in range(2):
+  for i in range(34):
+   phi=.90+(2*pi-1.8)*(i+.37*layer)/34
+   vv=[];uu=[];ff=[]
+   for j in range(18):
+    t=j/17
+    for k in range(4):
+     u=k/3
+     a=phi+(u-.5)*(.18+.045*layer)*max(.32,sin(pi*t)**.3)
+     p=long_point(a+.07*sin(pi*t),t)
+     p+=Vector((sin(a),0,cos(a)))*(.004+layer*.003+.003*sin(pi*u)*sin(pi*t))
+     vv.append(tuple(p));uu.append((u,t))
+   for j in range(17):
+    for k in range(3):
+     a=j*4+k;ff.append((a,a+1,a+5,a+4))
+   mesh("Long layered strand %d-%d"%(layer,i),vv,ff,hairmid,"Head",uu)
+elif hair_style==2:
+ # A small tied occipital volume with shallow directional grooves and
+ # overlapping alpha strands. Its anchor is measured on the original scalp.
+ anchor=scalp(pi,1.09,.011)
+ bun=anchor+Vector((0,.014,-.030))
+ def knot(theta,phi,offset=0.):
+  groove=1+.055*sin(phi*9+2.6*theta)+.025*sin(theta*17+phi*7)
+  return tuple(bun+Vector(((.049+offset)*sin(theta)*sin(phi)*groove,
+                           (.043+offset)*cos(theta)*groove,
+                           (.043+offset)*sin(theta)*cos(phi)*groove)))
+ around("Sculpted tied hair volume",[pi*(i+.001)/(26+.002) for i in range(27)],48,knot,hair,"Head")
+ for k in range(24):
+  phi=2*pi*k/24
+  vv=[];uu=[];ff=[]
+  for j in range(16):
+   t=j/15
+   for i in range(4):
+    u=i/3
+    a=phi+(.24*(u-.5))*max(.25,sin(pi*t)**.4)+.5*t
+    vv.append(knot(.12+2.89*t,a,.002));uu.append((u,t))
+  for j in range(15):
+   for i in range(3):
+    a=j*4+i;ff.append((a,a+1,a+5,a+4))
+  mesh("Tied directional strand "+str(k),vv,ff,hairmid,"Head",uu)
 def face_depth(x,y):
  p,n,ix,dist=bvh.ray_cast(Vector((x,y,.3)),Vector((0,0,-1)),.52)
  return p.z if p is not None else .057
@@ -409,6 +524,10 @@ for side,key in [(1,'L'),(-1,'R')]:
   t=i/27
   xx=side*(.014+.035*t)
   yy=1.612+.006*sin(pi*t)+.002*t
+  if variant:
+   ratio=scale/.1008
+   xx=side*(abs(eye_center[key][0])+(abs(xx)-.0288)*ratio)
+   yy=eye_center[key][1]+(yy-1.5974)*ratio
   zz=face_depth(xx,yy)+.00045
   endx=xx+side*.0038;endy=yy+.0018*(1-.28*t)
   endz=face_depth(endx,endy)+.00055
@@ -420,6 +539,10 @@ for side,key in [(1,'L'),(-1,'R')]:
   t=.1+.82*i/11
   xx=side*(.018+.024*t)
   yy=1.5960+.0062*sin(pi*t)
+  if variant:
+   ratio=scale/.1008
+   xx=side*(abs(eye_center[key][0])+(abs(xx)-.0288)*ratio)
+   yy=eye_center[key][1]+(yy-1.5974)*ratio
   zz=face_depth(xx,yy+.0014)+.0008
   st=len(lashverts)
   lashverts.extend([(xx-.00023,yy,zz),(xx+.00023,yy,zz),
@@ -503,7 +626,7 @@ for s,tag in [(1,'L'),(-1,'R')]:
   w0=.8*clamp(-best[4]*1.3+.24) if best[3]==0 else 0.
   return {best[1]:1-w2-w0,g[1]:w2,hand:w0} if other else {best[1]:1-w0,hand:w0}
  native_surface('Anatomical palm and articulated fingers '+tag,mh_f,mh_uv,mh_v,
-  lambda p:s*p.x>3.7 and (p-wrist).dot(down)>-.14,fit,hand_skinning,hand_skin)
+  lambda p:s*p.x>3.7 and (p-wrist).dot(down)>-.14,fit,hand_skinning,hand_skin,selection=hand_selection.get(tag) if variant else None)
  def lw(p,tag=tag):
   a=smooth(max(0,min(1,(p[1]-.479)/.145)));return {'Thigh_'+tag:a,'Shin_'+tag:1-a}
  leg=[(.081,s*.102,.010,.039,.036),(.147,s*.100,.008,.041,.038),(.278,s*.093,.001,.044,.045),(.395,s*.091,.01,.048,.047),(.548,s*.091,.025,.054,.054),(.655,s*.091,.010,.059,.061),(.773,s*.083,.0,.073,.072),(.901,s*.079,.0,.076,.079),(.960,s*.074,0,.062,.07)]
@@ -517,6 +640,13 @@ for s,tag in [(1,'L'),(-1,'R')]:
   z=.026+i*.015
   tube('Lacing '+tag+str(i),[(x-.029,.099-i*.005,z),(x,.104-i*.006,z+.002),(x+.028,.099-i*.005,z+.004)],.0024,laces,ft,8)
 loft('Trouser waistband',[(.910,0,.0,.153,.080),(.940,0,.0,.153,.081),(.969,0,.0,.147,.079)],trouser,'Pelvis',44,10)
+if variant:
+ for ob in objlist:
+  names={g.name for g in ob.vertex_groups}
+  if any(n.startswith(('Head','Eye_','Digit_','Neck')) for n in names) or ob.name.startswith('Anatomical palm'):continue
+  for vertex in ob.data.vertices:
+   x,y,z=vertex.co
+   vertex.co=co(body_map((x,z,-y)))
 # Join material/skin batches, retaining vertex groups and all assignments.
 bpy.ops.object.select_all(action='DESELECT')
 # Keep separate eyelid/eye meshes for possible morph/animation refinement later.
@@ -531,6 +661,10 @@ for m in [lip,hair,hairmid,brow,pin,coat,coat_dark,cotton,trouser,seam,shoes,rub
   for o in obs[1:]: objlist.remove(o)
   bpy.ops.object.join()
  obs[0].name=m.name
+if hair_style:
+ for ob in list(objlist):
+  if ob.data.materials[0] not in (hair,hairmid):
+   objlist.remove(ob);bpy.data.objects.remove(ob,do_unlink=True)
 bpy.ops.object.select_all(action='SELECT')
 dst.mkdir(parents=True,exist_ok=True)
 bpy.ops.export_scene.gltf(export_morph=True, export_try_sparse_sk=False, export_try_omit_sparse_sk=False, export_vertex_color='ACTIVE', filepath=str(dst/'arianna_483.glb'),export_format='GLB',export_skins=True,export_animations=False)
@@ -570,9 +704,13 @@ def share_normal_maps(path):
   name='normal_weave.png' if 'weave' in label else 'iris_front.png' if 'iris front' in label else 'scalp_grain.png' if 'scalp grain' in label else 'hair_strands.png' if 'swept strands' in label else 'facial_tones.png' if 'facial tones' in label else 'normal_skin.png'
   start=view.get('byteOffset',0)
   payload=binary[start:start+view['byteLength']]
-  shared=dst.parent/'character482_assets'/name if name.startswith('normal_') else dst/name
+  shared=(project/'src/benchmark/character482_assets'/name if name.startswith('normal_') else project/'src/benchmark/character483_assets'/name) if variant else (dst.parent/'character482_assets'/name if name.startswith('normal_') else dst/name)
+  if variant and shared.is_file() and shared.read_bytes()!=payload:shared=dst/name
+  if variant and not shared.is_file():shared=dst/name
   if name in written_textures and shared.read_bytes()!=payload: raise ValueError('Inconsistent original texture between variants '+name)
-  if name.startswith('normal_') and shared.read_bytes()==payload:
+  if variant and shared.is_file() and shared.read_bytes()==payload and shared.parent!=dst:
+   name=Path(os.path.relpath(shared,dst)).as_posix()
+  elif (not variant) and name.startswith('normal_') and shared.read_bytes()==payload:
    name='../character482_assets/'+name
   else:
    (dst/name).write_bytes(payload)

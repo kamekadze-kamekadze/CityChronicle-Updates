@@ -85,6 +85,7 @@ func spawn(parent: Node3D, profile: Dictionary, graphics) -> void:
 	actor.position = STATION
 	actor.rotation.y = 0.0
 	actor.set_meta("mobile", true)
+	if "original_street_049" in parent and parent.original_street_049.enabled():actor.set_meta("qa_professional_049",true)
 	actor.set_meta("character_pose", "")
 	var age_value: Variant = profile.get("age", 24)
 	var style: Variant = profile.get("style", profile_style(employee))

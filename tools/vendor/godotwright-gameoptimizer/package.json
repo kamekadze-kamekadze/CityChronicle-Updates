@@ -1,0 +1,61 @@
+{
+  "name": "godotwright-gameoptimizer",
+  "version": "0.5.3",
+  "mcpName": "io.github.laaielichter/godotwright-gameoptimizer",
+  "description": "Performance optimizer for Godot 4 games, built for coding agents: MCP server and CLI that audit a project without Godot, predict rendering cost across an open world, apply reversible fixes (world streaming, per-cell instancing, visibility ranges, texture memory, quality tiers, adaptive resolution) and prove each one with benchmarks and screenshot comparison.",
+  "license": "MIT",
+  "author": "laaielichter",
+  "type": "module",
+  "bin": {
+    "gameoptimizer": "bin/gameoptimizer.mjs",
+    "godotwright-gameoptimizer": "bin/gameoptimizer.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "runtime",
+    "skills",
+    "plugins",
+    "llms.txt",
+    "gameoptimizer.schema.json",
+    "AGENTS.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/run.mjs",
+    "version": "node scripts/sync-version.mjs && git add server.json plugins/gameoptimizer/.claude-plugin/plugin.json gemini-extension.json docs/index.html"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laaielichter/godotwright-gameoptimizer.git"
+  },
+  "homepage": "https://laaielichter.github.io/godotwright-gameoptimizer/",
+  "bugs": "https://github.com/laaielichter/godotwright-gameoptimizer/issues",
+  "keywords": [
+    "godot",
+    "godot4",
+    "godot-engine",
+    "gamedev",
+    "performance",
+    "optimization",
+    "open-world",
+    "world-streaming",
+    "lod",
+    "multimesh",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agent",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "benchmark",
+    "profiler",
+    "cli"
+  ]
+}

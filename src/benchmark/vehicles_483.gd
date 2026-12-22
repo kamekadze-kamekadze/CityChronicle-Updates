@@ -85,11 +85,24 @@ static func _cockpit_483(parent: Node3D, rubber: Material, vinyl: Material, allo
 	B._rounded(dash,display,Vector3(0,1.281,.437),Vector3(.194,.035,.009),.011)
 	_steering_483(dash,rubber,alloy)
 
-static func build_taxi() -> Node3D:
+static func build_taxi(is_taxi:bool=true,paint_color:Color=Color.TRANSPARENT) -> Node3D:
 	var root := TAXI.instantiate() as Node3D
 	root.name = "BenchmarkTaxi483"
-	root.set_meta("vehicle_type","taxi")
+	root.set_meta("vehicle_type","taxi" if is_taxi else "sedan")
 	root.set_meta("speed",7.5)
+	# Optional ordinary sedan in the main city: exact original GLB and
+	# cabin/wheels, shared finish design; only the taxi sign is omitted.
+	if not is_taxi and paint_color.a>0:
+		var paint_variants:Dictionary={}
+		for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+			for i in mesh.mesh.get_surface_count():
+				var material:=mesh.mesh.surface_get_material(i) as StandardMaterial3D
+				if material==null or not material.resource_name.begins_with("Taxi yellow"):continue
+				if not paint_variants.has(material):
+					var own:=material.duplicate() as StandardMaterial3D
+					own.albedo_color=paint_color
+					paint_variants[material]=own
+				mesh.set_surface_override_material(i,paint_variants[material])
 	var rubber := B._material("483 taxi soft charcoal",Color("303637"),0.8)
 	var dash := B._material("483 dark heather dashboard",Color("45494a"),0.76)
 	var alloy := B._material("483 taxi satin nickel",Color("9baab0"),0.38,0.64)
@@ -127,9 +140,10 @@ static func build_taxi() -> Node3D:
 		B._rounded(fixed,rubber,Vector3(s*0.364,0.551,0.744),Vector3(0.54,0.020,0.416),0.014)
 	V482._cushion(fixed,dash,Vector3(0,0.525,-0.059),Vector3(1.646,0.077,2.321),"Carpet tub")
 	_cockpit_483(fixed,rubber,dash,alloy,liner)
-	V482._cushion(fixed,amber,Vector3(0,1.483,-0.143),Vector3(0.459,0.138,0.248),"Taxi route marker")
-	B._label(fixed,"ТАКСИ",Vector3(0,1.499,-0.011),0.00128,Color("272c2a"))
-	B._label(fixed,"214 · ЛИПА",Vector3(0,0.599,-2.403),0.00142,Color("e1e8e5"),PI)
+	if is_taxi:
+		V482._cushion(fixed,amber,Vector3(0,1.483,-0.143),Vector3(0.459,0.138,0.248),"Taxi route marker")
+		B._label(fixed,"ТАКСИ",Vector3(0,1.499,-0.011),0.00128,Color("272c2a"))
+	B._label(fixed,"214 · ЛИПА" if is_taxi else "214",Vector3(0,0.599,-2.403),0.00142,Color("e1e8e5"),PI)
 	B._baked_set(fixed)
 	B._headlamp(root,2.36,0.69,false)
 	var beam := root.get_node("HeadlampBeam") as SpotLight3D
