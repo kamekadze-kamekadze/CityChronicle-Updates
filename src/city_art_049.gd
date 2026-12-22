@@ -13,6 +13,8 @@ const MODELS := {
 }
 const MAP := {"brick":"brick","cream":"plaster","plaster":"plaster","concrete":"concrete","stone":"concrete","oak":"wood","oak_dark":"wood","boucle":"fabric","olivecloth":"fabric","satin":"fabric","sateen":"fabric"}
 static var finish_cache := {}
+static var tire := CylinderMesh.new()
+static var hub := CylinderMesh.new()
 
 static func finish(base: StandardMaterial3D, vehicle_color: Color = Color.TRANSPARENT) -> StandardMaterial3D:
 	var key := str(base.get_instance_id()) + ":" + vehicle_color.to_html()
@@ -166,7 +168,28 @@ static func vehicle(parent:Node3D,bus:bool,taxi:bool,color:Color) -> bool:
 	# Wheel coordinates remain in the procedural traffic bounding box.
 	for child in parent.get_children():
 		if child!=model and child is MeshInstance3D: child.hide()
-	# Wheel and hub geometry share the original exteriors’ trim surface.
+	# Source wheel apertures and wheel centres are preserved in the same fitted
+	# transform as the body. No arbitrary world-space axle or radius.
+	tire.top_radius=1;tire.bottom_radius=1;tire.height=1;tire.radial_segments=16
+	hub.top_radius=1;hub.bottom_radius=1;hub.height=1;hub.radial_segments=16
+	var radius := .49 if bus else .345
+	var axle_x := 1.046 if bus else .84
+	var axle_z: Array = [-3.56,3.5] if bus else [-1.49,1.455]
+	var origin:Vector3=model.get_meta("source_origin")
+	for wheel_mesh in [tire,hub]:
+		var multi:=MultiMesh.new()
+		multi.transform_format=MultiMesh.TRANSFORM_3D
+		multi.mesh=wheel_mesh;multi.instance_count=4
+		var slot:=0
+		for x in [-axle_x,axle_x]:
+			for z in axle_z:
+				var r:float=radius if wheel_mesh==tire else radius*.62
+				var width:float=(.27 if bus else .211)+(.01 if wheel_mesh==hub else 0.0)
+				var rot:=Basis(Vector3.BACK,PI/2).scaled_local(Vector3(r,width,r))
+				multi.set_instance_transform(slot,Transform3D(rot,Vector3(x,radius,z)-origin));slot+=1
+		var mi:=MultiMeshInstance3D.new();mi.multimesh=multi
+		mi.material_override=SURFACES.surface("plastic" if wheel_mesh==tire else "metal",Color("24292c") if wheel_mesh==tire else Color("b2b7b8"))
+		model.add_child(mi)
 	if taxi:
 		var sign_mesh:=BoxMesh.new();sign_mesh.size=Vector3(.42,.14,.27)
 		var sign_node:=MeshInstance3D.new();sign_node.mesh=sign_mesh;sign_node.position=Vector3(0,1.40,0)
