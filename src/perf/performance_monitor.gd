@@ -9,7 +9,7 @@ const DISPLAY_USEC := 2000000
 const HISTORY_SIZE := 1802
 const MAX_EVENTS := 128
 const MAX_CONTEXTS := 40
-const VERSION := "0.4.8.5"
+const VERSION := "0.4.8.6"
 const SOURCES := {
 	"fps": "frames / monotonic elapsed, 1 s sliding interval (FPS)",
 	"mean_fps": "frames / monotonic elapsed by scope (FPS); min/max use individual intervals",
@@ -91,6 +91,8 @@ var _worker := Thread.new()
 var _panel
 var _journal
 var _exporter
+var _report_service
+var _timed_report: Dictionary = {}
 var _device := {}
 var _snap := {}
 var _context := {"location":"Главное меню", "phase":"menu", "profile":"", "action":"", "scene":"main", "npc_registry":176}
@@ -154,6 +156,8 @@ func _ready() -> void:
 	_device = Bench.device()
 	_device.erase("thermal")
 	_set_viewport(_root_view)
+	_report_service = load("res://perf/report_service_0486.gd").new()
+	_report_service.setup()
 	if ResourceLoader.exists("res://perf/performance_panel.gd"):
 		_panel = load("res://perf/performance_panel.gd").new()
 		add_child(_panel)
@@ -238,10 +242,14 @@ func _exit_tree() -> void:
 	if active != self: return
 	active = null
 	if _worker.is_started(): _worker.wait_to_finish()
+	if _report_service != null: _report_service.finish()
 	_finish_event(true)
 	_complete_windows(true)
 	_commit_scopes()
-	if _journal != null: _journal.finish(report() if frame.frames > 0 else {})
+	if _journal != null:
+		var final_report := report() if frame.frames > 0 else {}
+		if not final_report.is_empty(): final_report.finalized = true
+		_journal.finish(final_report)
 
 func _process(_dt: float) -> void:
 	if background: return
@@ -254,6 +262,7 @@ func _process(_dt: float) -> void:
 		_poll(now)
 		_next_poll = now + POLL_USEC
 		if _journal != null: _journal.pump()
+		if _report_service != null: _report_service.pump()
 	_scope_frame.fill(0)
 	if elapsed >= _next_checkpoint:
 		_next_checkpoint = elapsed + 30.0
@@ -579,6 +588,7 @@ func _report_events() -> Array[Dictionary]:
 	return events
 
 func report() -> Dictionary:
+	_commit_scopes()
 	var locations: Array[Dictionary] = []
 	for key in _contexts:
 		var s: Dictionary = _contexts[key]
@@ -592,12 +602,16 @@ func report() -> Dictionary:
 		locations.append(row)
 	locations.sort_custom(func(a: Dictionary,b: Dictionary): return a.stutters > b.stutters)
 	var output := {"schema":1,"session_id":_session_id,"started_at":_started_at,"version":VERSION,
-		"version_code":76,"duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
+		"version_code":77,"finalized":false,"ended_at":Time.get_datetime_string_from_system(true)+"Z","duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
 		"sources":SOURCES,"device":_device.duplicate(),"event_count":_stutters,"dropped_events":_dropped_events,
 		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
 		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":OS.get_name() == "Android" and not _headless}
+	var scene: Node = get_tree().current_scene if is_inside_tree() else null
+	if is_instance_valid(scene) and scene.has_method("performance_benchmark_report"):
+		var result: Dictionary = scene.performance_benchmark_report()
+		if not result.is_empty(): output.benchmark = result
 	return output
 
 func _checkpoint() -> void:
@@ -609,8 +623,10 @@ func _checkpoint() -> void:
 func history() -> Array:
 	return _journal.history() if _journal != null else []
 
-func clear_history() -> void:
-	if _journal != null and _journal.clear() != OK: return
+func clear_history() -> bool:
+	if _report_service != null and _report_service.clear() != OK: return false
+	_timed_report = {}
+	if _journal != null and _journal.clear() != OK: return false
 	_manual_duration = 0
 	_manual_points.clear()
 	_manual_result = ""
@@ -660,7 +676,63 @@ func clear_history() -> void:
 	_observer_max = 0
 	for k in _peaks: _peaks[k] = 0
 	_snap.clear()
+	return true
 
+
+# Public UI uses one asynchronously generated HTML file. Journal JSON remains internal.
+func report_sessions() -> Array:
+	var rows: Array = []
+	if not _timed_report.is_empty():
+		rows.append({"session_id":"timed","started_at":_timed_report.started_at,"version":VERSION,
+			"duration_seconds":_timed_report.duration_seconds,"summary":_timed_report.summary,"stutters":_timed_report.event_count})
+	for row in history():
+		if str(row.get("session_id")) != _session_id:
+			rows.append(row)
+	return rows
+
+func request_html_report(session_id: String = "current") -> bool:
+	if _report_service == null or _report_service.status().get("busy",false): return false
+	var start := Time.get_ticks_usec()
+	if session_id == "current":
+		var data := report()
+		data.export_snapshot_ms = (Time.get_ticks_usec()-start)/1000.0
+		_tag_export()
+		return _report_service.request(data)
+	if session_id == "timed":
+		if _timed_report.is_empty(): return false
+		_tag_export()
+		return _report_service.request(_timed_report)
+	var rows := report_sessions()
+	if session_id == "last":
+		for row in rows:
+			if row.session_id != "timed":
+				session_id = row.session_id
+				break
+	if _journal == null: return false
+	for row in rows:
+		if row.session_id == session_id and session_id != "timed":
+			# The journal owns validated IDs; disk read is on the report worker.
+			_tag_export()
+			return _report_service.request({},_journal.session_path(session_id))
+	return false
+
+func report_status() -> Dictionary:
+	return _report_service.status() if _report_service != null else {}
+
+func request_save_report() -> bool:
+	return _report_service != null and _report_service.save_public()
+
+func open_html_report() -> bool:
+	return _report_service != null and _report_service.open()
+
+func share_html_report() -> bool:
+	return _report_service != null and _report_service.share()
+
+func report_history() -> Array:
+	return _report_service.history() if _report_service != null else []
+
+func select_html_report(path: String) -> bool:
+	return _report_service != null and _report_service.select(path)
 
 func report_json() -> String:
 	_tag_export()
@@ -717,6 +789,7 @@ func _finish_duration(note: String) -> void:
 		if float(event.t) >= _manual_start: timed_events.append(event)
 	data.session_id = _session_id + "-sample" # manual export is not a journal entry
 	data.started_at = _manual_started_at
+	data.finalized = true
 	data.duration_seconds = maxf(0.0, elapsed - _manual_start)
 	data.series = _manual_points
 	data.summary = _manual_histogram.summary()
@@ -728,6 +801,7 @@ func _finish_duration(note: String) -> void:
 	data.erase("steady_summary")
 	data.erase("threshold_counts")
 	data.series_stride = 2
+	data.series_resolution_sec = 1.0
 	data.timeline_offset = _manual_start
 	for i in data.series.size():
 		var entry: Dictionary = data.series[i].duplicate()
@@ -741,9 +815,10 @@ func _finish_duration(note: String) -> void:
 		for point in event.stamps: point.t -= _manual_start
 		data.events[i] = event
 	_manual_points = []
-	_tag_export()
-	var path: String = _exporter.save_report(data,"json") if _exporter != null else ""
-	_manual_result = note + (" JSON: " + path.get_file() if not path.is_empty() else " Не удалось сохранить JSON.")
+	_timed_report = data
+	_manual_result = note + " Выберите завершённый замер для создания HTML."
+	if request_html_report("timed"):
+		_manual_result = note + " Формируется HTML-отчёт."
 
 func settings_open() -> bool:
 	return is_instance_valid(_panel) and _panel.settings_open()

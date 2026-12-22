@@ -77,6 +77,7 @@ var isolated_run := false
 var last_measure_second := -1
 var last_monitor := 0.0
 var last_report := {}
+var normalized_report := {}
 var stages: Array = []
 var run_initial := {}
 var load_counts := {"house":1,"bus":1,"actor":1}
@@ -296,7 +297,7 @@ func _make_ui():
 			input_points.clear()
 			Telemetry.active.open_settings())
 	_button(more,"Данные телефона",_show_device)
-	_button(more,"Копировать JSON",_copy_report)
+	_button(more,"HTML-отчёт",_open_report_panel)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_color_override("font_color",Color("e5dfcb"))
 	bar.add_child(note)
@@ -848,12 +849,42 @@ func _show_device():
 	dialog.visibility_changed.connect(func(): if not dialog.visible: dialog.queue_free())
 	dialog.popup_centered(Vector2i(430,330))
 
-func _copy_report():
-	if last_report.is_empty():
-		note.text = "Сначала завершите тест."
-		return
-	DisplayServer.clipboard_set(JSON.stringify(last_report))
-	note.text = "JSON скопирован. Вставьте его сюда в чат."
+func _open_report_panel():
+	if is_instance_valid(Telemetry.active):
+		input_points.clear()
+		Telemetry.active.open_settings()
+	else:
+		note.text = "Глобальный мониторинг недоступен."
+
+func _normalized_benchmark_stats(data: Dictionary) -> Dictionary:
+	return {"samples":data.get("samples"),"mean_fps":data.get("fps"),"low_1":data.get("one_pct_low"),
+		"mean_frame_ms":data.get("mean_ms"),"p95":data.get("p95_ms"),"p99":data.get("p99_ms")}
+
+func performance_benchmark_report() -> Dictionary:
+	if last_report.is_empty(): return {}
+	if not normalized_report.is_empty(): return normalized_report
+	# Separate benchmark result; the main-session histogram retains loading and transitions.
+	var series: Array = []
+	for value in last_report.get("series",[]):
+		var point: Dictionary = value.duplicate()
+		point.t = point.get("second")
+		point.draw_calls = point.get("draws")
+		point.available_memory_bytes = point.get("memory_available_bytes")
+		point.location = point.get("target")
+		series.append(point)
+	var locations: Array = []
+	for key in last_report.get("per_stage",{}):
+		var row: Dictionary = last_report.per_stage[key]
+		var result := _normalized_benchmark_stats(row.get("stats",{}))
+		result.location = row.get("name")
+		result.profile = row.get("profile")
+		result.phase = "benchmark"
+		result.model = row.get("model")
+		result.warmup_max_frame_ms = row.get("warmup_max_frame_ms")
+		result.camera_switch_cpu_ms = row.get("camera_switch_cpu_ms")
+		locations.append(result)
+	normalized_report = {"duration_seconds":last_report.get("duration_sec"),"state":last_report.get("state"),"summary":_normalized_benchmark_stats(last_report.get("measures",{})),"locations":locations,"series":series,"device":last_report.get("render",{}),"stepped_gpu":last_report.get("stepped_gpu"),"sample_limit":last_report.get("sample_limit"),"route":last_report.get("route",[]),"plan":last_report.get("plan",{})}
+	return normalized_report
 
 func is_benchmark_running() -> bool: return run_started >= 0.0
 
@@ -889,6 +920,7 @@ func _finish(status: String):
 	var results := Bench.statistics(measured)
 	_flush_stage()
 	var limit_run := is_limits
+	normalized_report = {}
 	last_report = {"test":"CityChronicle Graphics Revolution 0.4.8.3","per_stage":stage_results.duplicate(true),"stepped_gpu":limit_run,"state":status,
 		"duration_sec":lab_clock-run_started,"plan":plan,"route":stages.duplicate(), "render":diag.duplicate(),
 		"measures":results,"series":snapshots.duplicate(),"sample_limit":Bench.MAX_SAMPLES}
@@ -906,7 +938,7 @@ func _finish(status: String):
 	var error := Bench.save_report(REPORT_PATH,last_report)
 	if plan.has("lamp"): interior_lamps = plan.lamp
 	if plan.has("start_scene"): set_target(plan.start_scene); _time(plan.start_time)
-	note.text = "Тест %s. %s" % [status, "Можно скопировать JSON." if error == OK else "Запись файла недоступна; JSON можно скопировать."]
+	note.text = "Тест %s. %s" % [status, "Откройте «HTML-отчёт» для сохранения и отправки." if error == OK else "Внутренняя запись недоступна; HTML можно сформировать в текущем сеансе."]
 
 func _animate(seconds: float, stage_time: float):
 	var moving := animation and (scene_name == "street" or scene_name in ["bus","taxi"] and is_benchmark_running())

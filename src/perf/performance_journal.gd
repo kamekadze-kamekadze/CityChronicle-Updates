@@ -88,6 +88,9 @@ func history() -> Array[Dictionary]:
 	result.sort_custom(_newest_first)
 	return result
 
+func session_path(session_id: String) -> String:
+	return _dir.path_join(session_id + ".json") if not _dir.is_empty() and _valid_id(session_id) else ""
+
 func load_session(session_id: String) -> Dictionary:
 	if _dir.is_empty() or not _valid_id(session_id):
 		return {}
@@ -185,7 +188,7 @@ static func _newest_first(a: Dictionary, b: Dictionary) -> bool:
 
 static func _metadata(report: Dictionary) -> Dictionary:
 	var data := {"session_id": report.session_id, "started_at": report.get("started_at", ""),
-		"version": report.get("version", ""), "duration_seconds": report.get("duration_seconds", 0),
+		"version": report.get("version", ""), "finalized":report.get("finalized"), "duration_seconds": report.get("duration_seconds", 0),
 		"stutters": report.get("event_count", report.get("events", []).size()), "summary": {}}
 	var summary: Variant = report.get("summary", {})
 	if summary is Dictionary:

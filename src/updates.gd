@@ -1,8 +1,10 @@
 extends VBoxContainer
 
+const AndroidGate = preload("res://perf/android_bridge_gate.gd")
+
 const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicle-Updates/main/"
-const CODE = 76
-const VERSION = "0.4.8.5"
+const CODE = 77
+const VERSION = "0.4.8.6"
 const APK = "user://CityChronicle-update.apk"
 var report = Label.new()
 var action = Button.new()
@@ -117,6 +119,13 @@ func _process(_dt):
 func install():
 	manual.show()
 	report.text = "Если нет окна, скачайте через браузер"
+	if not AndroidGate.mutex.try_lock():
+		report.text = "Хранилище Android занято. Повторите установку."
+		return
+	_install_locked()
+	AndroidGate.mutex.unlock()
+
+func _install_locked():
 	if not Engine.has_singleton("AndroidRuntime"): return
 	var runtime = Engine.get_singleton("AndroidRuntime")
 	var activity = runtime.getActivity()
@@ -136,6 +145,5 @@ func install():
 	view.setAction("android.intent.action.VIEW")
 	view.setDataAndType(uri, "application/vnd.android.package-archive")
 	view.addFlags(1)
-	var launch = func(): activity.startActivity(view)
-	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(launch))
-	report.text = "Подтвердите установку в Android"
+	if AndroidGate.queue_intent_locked(runtime, activity, view) == OK:
+		report.text = "Подтвердите установку в Android"
