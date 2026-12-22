@@ -614,9 +614,15 @@ func _recent_points(from: float, to: float) -> Array[Dictionary]:
 func graph_points(seconds: int) -> Array[Dictionary]:
 	if seconds <= 0: return _series.duplicate()
 	var result: Array[Dictionary] = []
-	for k in _recent_count:
+	# Recent entries are time ordered. Short graph windows must not scan
+	# all 1802 samples from a long session on every HUD update.
+	var from := elapsed-seconds
+	for k in range(_recent_count - 1, -1, -1):
 		var i := posmod(_recent_head - _recent_count + k, HISTORY_SIZE)
-		if float(_recent[i].t) >= elapsed-seconds: result.append(_recent[i])
+		var point: Dictionary = _recent[i]
+		if float(point.t) < from: break
+		result.append(point)
+	result.reverse()
 	return result
 
 func snapshot() -> Dictionary:
