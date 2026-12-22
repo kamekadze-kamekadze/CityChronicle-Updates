@@ -29,3 +29,20 @@ Repeated matched runs, render/memory attribution and Android PSS; day/other prof
 
 ## Six profile matrix
 All six profiles on GL Compatibility and Mobile Vulkan, daylight minute 720 and night minute 1320: 24 rendered scenarios, 18 samples each (432 measured frames), 12 warmup frames each, actual PNG screenshots. All 24 capture cases completed with no error reported by Godot; runner exit 127 followed completion because its on-disk shell file was edited during execution (not a rendering failure). This is a smoke matrix of the combined experimental variant, not a performance acceptance suite, and no before/after close-up parity is implied. Raw arrays: [render_profile_matrix_049.json](evidence/render_profile_matrix_049.json).
+
+## Live route smoke (combined trial, Mobile Medium)
+All nine phases completed, LIVE_ROUTE_DONE errors=[]. Actual simulation processing enabled, synthetic host commands, 176 residents throughout, no user save. Walk target remained in square; this is not a verified long street route. Café, market, rent apartment, porch, re-enter apartment, return to porch, autosave completed. No physical Android, no valid baseline comparison yet.
+
+| Phase | Location | Frames | Mean ms | PSS MiB | Autosaves completed |
+|---|---|---:|---:|---:|---:|
+| apartment | home | 48 | 230.73 | 2205.95 | 6 |
+| autosave | porch | 36 | 125.74 | 2245.48 | 11 |
+| cafe | cafe | 36 | 145.91 | 2082.82 | 3 |
+| exit_again | porch | 36 | 132.71 | 2245.43 | 9 |
+| exit_apartment | porch | 36 | 137.15 | 2205.93 | 7 |
+| reenter_apartment | home | 36 | 185.54 | 2249.55 | 8 |
+| shop | market | 68 | 163.88 | 2089.22 | 5 |
+| square | square | 36 | 152.03 | 2081.27 | 1 |
+| walk_street | square | 36 | 138.12 | 2082.61 | 2 |
+
+Raw arrays: [live_route_combined_049.json](evidence/live_route_combined_049.json). No claim of absence of leaks; short run and no matched old-version route yet.
