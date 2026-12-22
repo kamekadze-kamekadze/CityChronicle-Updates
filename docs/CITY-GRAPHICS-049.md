@@ -32,3 +32,27 @@ Owner supplied the universal HTML after the candidate. Extracted embedded retain
 - Added revision-scoped bounded cache of scalar route-duration estimates separate from 768 geometry routes. Max 4096 entries; unavailable routes invalidate on grid change. No route geometry, resident schedule, save or network protocol changes. Two serial headless 384-tick simulations, 176 residents, same exact state SHA-256 in all four runs. Measured total 7045→6197 ms and 7274→6477 ms; AI P95 33.01→30.34 ms and 34.08→30.48 ms. Forced-geometry-eviction test is synthetic, not physical FPS.
 - Added sampled game minute of day and lighting factor to main and lab HTML. Mixed lighting aggregates are marked unavailable, not attributed to the wrong time. Added up to 2048 compact event summaries so early causes survive the 128 full-window rotation. Full window count invariants unchanged; timed slice rebase and lower bound when compact cap is exceeded. Test 497 synthetic events: all 497 IDs retained (128 detailed, 369 compact); independent review corrections checked. Historical payloads still read.
 - Core tests: navigation, blocked-route recovery, 3 nights 176 residents, NPC alternatives, scalar cache invalidation, timed/archive HTML, old report regression, actual integrated report workflow all PASS. This does not solve 0.4.9 nighttime rendering gate or avoid heavy snapshot copy; no physical performance gain claimed. Public main and updater stay on 0.4.8.6 until readiness.
+
+## Night investigation (structural probe, not rendered frame timing)
+Added `tests/night_scene_stats_049.gd` and extended `tests/capture_city_049.gd` for a reproducible isolated camera, Medium/Ultra presets, adjustable warm-up and sample counts, optional uncapped benchmark (explicit settings are recorded), and a single selected scenario. Original defaults remain intact. No production scene, graphics profile or save system was changed.
+
+Godot 4.7.2 headless, same fresh synthetic world, 176 NPC, same fixed camera (10,9,13) toward (0,1,0), FOV 46°, viewport 960×540, day 720 and night 1320. Both source checkouts loaded successfully; settings for each respective preset exactly matched. Conservative AABB/frustum counts include entire intersecting MultiMesh batches, don't implement renderer occlusion/visibility ranges, and do not measure draw calls, illuminated pixels, FPS or GPU time. They are upper-bound structural indicators.
+
+| Night structural count | 0.4.8.6 | 0.4.9 |
+|---|---:|---:|
+| Potential geometry nodes | 163 | 187 |
+| Potential mesh surfaces | 243 | 271 |
+| Potential triangles (including instancing) | 338830 | 383348 |
+| Potential shadow-casting triangles | 94512 | 104366 |
+| Medium lamps | 2 | 2 |
+| Medium overlapping mesh-surface/light pairs | 34 | 40 |
+| Medium overlapping triangle/light pairs | 49864 | 56576 |
+| Ultra lamps | 4 | 4 |
+| Ultra overlapping mesh-surface/light pairs | 71 | 103 |
+| Ultra overlapping triangle/light pairs | 98252 | 134780 |
+
+These establish additional geometric/light-intersection work in equal presets, not the exact cause of a frame regression. In Medium the new bus contributes six surface/light pairs, while Ultra's new house, taxi and bus contribute 38 combined. All configured active point lamps have shadows disabled in both versions. Investigate grouping/surface costs and illumination in a rendered test, not by blindly removing lights. Day/night share the same geometry in this fixed scene.
+
+Current cloud executor has no physical GPU and denied creation of a local Unix display socket even for an isolated Xvfb test; Godot Mobile Vulkan could not initialize a display, so no new FPS measurements or screenshots were produced. The attached Windows machine had only about 1.1 GiB free RAM at the check, insufficient for safely loading both heavy test builds without disturbing the owner; no game was started on it. Night performance remains an open release gate. No APK or updater has been changed on public main.
+
+Reproduction: use freshly isolated profile directories for both checkouts, run the same script from the candidate against each project, on the same renderer/device. For structural only, set `XDG_DATA_HOME` to a new path containing `cc049-structural`, `CC049_STRUCTURAL` to an absolute JSON filename, then use Godot `--headless --path <project>/src --script <candidate>/tests/night_scene_stats_049.gd`. For actual frame-time measurement use a real graphics display, `CC049_CAPTURE` unique absolute directory, `CC049_CASE=night`, `CC049_PROFILE=medium` or `ultra`, `CC049_WARMUP=120`, `CC049_SAMPLES=240`, `CC049_UNCAPPED=1`, `--resolution 960x540 --rendering-method mobile` (also repeat Compatibility). Keep both shader/cache states and test order comparable; repeat reversed order. In headless the capture script correctly refuses to produce images.
