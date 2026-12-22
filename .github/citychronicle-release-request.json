@@ -1,1 +1,6 @@
-{"mode":"release","commit":"058a6948ada7d6cfc96ec12c7d6c95324e3aa00b","version":"0.4.9.3","code":81}
+{
+  "mode": "verify",
+  "commit": "390e6a997900ae4be9466cf609e257a6885fbf0b",
+  "version": "0.4.9.4",
+  "code": 82
+}
