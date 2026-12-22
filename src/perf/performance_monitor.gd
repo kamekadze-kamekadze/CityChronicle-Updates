@@ -485,7 +485,7 @@ func _poll(now: int) -> void:
 		"physics_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)),
 		"scope_us":scopes,"markers":markers}
 	_frame_interval_peak = 0.0
-	for k in ["presentation_goal_hits","presentation_goal_misses","presentation_goal_entries","legacy_models_retired","legacy_glow_retired","npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
+	for k in ["route_catalog_hits","route_catalog_active","npc_budget_deferred","npc_creation_spent_usec","presentation_goal_hits","presentation_goal_misses","presentation_goal_entries","legacy_models_retired","legacy_glow_retired","npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
 		point[k] = ctx.get(k)
 	if ctx.get("adaptive_render") is Dictionary:
 		var adaptation: Dictionary = ctx.adaptive_render
