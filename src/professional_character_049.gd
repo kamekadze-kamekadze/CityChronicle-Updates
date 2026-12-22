@@ -16,6 +16,10 @@ static var variant_motions:Dictionary={}
 static var atlas_textures:Dictionary={}
 static var footwear_meshes:Dictionary={}
 static var hair_templates:Dictionary={}
+# Resources and animation libraries are immutable imported assets. Validate once
+# per actual resource pair; wardrobe/skin shaping never changes the rig paths.
+const MOTION_VALIDATION_LIMIT := 16
+static var validated_motion_pairs:Dictionary={}
 
 ## Do not silently give every resident the same face, sex or costume.
 ## These are deliberately narrow validation cases, not a public policy.
@@ -289,12 +293,16 @@ static func create(lod: int, look: Dictionary, shadowed: bool, packed_far:=false
 	shape_footwear(model,rig,look)
 	# The library was generated against the full model. Check every track
 	# path before allowing either LOD to animate with that shared library.
-	for name in CLIPS:
-		var anim := library.get_animation(name)
-		for track in anim.get_track_count():
-			var path := anim.track_get_path(track)
-			if path.get_subname_count()!=1 or model.get_node_or_null(NodePath(path.get_concatenated_names()))!=rig or rig.find_bone(path.get_subname(0))<0:
-				model.free();return null
+	var validation_key := "%d/%d" % [resource.get_instance_id(),library.get_instance_id()]
+	if not validated_motion_pairs.has(validation_key):
+		for name in CLIPS:
+			var anim := library.get_animation(name)
+			for track in anim.get_track_count():
+				var path := anim.track_get_path(track)
+				if path.get_subname_count()!=1 or model.get_node_or_null(NodePath(path.get_concatenated_names()))!=rig or rig.find_bone(path.get_subname(0))<0:
+					model.free();return null
+		if validated_motion_pairs.size()>=MOTION_VALIDATION_LIMIT:validated_motion_pairs.erase(validated_motion_pairs.keys().front())
+		validated_motion_pairs[validation_key]=true
 	var player := AnimationPlayer.new()
 	player.name="ProfessionalMotion049"
 	player.root_node=NodePath("..")
