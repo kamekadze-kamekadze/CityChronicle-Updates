@@ -1,10 +1,9 @@
 {
   "tree": {
-    "vertices": 2152,
+    "vertices": 4654,
     "triangles": 2476,
-    "batches": 4,
-    "materials": 4,
-    "bytes": 168152
+    "batches": 2,
+    "bytes": 231932
   },
   "sofa": {
     "vertices": 3204,
@@ -41,15 +40,15 @@
     "bytes": 756412
   },
   "taxi": {
-    "vertices": 3402,
-    "triangles": 4815,
+    "vertices": 3658,
+    "triangles": 5295,
     "batches": 1,
-    "bytes": 184856
+    "bytes": 221516
   },
   "bus": {
-    "vertices": 2414,
-    "triangles": 3356,
+    "vertices": 2670,
+    "triangles": 3836,
     "batches": 1,
-    "bytes": 130820
+    "bytes": 167476
   }
 }

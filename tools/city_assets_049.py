@@ -88,6 +88,26 @@ def export_imported(name):
     meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
     stats[name]={"vertices":sum(len(o.data.vertices) for o in meshes),"triangles":sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in meshes),"batches":len(meshes),"bytes":(OUT/(name+".glb")).stat().st_size}
 export_imported("house_upper")
+# Keep bark separate for visual culling; merge the three foliage tones using
+# vertex colors so each cluster only adds two draws rather than four.
+clean()
+bpy.ops.import_scene.gltf(filepath=str(OUT/"tree.glb"))
+leaves=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.startswith("TreeLeaves")]
+leaf_mat=bpy.data.materials.new("City tree leaf palette");leaf_mat.use_nodes=True
+leaf_sh=leaf_mat.node_tree.nodes.get("Principled BSDF");leaf_sh.inputs["Roughness"].default_value=.91
+leaf_vc=leaf_mat.node_tree.nodes.new("ShaderNodeVertexColor");leaf_vc.layer_name="Color"
+leaf_mat.node_tree.links.new(leaf_vc.outputs["Color"],leaf_sh.inputs["Base Color"])
+for o in leaves:
+    old=o.data.materials[0]
+    base=next((n for n in old.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
+    c=tuple(base.inputs["Base Color"].default_value)
+    vc=o.data.color_attributes.new(name="Color",type="FLOAT_COLOR",domain="CORNER")
+    for loop in vc.data:loop.color=(c[0],c[1],c[2],1)
+    o.data.materials.clear();o.data.materials.append(leaf_mat)
+bpy.ops.object.select_all(action="DESELECT")
+for o in leaves:o.select_set(True);bpy.context.view_layer.objects.active=o
+bpy.ops.object.join();bpy.context.object.name="TreeLeavesPalette"
+export_imported("tree")
 # Reduced static exterior meshes with one opaque trim material, the
 # original body paint, and correctly opaque glazed panels. Keep source archived.
 for name in ("taxi","bus"):
@@ -126,5 +146,26 @@ for name in ("taxi","bus"):
     for p,i in zip(o.data.polygons,indices):p.material_index=i
     mod=o.modifiers.new("City exterior LOD","DECIMATE");mod.ratio=.22
     bpy.ops.object.modifier_apply(modifier=mod.name)
+    # Join source-coordinate tires and hubs into the same opaque trim
+    # surface, preserving wheel apertures and reducing per-vehicle draw calls.
+    shell=o
+    r=.49 if name=="bus" else .345
+    wx=1.046 if name=="bus" else .84
+    zs=(-3.56,3.5) if name=="bus" else (-1.49,1.455)
+    width=.27 if name=="bus" else .211
+    wheels=[]
+    for xx in (-wx,wx):
+        for zz in zs:
+            for rr,ww,c in [(r,width,(.028,.033,.037,1)),(r*.62,width+.01,(.40,.43,.45,1))]:
+                bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=rr,depth=ww,location=(xx,-zz,r),rotation=(0,math.pi/2,0))
+                wheel=bpy.context.object
+                wheel.data.materials.append(trim)
+                col=wheel.data.color_attributes.new(name="Color",type="FLOAT_COLOR",domain="CORNER")
+                for loop in col.data:loop.color=c
+                wheels.append(wheel)
+    bpy.ops.object.select_all(action="DESELECT")
+    shell.select_set(True);bpy.context.view_layer.objects.active=shell
+    for wheel in wheels:wheel.select_set(True)
+    bpy.ops.object.join()
     export_imported(name)
 (OUT/"geometry.json").write_text(json.dumps(stats,indent=2)+"\n")
