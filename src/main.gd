@@ -2790,31 +2790,51 @@ func performance_context() -> Dictionary:
 		var agents: Dictionary = host_server.world.get("npc_047",{}).get("agents",{})
 		ctx.npc_active = agents.size()
 		var routes := 0
+		var at_home := 0
+		var asleep := 0
+		var working := 0
+		var outside := 0
 		for a in agents.values():
-			if a is Dictionary and a.get("phase") == "travel": routes += 1
+			if not a is Dictionary: continue
+			var traveling: bool = a.get("phase") == "travel"
+			var sheltered: bool = bool(a.get("is_inside",false)) and not traveling
+			if traveling: routes += 1
+			if not sheltered: outside += 1
+			if sheltered and a.get("place") == a.get("home"): at_home += 1
+			if not traveling and a.get("task") == "sleep": asleep += 1
+			if not traveling and a.get("task") == "work": working += 1
 		ctx.npc_navigation = routes
+		ctx.npc_home = at_home
+		ctx.npc_sleep = asleep
+		ctx.npc_work = working
+		ctx.npc_outside = outside
 	else:
 		ctx.npc_active = null # client only receives nearby public rows
 		ctx.npc_navigation = null
-		ctx.npc_simplified = null
 	var named_visible := 0
 	var named_animated := 0
-	var named_detailed := 0
 	if not indoors:
 		for walker in boulevard.walkers:
 			if not is_instance_valid(walker) or not walker.is_visible_in_tree(): continue
 			named_visible += 1
 			var visual = walker.get_node_or_null("CharacterVisual")
-			if is_instance_valid(visual) and visual.has_modern_model(): named_detailed += 1
 			if is_instance_valid(visual) and is_instance_valid(visual.animation) and visual.animation.is_playing():
 				named_animated += 1
 	ctx.npc_visible = 0 if indoors else crowd.visible_ids.size() + named_visible
 	ctx.npc_animated = 0 if indoors else crowd.active_pose_count + named_animated
 	ctx.npc_named_visible = named_visible
 	ctx.npc_decorative_visible = 0 # no decorative walkers are included here
-	ctx.npc_batched_visible = 0 if indoors else maxi(0, crowd.visible_ids.size() - crowd.modern.size())
-	if host_server:
-		ctx.npc_simplified = maxi(0,ctx.npc_active - (0 if indoors else crowd.modern.size() + named_detailed))
+	# The visual batch is not the complement of the logical population.
+	# Sleeping and off-screen residents have no submitted street model.
+	var batched: int = 0 if indoors else (crowd.cursor if crowd.lanes.is_empty() else crowd.lane_count)
+	ctx.npc_batched_visible = batched
+	ctx.npc_simplified = batched
+	ctx.npc_nearby = 0 if indoors else crowd.nearby.size() + crowd.named_rows.size()
+	ctx.npc_pooled = crowd.retained.size()
+	ctx.npc_pending_visual = 0 if indoors else crowd.professional_pending
+	ctx.npc_prewarm_failed = crowd.prewarm_failed.size()
+	# No authoritative resident vehicle-occupancy/occlusion counter exists.
+	ctx.npc_in_transport = null
 	if original_entry_gate_049.active:
 		ctx.phase=original_entry_gate_049.phase
 		ctx.location="Подготовка жителей" if ctx.phase=="loading" else "Переход"
