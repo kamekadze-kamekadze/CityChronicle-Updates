@@ -2563,6 +2563,10 @@ func performance_context() -> Dictionary:
 		ctx.phase = "loading"
 		return ctx
 	ctx.phase = "play"
+	# Use only the clock actually applied to district lighting.
+	if district.clock >= 0:
+		ctx.game_minute_of_day = posmod(int(district.clock),1440)
+		ctx.night_factor = SkyLight.sample(int(district.clock),0.0).night
 	var place := str(me.get("place",""))
 	var label: Array = City.PLACES.get(place, [])
 	ctx.location = str(label[0]) if not label.is_empty() else "Улицы"

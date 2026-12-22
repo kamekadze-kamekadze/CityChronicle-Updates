@@ -1147,4 +1147,4 @@ func _notification(what: int):
 
 func performance_context() -> Dictionary:
 	var label: String = {"street":"Улица","house":"Жилой дом","cafe":"Кофейня","bus":"Автобус","taxi":"Такси","actor":"Персонаж","apartment":"Квартира"}.get(_target_asset(scene_name),"Тестовая сцена")
-	return {"location":"Лаборатория: " + label,"phase":"play","profile":["minimum","low","medium","high","ultra","extreme"][clampi(preset,0,5)],"action":"Фоторежим" if photo_mode else "Графический тест" if is_benchmark_running() else "","scene":"benchmark","hide_hud":photo_mode or capturing,"npc_registry":176}
+	return {"location":"Лаборатория: " + label,"phase":"play","profile":["minimum","low","medium","high","ultra","extreme"][clampi(preset,0,5)],"action":"Фоторежим" if photo_mode else "Графический тест" if is_benchmark_running() else "","scene":"benchmark","game_minute_of_day":HOURS[selected_clock],"night_factor":Lighting.sample(HOURS[selected_clock],0.23).night,"hide_hud":photo_mode or capturing,"npc_registry":176}

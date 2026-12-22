@@ -7,6 +7,9 @@ const Capacity = preload("res://npc_capacity_0471.gd")
 const Posture = preload("res://npc_posture_047.gd")
 const NpcHousing = preload("res://npc_housing_047.gd")
 const CACHE_LIMIT := 768
+# Estimates frequently outlive evicted geometry. Integers are cheap compared
+# with all cell/corner arrays; keep a separately bounded revision-scoped cache.
+const DURATION_CACHE_LIMIT := 4096
 const MAX_ROWS := 32
 const VISIBLE_RADIUS := 30.0
 const GAME_MINUTES_PER_SECOND := 0.8
@@ -26,6 +29,8 @@ const TASKS := {
 }
 var cache: Dictionary = {}
 var route_keys: Array[Vector4i] = []
+var duration_cache: Dictionary = {}
+var duration_keys: Array[Vector4i] = []
 var entrances: Dictionary = {}
 var active_grid: AStarGrid2D
 var active_revision := -1
@@ -36,6 +41,8 @@ func reset_for(roads) -> void:
 	active_revision = roads.revision
 	cache.clear()
 	route_keys.clear()
+	duration_cache.clear()
+	duration_keys.clear()
 	entrances.clear()
 
 static func accommodation(place: String, room: int) -> Vector2:
@@ -104,6 +111,9 @@ func _route_profiled(from: String, target: String, roads, id := 0, from_room := 
 	var a = entrance(from,roads,id,from_room,from_slot if from_slot < 24 else -1)
 	var b = entrance(target,roads,id,to_room,to_slot if to_slot < 24 else -1)
 	if a == null or b == null: return {}
+	return _route_cells(a,b)
+
+func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
 	# Plans that map to the same walkable cells share the route. Walking is
 	# symmetric on this unweighted grid, so a known return path needs no A*.
 	var key := Vector4i(a.x,a.y,b.x,b.y)
@@ -124,9 +134,24 @@ func _route_profiled(from: String, target: String, roads, id := 0, from_room := 
 	return result
 
 func duration(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> int:
-	var info := route(from,target,roads,id,from_room,to_room,from_slot,to_slot)
-	if info.is_empty(): return -1
-	return maxi(1,ceili(float(info.distance)/METERS_PER_MINUTE))
+	var perf_started := Telemetry.span_start()
+	var result := _duration_profiled(from,target,roads,id,from_room,to_room,from_slot,to_slot)
+	Telemetry.span_end(&"pathfinding",perf_started)
+	return result
+
+func _duration_profiled(from: String, target: String, roads, id: int, from_room: int, to_room: int, from_slot: int, to_slot: int) -> int:
+	reset_for(roads)
+	var a = entrance(from,roads,id,from_room,from_slot if from_slot < 24 else -1)
+	var b = entrance(target,roads,id,to_room,to_slot if to_slot < 24 else -1)
+	if a == null or b == null: return -1
+	var key := Vector4i(a.x,a.y,b.x,b.y)
+	if duration_cache.has(key): return int(duration_cache[key])
+	var info := _route_cells(a,b)
+	var estimate := -1 if info.is_empty() else maxi(1,ceili(float(info.distance)/METERS_PER_MINUTE))
+	duration_cache[key] = estimate
+	duration_keys.append(key)
+	if duration_keys.size() > DURATION_CACHE_LIMIT: duration_cache.erase(duration_keys.pop_front())
+	return estimate
 
 func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dictionary:
 	var place := str(agent.get("place","square"))

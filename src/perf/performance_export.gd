@@ -7,13 +7,14 @@ const MAX_EXPORT_BYTES := 32 * 1024 * 1024
 const MAX_EXPORT_FILES := 12
 const MAX_POINTS := 16384
 const MAX_EVENTS := 600
+const MAX_RETIRED_EVENT_SUMMARIES := 2048
 const MAX_LOCATIONS := 384
 const MAX_EVENT_CONTEXT := 160
 const MIB := 1048576.0
 const LAB_QUALITY := ["textures","detail","shadow_map","shadow_distance","lights","reflection","aa","ao","post","scale","far","cap"]
 const LAB_ASSETS := ["street","house","cafe","cafe_inner","bus","bus_inner","taxi","taxi_inner","actor","face","apartment","living","kitchen","bedroom","bathroom","setting","hands","hair","actor_front","actor_profile","actor_angle","actor_full","actor_hair","actor_hands","taxi_front","taxi_side","taxi_rear","taxi_wheel","taxi_lights","taxi_driver","taxi_passenger","apartment_overview","apartment_eye","apartment_detail"]
 const METRIC_KEYS := [
-	"t", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
+	"t", "game_minute_of_day", "night_factor", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
 	"p50", "p95", "p99", "p999", "p50_ms", "p95_ms", "p99_ms", "p999_ms", "frames", "samples", "count", "frame_count",
 	"render_cpu_ms", "render_gpu_ms", "process_ms", "physics_ms", "physics_process_ms", "draw_calls", "objects", "primitives",
 	"npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation",
@@ -45,7 +46,7 @@ const CHARTS := [
 	["draw_calls", "Draw Calls", "шт.", 1.0, "#fed7aa"],
 ]
 const METRIC_NAMES := {
-	"fps": "FPS", "fps_now": "Текущий FPS", "mean_fps": "Средний FPS", "min_fps": "Минимальный FPS", "max_fps": "Максимальный FPS", "samples": "Измерено кадров", "max_frame_ms": "Макс. время кадра, мс", "stutters":"Просадки", "low_1": "1% Low", "low_01": "0,1% Low",
+	"game_minute_of_day":"Игровые минуты суток (0–1439)", "night_factor":"Фактор ночи (0–1)", "fps": "FPS", "fps_now": "Текущий FPS", "mean_fps": "Средний FPS", "min_fps": "Минимальный FPS", "max_fps": "Максимальный FPS", "samples": "Измерено кадров", "max_frame_ms": "Макс. время кадра, мс", "stutters":"Просадки", "low_1": "1% Low", "low_01": "0,1% Low",
 	"p50": "P50, мс", "p95": "P95, мс", "p99": "P99, мс", "p999": "P99.9, мс", "frame_ms": "Время кадра, мс",
 	"render_cpu_ms": "CPU Render Time, мс", "render_gpu_ms": "GPU Render Time, мс", "process_ms": "Process Time, мс",
 	"physics_ms": "Physics Process Time, мс", "draw_calls": "Draw Calls", "objects": "Объекты", "primitives": "Примитивы",
@@ -58,7 +59,7 @@ const METRIC_NAMES := {
 
 static func safe_report(raw: Dictionary) -> Dictionary:
 	var result := _flat(raw, ["schema", "schema_version", "session_id", "version", "version_code", "started_at", "ended_at",
-		"duration_seconds", "event_count", "dropped_events", "series_resolution_sec", "series_stride", "timeline_offset", "pending_event_windows",
+		"duration_seconds", "event_count", "event_count_lower_bound", "dropped_events", "retired_event_dropped", "series_resolution_sec", "series_stride", "timeline_offset", "pending_event_windows",
 		"target_fps", "observer_mean_us", "observer_max_us", "checkpoint_snapshot_ms", "export_snapshot_ms", "physical_android", "background_seconds", "snapshot_at", "finalized"])
 	for key in ["thresholds_ms", "threshold_counts"]:
 		if raw.get(key) is Array:
@@ -72,6 +73,8 @@ static func safe_report(raw: Dictionary) -> Dictionary:
 	result["sources"] = _scrub_map(raw.sources, METRIC_KEYS + DEVICE_KEYS + ["scope_us", "shader_compile", "texture_load"]) if raw.get("sources") is Dictionary else {}
 	result["series"] = _rows(raw.get("series"), METRIC_KEYS + CONTEXT_KEYS, MAX_POINTS)
 	result["events"] = _rows(raw.get("events"), METRIC_KEYS + CONTEXT_KEYS, MAX_EVENTS, true)
+	if raw.get("retired_event_summaries") is Array:
+		result["retired_event_summaries"] = _rows(raw.retired_event_summaries, METRIC_KEYS + CONTEXT_KEYS, MAX_RETIRED_EVENT_SUMMARIES, true)
 	result["locations"] = _rows(raw.get("locations"), METRIC_KEYS + CONTEXT_KEYS, MAX_LOCATIONS)
 	if raw.get("benchmark") is Dictionary:
 		var lab: Dictionary = raw.benchmark
@@ -273,12 +276,12 @@ static func _html_sections(report: Dictionary) -> String:
 			trouble = l
 			break
 	var heaviest: Dictionary = {}
-	for e in report.events:
+	for e in report.events + report.get("retired_event_summaries",[]):
 		if _number(e.get("peak_ms"), -1.0) > _number(heaviest.get("peak_ms"), -1.0): heaviest = e
 	html.append(_details({
 		"Средний FPS (весь сеанс)": report.summary.get("mean_fps"),
 		"1% Low": report.summary.get("low_1"), "P95, мс":report.summary.get("p95"), "P99, мс":report.summary.get("p99"),
-		"События нестабильности":report.get("event_count"), "Локация с наибольшим P99 среди игровых": trouble.get("location"),
+		"События нестабильности":report.get("event_count"), "Сохранено как минимум (если полный счёт неизвестен)":report.get("event_count_lower_bound"), "Локация с наибольшим P99 среди игровых": trouble.get("location"),
 		"Максимальный кадр события, мс": heaviest.get("peak_ms"), "Длительность этого события, мс":heaviest.get("duration_ms"),
 		"Вероятный источник / гипотеза для этого события":heaviest.get("reason"),
 		"Пиковый PSS, МиБ":_mib(report.summary.get("pss_peak_bytes")), "Пиковый RSS, МиБ":_mib(report.summary.get("rss_peak_bytes")),
@@ -394,13 +397,20 @@ static func _usec_to_ms(value: Variant) -> Variant:
 
 static func _events_section(report: Dictionary, worst: Dictionary) -> String:
 	var out := PackedStringArray([_details({
-		"Зарегистрировано":report.get("event_count"), "В отчёте":report.events.size(),
-		"Утрачено при ротации":report.get("dropped_events"), "Активные / незавершённые окна":report.get("pending_event_windows")})])
+		"Зарегистрировано":report.get("event_count"), "Известно как минимум":report.get("event_count_lower_bound"), "В отчёте":report.events.size(),
+		"Детальные окна удалены при ротации":report.get("dropped_events"), "Сохранено кратких записей":report.get("retired_event_summaries",[]).size() if report.has("retired_event_summaries") else null,"Кратких записей удалено по лимиту":report.get("retired_event_dropped"), "Активные / незавершённые окна":report.get("pending_event_windows")})])
 	var recorded := _number(report.get("event_count"),NAN)
 	var lost := _number(report.get("dropped_events"),NAN)
 	if not is_nan(recorded) and not is_nan(lost) and int(recorded-lost) != report.events.size():
 		out.append("<p class='hot'>Счётчики и сохранённые записи не сходятся. Возможно, это более старый снимок с неполными окнами.</p>")
 	out.append(_threshold_bars(report))
+	if not report.get("retired_event_summaries",[]).is_empty():
+		var archived: Array = report.retired_event_summaries.duplicate()
+		archived.sort_custom(func(a,b): return float(a.get("peak_ms",0.0)) > float(b.get("peak_ms",0.0)))
+		out.append("<details><summary>Наиболее тяжёлые ранние события (краткие записи, все доступны во встроенном JSON)</summary>")
+		for e in archived.slice(0,20):
+			out.append(_details({"ID":e.get("event_id"),"Время, с":e.get("t"),"Макс. кадр, мс":e.get("peak_ms"),"Локация":e.get("location"),"Игровые минуты":e.get("game_minute_of_day"),"Причина":e.get("reason"),"Уверенность":e.get("confidence")}))
+		out.append("</details>")
 	out.append("<p class='dim'>Максимальный кадр выделен. CPU/GPU — последнее доступное измерение; его возраст может не совпадать с кадром просадки.</p>")
 	for e in report.events:
 		var m: Dictionary = e.get("metrics",{})

@@ -162,7 +162,7 @@ static func _generate(data: Dictionary, source_file: String, dir: String) -> Dic
 	f.close()
 	# A generated report must have a full JSON payload and matching identity.
 	var payload: Dictionary = Exporter.extract_payload(content)
-	if payload.is_empty() or payload.get("session_id") != data.get("session_id") or payload.get("events",[]).size() != data.get("events",[]).size() or not content.strip_edges().ends_with("</html>"):
+	if payload.is_empty() or payload.get("session_id") != data.get("session_id") or payload.get("events",[]).size() != data.get("events",[]).size() or payload.get("retired_event_summaries",[]).size() != data.get("retired_event_summaries",[]).size() or not content.strip_edges().ends_with("</html>"):
 		DirAccess.remove_absolute(tmp)
 		return _error(ERR_INVALID_DATA,"Проверка целостности HTML не пройдена.")
 	error = DirAccess.rename_absolute(tmp,path)

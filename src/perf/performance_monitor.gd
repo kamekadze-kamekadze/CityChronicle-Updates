@@ -8,11 +8,14 @@ const POLL_USEC := 500000
 const DISPLAY_USEC := 2000000
 const HISTORY_SIZE := 1802
 const MAX_EVENTS := 128
+const MAX_RETIRED_EVENT_SUMMARIES := 2048
 const MAX_CONTEXTS := 40
 const ReleaseVersion := preload("res://updates.gd")
 const VERSION := ReleaseVersion.VERSION
 const VERSION_CODE := ReleaseVersion.CODE
 const SOURCES := {
+	"game_minute_of_day": "Minute of day (0–1439) from sampled main or laboratory clock; for multi-point aggregate the first retained sample, null when lighting classes mix",
+	"night_factor": "VisualLighting night fraction 0–1, first retained sample in multi-point aggregate; null when lighting classes mix; not a per-frame GPU value",
 	"fps": "frames / monotonic elapsed, 1 s sliding interval (FPS)",
 	"mean_fps": "frames / monotonic elapsed by scope (FPS); min/max use individual intervals",
 	"low_1": "reciprocal mean of slowest ceil(1%) frame intervals (FPS, >=100 frames)",
@@ -108,6 +111,9 @@ var _event_pre: Array[Dictionary] = []
 var _event: Dictionary = {}
 var _pending_events: Array[Dictionary] = []
 var _events: Array[Dictionary] = []
+# Preserve compact classified records even after their expensive windows expire.
+var _retired_event_summaries: Array[Dictionary] = []
+var _retired_event_dropped := 0
 var _stutters := 0
 var _peaks := {"pss_peak_bytes":0,"rss_peak_bytes":0,"gpu_peak_bytes":0}
 var _dropped_events := 0
@@ -298,7 +304,7 @@ func _sample_frame(ms: float) -> void:
 			_stutters += 1
 			_current.stutters += 1
 			_event = {"event_id":_stutters,"start_frame_id":frame.frames,"window_state":"active","t":maxf(0.0,elapsed-ms*0.001), "utc":Time.get_datetime_string_from_system(true)+"Z", "location":_context.location,
-				"phase":_context.phase,"profile":_context.profile,"scene":_context.scene,"action":_context.action,"frames":0,
+				"phase":_context.phase,"profile":_context.profile,"scene":_context.scene,"action":_context.action,"game_minute_of_day":_context.get("game_minute_of_day"),"night_factor":_context.get("night_factor"),"frames":0,
 				"peak_ms":0.0, "metrics":{}, "stamps":_event_ring.duplicate(), "sample_age_ms":null}
 			_event_pre = _recent_points(float(_event.t)-10.0,float(_event.t))
 			_update_event(ms)
@@ -415,6 +421,7 @@ func _poll(now: int) -> void:
 	_last_sample_usec = Time.get_ticks_usec()
 	var point := {"frame_id":frame.frames,"sample_frame_id":frame.frames,"sample_usec":_last_sample_usec,"sample_age_ms":0.0,"aggregate_id":_aggregate_id,"metric_source":"Godot last published counters; engine frame ID unavailable","t":elapsed, "fps":fps if count >= 2 else null, "frame_ms":_frame_interval_peak if _frame_interval_peak > 0 else null, "instant_frame_ms":_last_frame_ms if frame.frames > 0 else null,
 		"location":_context.location,"phase":_context.phase,"scene":_context.scene,"action":_context.action,"profile":_context.profile,
+		"game_minute_of_day":_context.get("game_minute_of_day"),"night_factor":_context.get("night_factor"),
 		"draw_calls":null, "objects":null, "primitives":null, "gpu_bytes":null, "render_cpu_ms":null,"render_gpu_ms":null,
 		"refresh_hz":hz if hz > 0.0 else null,"fps_cap":cap,"vsync":vsync,"target_fps":_target_fps,
 		"renderer":_device.get("renderer"), "stutters":_stutters,
@@ -506,6 +513,12 @@ func _add_point(point: Dictionary) -> void:
 	_series_count += 1
 	if _bucket.is_empty(): _bucket = point.duplicate()
 	elif _bucket.location == point.location and _bucket.phase == point.phase:
+		# A downsampled peak cannot be attributed to a different lighting class.
+		var before: Variant = _bucket.get("night_factor")
+		var after: Variant = point.get("night_factor")
+		if before == null or after == null or int(float(before)*4.0) != int(float(after)*4.0):
+			_bucket.night_factor = null
+			_bucket.game_minute_of_day = null
 		if float(point.get("fps",0.0) if point.get("fps") != null else INF) < float(_bucket.get("fps",0.0) if _bucket.get("fps") != null else INF): _bucket.fps = point.fps
 		if _bucket.frame_ms == null or point.frame_ms != null and point.frame_ms > _bucket.frame_ms: _bucket.frame_ms = point.frame_ms
 	if _series_count >= _series_stride:
@@ -541,9 +554,20 @@ func _complete_windows(force: bool) -> void:
 		event.window_complete = complete and not before.is_empty() and not after.is_empty() and float(before[0].t) <= float(event.t) - 9.2 and float(after[-1].t) >= float(event.end_t) + 9.2
 		event.window_state = "complete" if event.window_complete else "truncated"
 		if _events.size() >= MAX_EVENTS:
-			_events.pop_front()
+			_retire_event(_events.pop_front())
 			_dropped_events += 1
 		_events.append(event)
+
+func _retire_event(e: Dictionary) -> void:
+	var compact := {}
+	for k in ["event_id","t","end_t","utc","frames","location","phase","profile","scene","action","game_minute_of_day","night_factor","peak_ms","duration_ms","severity","reason","confidence","cause_status","event_kind","start_frame_id","peak_frame_id","end_frame_id","sample_age_ms","evidence"]:
+		if e.has(k): compact[k]=e[k]
+	compact.window_state="metadata_only"
+	compact.window_complete=false
+	if _retired_event_summaries.size() >= MAX_RETIRED_EVENT_SUMMARIES:
+		_retired_event_summaries.pop_front()
+		_retired_event_dropped+=1
+	_retired_event_summaries.append(compact)
 
 func _recent_points(from: float, to: float) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -606,6 +630,7 @@ func report() -> Dictionary:
 	var output := {"schema":1,"session_id":_session_id,"started_at":_started_at,"version":VERSION,
 		"version_code":VERSION_CODE,"finalized":false,"ended_at":Time.get_datetime_string_from_system(true)+"Z","duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
 		"sources":SOURCES,"device":_device.duplicate(),"event_count":_stutters,"dropped_events":_dropped_events,
+		"retired_event_summaries":_retired_event_summaries.duplicate(),"retired_event_dropped":_retired_event_dropped,
 		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
@@ -642,6 +667,8 @@ func clear_history() -> bool:
 	_ui_next = 0
 	_stutters = 0
 	_dropped_events = 0
+	_retired_event_dropped = 0
+	_retired_event_summaries.clear()
 	_thresholds.fill(0)
 	_contexts.clear()
 	_current = {}
@@ -797,8 +824,12 @@ func _finish_duration(note: String) -> void:
 	data.summary = _manual_histogram.summary()
 	data.locations = [] # no session-wide location numbers in a timed export
 	data.events = timed_events
-	data.event_count = timed_events.size()
-	data.dropped_events = null # evictions are session-wide, not attributable to this slice
+	data.retired_event_summaries = data.retired_event_summaries.filter(func(e): return float(e.t)>=_manual_start)
+	var retained: int = timed_events.size()+data.retired_event_summaries.size()
+	data.event_count = retained if _retired_event_dropped == 0 else null
+	if _retired_event_dropped > 0: data.event_count_lower_bound=retained
+	data.dropped_events = data.retired_event_summaries.size() if _retired_event_dropped == 0 else null
+	data.retired_event_dropped = null # evictions beyond compact capacity are session-wide
 	data.pending_event_windows = timed_events.filter(func(e): return e.window_state in ["active","pending"]).size()
 	data.erase("steady_summary")
 	data.erase("threshold_counts")
@@ -809,6 +840,11 @@ func _finish_duration(note: String) -> void:
 		var entry: Dictionary = data.series[i].duplicate()
 		entry.t -= _manual_start
 		data.series[i] = entry
+	for i in data.retired_event_summaries.size():
+		var compact: Dictionary = data.retired_event_summaries[i].duplicate()
+		compact.t -= _manual_start
+		compact.end_t -= _manual_start
+		data.retired_event_summaries[i] = compact
 	for i in data.events.size():
 		var event: Dictionary = data.events[i].duplicate(true)
 		event.t -= _manual_start
