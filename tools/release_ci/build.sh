@@ -32,20 +32,27 @@ cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.7.tres" <<CONFIG
 export/android/java_sdk_path = "$JAVA_HOME"
 export/android/android_sdk_path = "$ANDROID_HOME"
 CONFIG
+if ((code>=82)); then
+  [[ "$sha" =~ ^[0-9a-f]{40}$ && "${GITHUB_RUN_ID:?}" =~ ^[0-9]+$ ]]
+  jq -n --arg sha "$sha" --arg run "$GITHUB_RUN_ID" --arg version "$version" --argjson code "$code" '{source_commit:$sha,ci_run:$run,version:$version,version_code:$code}' > "$candidate/src/build_identity.json"
+fi
 timeout 600 "$godot" --headless --editor --path "$candidate/src" --import > "$dir/import.log" 2>&1
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/import.log"; then exit 4; fi
 tests=(adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491 save_command_contention_0491)
 if ((code>=81)); then tests+=(android_apk_installer_0493 android_update_button_0493 android_report_storage_0486); fi
+if ((code>=82)); then tests+=(world_presentation_cache_0494 domestic_commit_0494 pending_save_reply_0494 skyline_scale_0494); fi
 for test in "${tests[@]}"; do
   # The test must remain present; later versions may add dedicated test suites.
   test -f "$candidate/tests/$test.gd"
-  XDG_DATA_HOME="$dir/cc491-contention-$test/data" XDG_CONFIG_HOME="$dir/cc491-contention-$test/config" XDG_CACHE_HOME="$dir/cc491-contention-$test/cache" timeout 120 "$godot" --headless --path "$candidate/src" --script "$candidate/tests/$test.gd" -- --city-graphics-candidate-049 > "$dir/$test.log" 2>&1 || { tail -80 "$dir/$test.log"; exit 5; }
+  profile="cc491-contention-$test"
+  case "$test" in domestic_commit_0494) profile="cc494-domestic-ci";; pending_save_reply_0494) profile="cc494-pending-ci";; esac
+  XDG_DATA_HOME="$dir/$profile/data" XDG_CONFIG_HOME="$dir/$profile/config" XDG_CACHE_HOME="$dir/$profile/cache" timeout 240 "$godot" --headless --path "$candidate/src" --script "$candidate/tests/$test.gd" -- --city-graphics-candidate-049 > "$dir/$test.log" 2>&1 || { tail -80 "$dir/$test.log"; exit 5; }
   tail -10 "$dir/$test.log"
 done
 timeout 600 "$godot" --headless --path "$candidate/src" --export-release Android "$dest/unsigned.apk" > "$dir/export.log" 2>&1
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/export.log"; then exit 6; fi
 python "$trusted/tools/release_ci/provider_manifest.py" "$dest/unsigned.apk"
-python "$trusted/tools/release_ci/verify_apk.py" "$dest/unsigned.apk" "$version" "$code"
+python "$trusted/tools/release_ci/verify_apk.py" "$dest/unsigned.apk" "$version" "$code" --source-commit "$sha"
 python "$trusted/tools/release_ci/extract_assets.py" "$dest/unsigned.apk" "$dir/new-assets"
 XDG_DATA_HOME="$dir/packed-boot/data" XDG_CONFIG_HOME="$dir/packed-boot/config" XDG_CACHE_HOME="$dir/packed-boot/cache" timeout 180 "$godot" --headless --path "$dir/new-assets" --script "$trusted/tools/release_ci/boot_smoke.gd" > "$dir/boot.log" 2>&1 || { tail -60 "$dir/boot.log"; exit 7; }
 tail -20 "$dir/boot.log"
