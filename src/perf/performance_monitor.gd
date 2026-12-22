@@ -35,10 +35,21 @@ const SOURCES := {
 	"objects": "RenderingServer total previous frame (render objects)",
 	"npc_registry": "resident registry (count)",
 	"npc_active": "authoritative simulated residents in playable world (count)",
-	"npc_visible": "city crowd visual audience, excluding named extras (estimated count)",
+	"npc_visible": "Submitted nearby street models and named walkers, not per-pixel or occlusion visibility",
 	"npc_navigation": "authoritative agents with travel phase on local host (count)",
-	"npc_animated": "crowd detailed pose rigs plus moving batched figures submitted, excluding named extras (count)",
-	"npc_simplified": "authoritative residents not in detailed local rigs (estimate)",
+	"npc_animated": "Crowd detailed pose rigs plus moving batched figures and animated named walkers submitted (count)",
+	"npc_simplified": "Submitted fallback batched street models (not all off-screen or sleeping residents)",
+	"npc_home": "Host residents sheltered at registered home; null on client",
+	"npc_sleep": "Host active sleep tasks; null on client",
+	"npc_work": "Host active work tasks; null on client",
+	"npc_outside": "Host resident records outdoors or traveling; null on client",
+	"npc_nearby": "Nearby visual crowd candidates plus public named rows, before render budget; not a frustum test",
+	"npc_pooled": "Retained visual rigs, including prewarmed models; not logical NPC states",
+	"npc_pending_visual": "Visible fallback representations awaiting detailed/professional visuals",
+	"npc_prewarm_failed": "Cached failed prewarm keys, not current resident errors",
+	"npc_in_transport": "Unavailable: no authoritative resident vehicle-occupancy counter",
+	"npc_named_visible": "Submitted named street walkers",
+	"npc_batched_visible": "Submitted fallback batched street models",
 	"gpu_bytes": "RenderingServer video memory accounting (bytes, shared memory on most Android devices)",
 	"pss_bytes": "Android Debug.getPss or proc smaps_rollup (bytes, source recorded)",
 	"rss_bytes": "proc /self/status or /self/smaps_rollup (bytes, source recorded)",
@@ -443,7 +454,7 @@ func _poll(now: int) -> void:
 		"physics_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)),
 		"scope_us":scopes,"markers":markers}
 	_frame_interval_peak = 0.0
-	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified"]:
+	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
 		point[k] = ctx.get(k)
 	if ctx.get("adaptive_render") is Dictionary:
 		var adaptation: Dictionary = ctx.adaptive_render
