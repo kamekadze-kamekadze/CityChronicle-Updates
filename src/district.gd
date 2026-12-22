@@ -212,20 +212,18 @@ func update(g, m, place):
 	weather = ["Ясно", "Облачно", "Дождь"][state]
 	var quality: Dictionary = g.graphics_settings.values
 	var lighting := SkyLight.sample(m, visual_cloud)
-	SkyLight.exterior(g.get_node("Sun"), g.camera.environment, g.visual_backdrop, lighting, quality)
+	SkyLight.exterior(g.get_node("Sun"), g.camera.environment, g.visual_backdrop, lighting, quality, g.original_street_049.active)
 	var budget: int = [0, 2, 4][quality.lighting]
 	for i in range(lamps.size()):
 		var night: float = lighting.night
-		lamps[i].visible = i < budget and night > 0.06
+		# Original professional fixtures own lighting; the old lamps
+		# used to become visible here only to be hidden by _select_lights
+		# in the same call. Never submit those transient visibility changes.
+		lamps[i].visible = not g.original_street_049.active and i < budget and night > 0.06
 		lamps[i].light_energy = 1.8 * night
 	for mat in glow:
 		mat.emission_enabled = true
 		mat.emission = Color("ffd4a1") * lighting.night * 0.57
 	if g.original_street_049.active:
-		var env:Environment = g.camera.environment
-		env.background_mode=Environment.BG_COLOR
-		env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density=(0.0038+lighting.clouds*0.0032)*0.52
-		preload("res://benchmark/lighting_482.gd").room(g.camera.environment,g.get_node("Sun"),lighting,false,false)
 		g.original_street_049.update(g,m,place,lighting.night)
 	rain.emitting = state == 2 and rain_count > 0
