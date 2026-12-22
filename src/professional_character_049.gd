@@ -16,6 +16,10 @@ static var variant_motions:Dictionary={}
 static var atlas_textures:Dictionary={}
 static var footwear_meshes:Dictionary={}
 static var hair_templates:Dictionary={}
+# Resources and animation libraries are immutable imported assets. Validate once
+# per actual resource pair; wardrobe/skin shaping never changes the rig paths.
+const MOTION_VALIDATION_LIMIT := 16
+static var validated_motion_pairs:Dictionary={}
 
 ## Do not silently give every resident the same face, sex or costume.
 ## These are deliberately narrow validation cases, not a public policy.
@@ -98,20 +102,26 @@ static func _hair_template(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
 	for n in source.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
 		if not _is_hair(mi) or mi.skin==null:source.free();return {}
-		# Validate all source skin weights exactly once per approved module.
+		# Resolve each skin binding once. A weighted vertex must still refer
+		# to the identical Head binding; unused bones are not rejected.
+		var bone_count:=mi.skin.get_bind_count()
+		var head_bindings:=PackedByteArray()
+		head_bindings.resize(bone_count)
+		for bind in bone_count:
+			var label:=String(mi.skin.get_bind_name(bind))
+			if label.is_empty():
+				var bone:=mi.skin.get_bind_bone(bind)
+				if bone>=0 and bone<source_rig.get_bone_count():label=source_rig.get_bone_name(bone)
+			head_bindings[bind]=int(label=="Head")
 		for si in mi.mesh.get_surface_count():
 			var a:=mi.mesh.surface_get_arrays(si)
 			var joints:PackedInt32Array=a[Mesh.ARRAY_BONES]
 			var weights:PackedFloat32Array=a[Mesh.ARRAY_WEIGHTS]
+			if joints.size()!=weights.size():source.free();return {}
 			for j in joints.size():
 				if weights[j]<.0001:continue
 				var bind:=joints[j]
-				if bind<0 or bind>=mi.skin.get_bind_count():source.free();return {}
-				var label:=String(mi.skin.get_bind_name(bind))
-				if label.is_empty():
-					var bone:=mi.skin.get_bind_bone(bind)
-					if bone>=0 and bone<source_rig.get_bone_count():label=source_rig.get_bone_name(bone)
-				if label!="Head":source.free();return {}
+				if bind<0 or bind>=bone_count or head_bindings[bind]==0:source.free();return {}
 		var skin:=mi.skin.duplicate() as Skin
 		for b in skin.get_bind_count():
 			var label:=String(skin.get_bind_name(b))
@@ -289,12 +299,16 @@ static func create(lod: int, look: Dictionary, shadowed: bool, packed_far:=false
 	shape_footwear(model,rig,look)
 	# The library was generated against the full model. Check every track
 	# path before allowing either LOD to animate with that shared library.
-	for name in CLIPS:
-		var anim := library.get_animation(name)
-		for track in anim.get_track_count():
-			var path := anim.track_get_path(track)
-			if path.get_subname_count()!=1 or model.get_node_or_null(NodePath(path.get_concatenated_names()))!=rig or rig.find_bone(path.get_subname(0))<0:
-				model.free();return null
+	var validation_key := "%d/%d" % [resource.get_instance_id(),library.get_instance_id()]
+	if not validated_motion_pairs.has(validation_key):
+		for name in CLIPS:
+			var anim := library.get_animation(name)
+			for track in anim.get_track_count():
+				var path := anim.track_get_path(track)
+				if path.get_subname_count()!=1 or model.get_node_or_null(NodePath(path.get_concatenated_names()))!=rig or rig.find_bone(path.get_subname(0))<0:
+					model.free();return null
+		if validated_motion_pairs.size()>=MOTION_VALIDATION_LIMIT:validated_motion_pairs.erase(validated_motion_pairs.keys().front())
+		validated_motion_pairs[validation_key]=true
 	var player := AnimationPlayer.new()
 	player.name="ProfessionalMotion049"
 	player.root_node=NodePath("..")

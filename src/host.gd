@@ -52,11 +52,13 @@ var committed_meta := {}
 var reserved_bytes := PackedByteArray()
 var autosave_thread: Thread
 var autosave_pending := false
-var autosave_diagnostics := {"active":0,"queued":0,"coalesced":0,"errors":0,"completed":0,"save_snapshot":0,"save_main_thread_wait":0,"location_submitted":0,"location_completed":0,"location_errors":0,"location_prepare_us":0,"location_worker_us":0}
+var autosave_diagnostics := {"active":0,"queued":0,"coalesced":0,"errors":0,"completed":0,"save_snapshot":0,"save_main_thread_wait":0,"location_submitted":0,"location_completed":0,"location_errors":0,"location_prepare_us":0,"location_worker_us":0,"domestic_submitted":0,"domestic_completed":0,"domestic_errors":0,"domestic_prepare_us":0,"domestic_worker_us":0}
 var autosave_requested_at := 0
 # Explicitly enabled by the local single-player entry point only. Network
 # hosts retain their original synchronous transactional protocol.
 var async_location_commands := false
+# In local mode the existing durable command gate also covers audited domestic
+# interactions. Network/relay protocols and financial APIs remain unchanged.
 var pending_location_commit: Dictionary = {}
 var rejected_location_seq: Variant = null
 var deferred_location_dt := 0.0
@@ -96,7 +98,7 @@ func _start_snapshot_worker(copy: Dictionary, started: int) -> bool:
 	if error != OK:
 		autosave_thread = null
 		if pending_location_commit.is_empty(): autosave_diagnostics.errors += 1
-		else: autosave_diagnostics.location_errors += 1
+		else: autosave_diagnostics[pending_location_commit.get("kind","location") + "_errors"] += 1
 		save_error = "Не удалось запланировать автосохранение. Сохраните мир вручную."
 		return false
 	autosave_diagnostics.active = 1
@@ -125,7 +127,7 @@ func _join_autosave() -> void:
 		save_error = result.error
 		primary_uncertain = result.uncertain or primary_uncertain
 		if command.is_empty(): autosave_diagnostics.errors += 1
-		else: autosave_diagnostics.location_errors += 1
+		else: autosave_diagnostics[command.get("kind","location") + "_errors"] += 1
 		return
 	var meta: Dictionary = result.meta
 	if not command.is_empty():
@@ -145,8 +147,9 @@ func _join_autosave() -> void:
 	if command.is_empty():
 		autosave_diagnostics.completed += 1
 	else:
-		autosave_diagnostics.location_completed += 1
-		autosave_diagnostics.location_worker_us = int(result.timings_us.get("save_total",0))
+		var kind: String = command.get("kind","location")
+		autosave_diagnostics[kind + "_completed"] += 1
+		autosave_diagnostics[kind + "_worker_us"] = int(result.timings_us.get("save_total",0))
 
 
 
@@ -535,10 +538,19 @@ func tick(dt):
 func accelerated():
 	return not online.is_empty() and online.size() == votes.size()
 
+func _player_only_domestic(action: String) -> bool:
+	# These verbs call Life.apply / the fixed home-light branch only. Flat
+	# actions below also run NPC housing reconciliation and therefore keep
+	# the full detached-world copy and rollback path.
+	return action in ["home_light","rest","nap","wash","toilet","make","watch","cook","soup","snack","tidy","open"]
+
+func _domestic_commit_action(action: String) -> bool:
+	return _player_only_domestic(action) or (action.begins_with("flat:") and action.get_slice(":",3) in ["do","interact","use","mop","repair","level"])
+
 func _can_stage_location(key: String, action: String, remote: bool) -> bool:
 	if not async_location_commands or remote or key != owner or listener.is_listening() or online.size() != 1 or dirty or autosave_thread != null or committed_bytes.is_empty() or committed_meta.is_empty():
 		return false
-	return City.PLACES.has(action) or action.begins_with("go:") or action in ["old_lobby","leave_flat","enter_flat","ride"] or action.begins_with("porch:") or action.begins_with("taxi:") or (action.begins_with("commercial:") and action.get_slice(":",1) in ["enter","leave","visit"])
+	return _domestic_commit_action(action) or City.PLACES.has(action) or action.begins_with("go:") or action in ["old_lobby","leave_flat","enter_flat","ride"] or action.begins_with("porch:") or action.begins_with("taxi:") or (action.begins_with("commercial:") and action.get_slice(":",1) in ["enter","leave","visit"])
 
 func request(q, remote = false):
 	_poll_autosave()
@@ -596,6 +608,8 @@ func request(q, remote = false):
 	# return the previous sequence. The existing network protocol retries
 	# until it receives the matching sequence or an explicit rejection.
 	var save_pending: bool = not dirty and autosave_thread != null and q.get("seq") == p.seq + 1
+	if save_pending and async_location_commands and not remote and key == owner and not listener.is_listening() and online.size() == 1:
+		return {"save_pending":true,"me":p.duplicate(true)}
 	if q.get("seq") == p.seq + 1 and not save_pending and rejected_seq == null:
 		var action = str(q.get("action", ""))
 		# World commands can change money, inventory and more than one player.
@@ -656,10 +670,11 @@ func request(q, remote = false):
 			users = world.players
 			p = users[key]
 			dirty = was_dirty
-			pending_location_commit = {"world":candidate,"history":candidate_history,"seq":q.seq,"was_dirty":was_dirty}
+			var kind := "domestic" if _domestic_commit_action(action) else "location"
+			pending_location_commit = {"world":candidate,"history":candidate_history,"seq":q.seq,"was_dirty":was_dirty,"kind":kind}
 			if _start_snapshot_worker(candidate,stage_started):
-				autosave_diagnostics.location_submitted += 1
-				autosave_diagnostics.location_prepare_us = Time.get_ticks_usec()-stage_started
+				autosave_diagnostics[kind + "_submitted"] += 1
+				autosave_diagnostics[kind + "_prepare_us"] = Time.get_ticks_usec()-stage_started
 				save_pending = true
 				# Return a small, honest response: no new sequence or location.
 				return {"save_pending":true,"me":p.duplicate(true)}

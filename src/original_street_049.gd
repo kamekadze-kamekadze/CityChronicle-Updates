@@ -29,7 +29,9 @@ var garden_refinements:Node3D
 var street_modules:Array[Node3D]=[]
 var extended_street_ready:=false
 var previous_profile := -1
-var previous_settings := ""
+var previous_settings := Vector3i(-1,-1,-1)
+var previous_geometry_quality := Vector2i(-1,-1)
+var quality_refreshes_0494:=0
 var active := false
 var previous_place := "\n"
 var previous_minute := -1
@@ -177,6 +179,82 @@ func _install_finish(game: Node3D) -> void:
 	rebuild_window_cache([house,cafe]+residential+landscape_art.buildings+skyline_templates)
 	update(game,480,"",0.0)
 	game.landscape.retire_verified_hidden_batches()
+
+
+# Explicit ownership cleanup after all authoritative navigation indexing and
+# visual baking. Retire only leaf visuals of already validated replacements;
+# preserve the facade/roof controller nodes, old interactive home shell, and
+# failed replacement paths. No current visible geometry is touched.
+var retired_permanent_visuals_0494:=0
+var retired_glow_materials_0494:=0
+
+func _collect_retired_visuals(root:Node3D, doomed:Dictionary)->void:
+	if not is_instance_valid(root) or root.is_visible_in_tree():return
+	if root is MeshInstance3D and root.get_child_count()==0:
+		doomed[root]=true
+		return
+	for child in root.get_children():
+		if child is Node3D:_collect_retired_visuals(child,doomed)
+
+func retire_permanent_legacy_visuals(game:Node3D)->Dictionary:
+	if not active:return {"visuals":0,"glow_materials":0}
+	var doomed:Dictionary={}
+	# Home/cafe roof control roots are used by camera cutaway; do not remove
+	# these parents or their installed professional descendants.
+	for pair in [[game.district.roofs.home,house],[game.district.roofs.cafe,cafe]]:
+		if not is_instance_valid(pair[1]):continue
+		for child in pair[0].get_children():
+			if child!=pair[1] and child is Node3D and not child.visible:
+				_collect_retired_visuals(child,doomed)
+	for node in legacy_roads:
+		if is_instance_valid(node):_collect_retired_visuals(node,doomed)
+	for node in legacy_shells:
+		if not is_instance_valid(node):continue
+		if node.get_meta("original_street_shell","")=="cafe":_collect_retired_visuals(node,doomed)
+	for row in game.boulevard.residential_blocks:
+		for node in row.legacy:
+			if is_instance_valid(node) and not node.visible:_collect_retired_visuals(node,doomed)
+	for id in commercial_shops:
+		if is_instance_valid(commercial_shops[id]):
+			var old:Node3D=game.boulevard.fronts[id].get_parent()
+			if is_instance_valid(old) and not old.visible:_collect_retired_visuals(old,doomed)
+	for node in game.get_children():
+		if not node is Node3D or node.visible:continue
+		if (node.has_meta("city_tree_legacy") or node.has_meta("city_bench_legacy") or
+				(extended_street_ready and (node.has_meta("original_049_road_base") or node.has_meta("original_049_old_lamp") or node.has_meta("original_049_old_stop")))):
+			_collect_retired_visuals(node,doomed)
+	# Glow holds strong references; only remove a material if no surviving
+	# geometry references it. No change to live emission or shared materials.
+	var glow_ids:Dictionary={}
+	for mat in game.district.glow:
+		glow_ids[mat]=true
+	var candidates:Dictionary={}
+	for node in doomed:
+		if glow_ids.has(node.material_override):candidates[node.material_override]=true
+	# All glow materials are assigned as overrides, or as surface overrides
+	# on the professional facade. Check both on every surviving mesh.
+	if not candidates.is_empty():
+		for node in game.find_children("*","GeometryInstance3D",true,false):
+			if doomed.has(node):continue
+			candidates.erase(node.material_override)
+			if node is MeshInstance3D and node.mesh!=null:
+				for i in node.mesh.get_surface_count():candidates.erase(node.get_active_material(i))
+			elif node is MultiMeshInstance3D and node.multimesh!=null and node.multimesh.mesh!=null:
+				for i in node.multimesh.mesh.get_surface_count():candidates.erase(node.multimesh.mesh.surface_get_material(i))
+		for mat in candidates:
+			while game.district.glow.has(mat):
+				game.district.glow.erase(mat)
+				retired_glow_materials_0494+=1
+	# Remove all known references before freeing, including optional callers
+	# invoking the cleanup after boot for a live A/B census.
+	for node in doomed:
+		legacy_roads.erase(node)
+		legacy_shells.erase(node)
+		game.distant_decor.erase(node)
+		for row in game.boulevard.residential_blocks:row.legacy.erase(node)
+		node.free()
+		retired_permanent_visuals_0494+=1
+	return {"visuals":retired_permanent_visuals_0494,"glow_materials":retired_glow_materials_0494}
 
 
 ## Fit authored storey modules to the real 8 address envelopes and 6
@@ -666,20 +744,27 @@ func update(game: Node3D,minute: int,place: String,night: float):
 	skyline_lod.update(game.camera.global_position)
 	var mode: String=game.graphics_settings.mode
 	var tier:=profile_index(mode)
-	var q:=main_quality(game.graphics_settings.values)
-	var texture_tier:int=q.texture_tier
-	var signature:=JSON.stringify(game.graphics_settings.values)
+	var values:Dictionary=game.graphics_settings.values
+	# Only these three settings affect the original-world presentation.
+	# FPS/MSAA/shadow distance and other fields are owned by main.gd or
+	# district.gd; refreshing all architecture materials is redundant.
+	var signature:=Vector3i(int(values.get("textures",1)),int(values.get("decor",43)),int(values.get("lighting",1)))
 	var focus:Vector3=game.camera.global_position
 	var changed:=signature!=previous_settings or minute!=previous_minute or place!=previous_place
 	var moved:=focus.distance_squared_to(last_lighting_focus)>6.25
 	if not changed and ((not moved and not lighting_dirty) or (night<=.06 and place!="cafe" and not commercial_shops.has(place))):return
+	var q:=main_quality(values)
 	if not changed:
 		_select_lights(focus,place,night,int(q.lights),game)
 		return
 	previous_minute=minute
-	if signature!=previous_settings:
-		previous_settings=signature
-		previous_profile=tier
+	previous_settings=signature
+	previous_profile=tier
+	var geometry_quality:=Vector2i(int(q.textures),int(q.detail))
+	if geometry_quality!=previous_geometry_quality:
+		previous_geometry_quality=geometry_quality
+		quality_refreshes_0494+=1
+		var texture_tier:int=q.texture_tier
 		Arch.begin_optimizer_quality_batch()
 		landscape_art.refresh_refined_materials(q)
 		for root in [house,cafe,setting]+residential+landscape_art.buildings+landscape_art.fixtures+commercial_shops.values()+skyline_templates+street_modules:
@@ -811,7 +896,10 @@ static func tick_vehicle(parent:Node3D,dt:float,minute:int):
 	var t:float=parent.get_meta("original_483_animation_time",0.0)
 	if movement>.001 and movement<5.0:t+=dt
 	parent.set_meta("original_483_animation_time",t)
-	Cars.pose(model,t,false,false,minute>1100 or minute<380)
+	# The lab pose resets all doors and steering before the real-world
+	# dwell and turning code below overwrites them. Update the identical
+	# live optics independently and apply each final transform once.
+	_update_vehicle_optics(model,minute>1100 or minute<380)
 	var distance:float=parent.get_meta("original_483_travel",0.0)
 	if movement>.001 and movement<5.0:distance+=movement
 	parent.set_meta("original_483_travel",distance)
@@ -824,12 +912,34 @@ static func tick_vehicle(parent:Node3D,dt:float,minute:int):
 		var opening:=smoothstep(0.0,.6,wait)*smoothstep(0.0,.6,maxf(0.0,3.0-wait))
 		for door in model.get_meta("doors",[]):
 			door[0].position=door[1]+Vector3(.10*opening,0,float(door[2])*opening)
-	elif taxi_dwell(parent):
-		var remaining:float=float(int(parent.get_meta("original_483_taxi_dwell_until"))-Time.get_ticks_msec())/1000.0
-		var opening:=smoothstep(0.0,.28,remaining)*smoothstep(0.0,.28,1.0-remaining)
+	else:
+		var opening:=0.0
+		if taxi_dwell(parent):
+			var remaining:float=float(int(parent.get_meta("original_483_taxi_dwell_until"))-Time.get_ticks_msec())/1000.0
+			opening=smoothstep(0.0,.28,remaining)*smoothstep(0.0,.28,1.0-remaining)
 		var doors:Array=model.get_meta("doors",[])
-		if doors.size()==4:
-			var passenger_door:Array=doors[2]
-			passenger_door[0].rotation.y=float(passenger_door[1])*opening
+		for i in doors.size():
+			var door:Array=doors[i]
+			door[0].rotation.y=float(door[1]) * (opening if doors.size()==4 and i==2 else 0.0)
 	for axle in model.get_meta("front_axles",[]):
 		axle.rotation.y=0.21 if parent.has_meta("turn") else 0.0
+
+# Exactly the optics of Vehicles481/482.pose for moving=false, doors=false.
+# Traffic owns movement and doors; the showroom pose remains untouched.
+static func _update_vehicle_optics(model:Node3D,night:bool)->void:
+	if night!=bool(model.get_meta("night",false)):
+		model.set_meta("night",night)
+		for item:Array in model.get_meta("lenses",[]):
+			item[0].emission_energy_multiplier=float(item[1]) if night else 0.03
+		for lamp:Light3D in model.get_meta("night_lights",[]):
+			lamp.visible=night
+	if model.has_meta("indicators"):
+		if float(model.get_meta("last_signal",0.0))!=0.0:
+			model.set_meta("last_signal",0.0)
+			for lamp:Array in model.get_meta("indicators",[]):
+				lamp[0].emission_energy_multiplier=1.55 if float(lamp[1])==0.0 else 0.18
+		var brake_energy:=0.47 if night else 0.21
+		if not is_equal_approx(brake_energy,float(model.get_meta("brake_energy",0.21))):
+			model.set_meta("brake_energy",brake_energy)
+			for lamp:StandardMaterial3D in model.get_meta("brakes",[]):
+				lamp.emission_energy_multiplier=brake_energy

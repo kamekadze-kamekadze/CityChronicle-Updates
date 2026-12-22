@@ -27,6 +27,7 @@ var upcoming = HBoxContainer.new()
 var queue_key = ""
 var active_ring
 var latest = {}
+var world_snapshot_revision := 0
 var sprint = false
 var jogging = false
 var link
@@ -108,7 +109,7 @@ var palette = ["ef774e", "36aaab", "805fb4"]
 var yaw = 0.0
 var pitch = 0.56
 var focus = Vector3.ZERO
-var signature = ""
+var world_presentation = preload("res://world_presentation_0494.gd").new()
 const Housing = preload("res://housing.gd")
 const SERVICE_STEPS = ["coffee_counter", "take_cup", "coffee_table", "place_cup", "serve"]
 var handling = preload("res://handling.gd").new()
@@ -575,6 +576,8 @@ func _ready_profiled(staged := false):
 	stage = Telemetry.span_start()
 	measured = Time.get_ticks_usec()
 	boulevard.bake_scenery()
+	if installed_original and not (DisplayServer.get_name() == "headless" and "--no-legacy-retire-0494" in OS.get_cmdline_user_args()):
+		original_street_049.retire_permanent_legacy_visuals(self)
 	_boot_stage_done("boulevard_batch", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
@@ -1327,7 +1330,7 @@ func show_world(d):
 			visit_target = 0
 			street_btn.hide()
 			queue.clear()
-			signature = ""
+			world_presentation.clear()
 		var reason := str(d.error)
 		if transfer_awaiting and not company_transfer_notice.is_empty(): reason += "\n" + company_transfer_notice
 		failure(reason)
@@ -1337,6 +1340,7 @@ func show_world(d):
 	menu_frame.hide()
 	bar.show()
 	latest = d
+	world_snapshot_revision += 1
 	if d.has("labor_market"): pending.erase("labor_market")
 	cottages.sync(self)
 	if me.is_empty() or me.get("place") != d.me.get("place") or me.get("room") != d.me.get("room"):
@@ -1407,9 +1411,10 @@ func show_world(d):
 	if d.players.size() == 1: speed.text = "Обычное ×1" if d.get("fast", false) else "Ускорить ×3"
 	action_btn.tooltip_text = Housing.address(me.porch) if me.place == "porch" else (("Дом" if me.room >= 30 else "Квартира") if me.place == "home" and me.room else City.PLACES.get(me.place, ["Улица"])[0])
 	message.text = me.msg
-	for actor in people.values(): actor.hide()
-	marker.hide()
+	var present_players := {}
+	var marker_needed := false
 	for p in d.players:
+		present_players[p.id]=true
 		var years := CharacterAppearance.years(p, m)
 		var appearance := character_key(p, m)
 		var prev = people.get(p.id)
@@ -1430,9 +1435,10 @@ func show_world(d):
 			people[p.id] = replacement
 			replacement.set_meta("appearance", appearance)
 		var actor = people[p.id]
-		actor.visible = not (p.place == "home" and p.room and p.room != me.room)
-		if p.place == "home" and me.place != "home" and p.room: actor.visible = false
-		var goal = roads.target(p)
+		var desired_visible:bool = not (p.place == "home" and p.room and (p.room != me.room or me.place != "home"))
+		if p.id==me.id and riding:desired_visible=false
+		if actor.visible != desired_visible: actor.visible=desired_visible
+		var goal = world_presentation.target(roads,p)
 		var old_position:Vector3=actor.position
 		var had_goal:bool=actor.has_meta("goal")
 		if not actor.has_meta("goal"):
@@ -1465,12 +1471,14 @@ func show_world(d):
 		if p.id == me.id: active_ring.position = actor.position + Vector3.UP * 0.03
 		if p.id == me.id and not actor.get_meta("path").is_empty():
 			marker.position = roads.point(goal) + Vector3.UP * 0.02
-			marker.show()
+			marker_needed=true
 			message.text = "Несу кофе к столику №3" if handling.carrying else "Иду • " + me.msg
-	var sig = str([me.place, me.room, me.get("porch", 0), me.shift, d.occupied, d.get("estate", {}), tutorial, me.get("savings", 0), me.stock, d.get("cafe_public_anna_0464", true), d.get("business_worker_0463", {}).get("id", 0)])
-	if sig != signature:
+	for id in people:
+		if not present_players.has(id) and people[id].visible:people[id].hide()
+	if marker.visible!=marker_needed:marker.visible=marker_needed
+	var sig = [me.place, me.room, me.get("porch", 0), me.shift, d.occupied, d.get("estate", {}), tutorial, me.get("savings", 0), me.stock, d.get("cafe_public_anna_0464", true), d.get("business_worker_0463", {}).get("id", 0)]
+	if world_presentation.refresh_needed(sig):
 		actions.hide()
-		signature = sig
 		refresh(d)
 
 func update_character_details(player: Dictionary):
@@ -2726,9 +2734,17 @@ func open_performance() -> void:
 func performance_startup_ready() -> bool:
 	return boot_ready
 
+func performance_feature_state() -> Dictionary:
+	return {"professional_city_active":original_street_049.active,"resource_retirement":original_street_049.retired_permanent_visuals_0494>0,"presentation_cache":true,"npc_creation_budget":true,"route_catalog_active":bool(host_server!=null and host_server.npc_routes.catalog_matches)}
+
 func performance_context() -> Dictionary:
 	if not boot_ready: return {"location":"Запуск приложения","phase":"startup","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":176,"resource_diagnostics":boot_resource_job.duplicate()}
 	var ctx := {"location":"Главное меню","phase":"menu","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":preload("res://residents.gd").COUNT,"resource_diagnostics":boot_resource_job.duplicate()}
+	ctx.presentation_goal_hits = world_presentation.hits
+	ctx.presentation_goal_misses = world_presentation.misses
+	ctx.presentation_goal_entries = world_presentation.goals.size()
+	ctx.legacy_models_retired = original_street_049.retired_permanent_visuals_0494
+	ctx.legacy_glow_retired = original_street_049.retired_glow_materials_0494
 	if not running:
 		return ctx
 	if me.is_empty():
@@ -2784,7 +2800,11 @@ func performance_context() -> Dictionary:
 	if host_server or session.active():
 		ctx.scene = "main" if not session.active() and not relay_host else "multiplayer"
 	var crowd = boulevard.crowd
+	ctx.npc_budget_deferred=crowd.deferred_due_to_cost
+	ctx.npc_creation_spent_usec=crowd.create_spent_usec
 	if host_server:
+		ctx.route_catalog_hits=host_server.npc_routes.catalog_hits
+		ctx.route_catalog_active=host_server.npc_routes.catalog_matches
 		var autosave_stats: Variant = host_server.get("autosave_diagnostics")
 		if autosave_stats is Dictionary: ctx.autosave_diagnostics = autosave_stats.duplicate()
 		var agents: Dictionary = host_server.world.get("npc_047",{}).get("agents",{})

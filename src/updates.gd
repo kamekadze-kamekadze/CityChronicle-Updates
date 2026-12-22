@@ -3,8 +3,8 @@ extends VBoxContainer
 const AndroidInstaller = preload("res://perf/android_apk_installer.gd")
 
 const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicle-Updates/main/"
-const CODE = 81
-const VERSION = "0.4.9.3"
+const CODE = 82
+const VERSION = "0.4.9.4"
 const APK = "user://CityChronicle-update.apk"
 const APK_PART = APK + ".part"
 const RELEASE_BASE = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/download/v"

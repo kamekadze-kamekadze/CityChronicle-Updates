@@ -171,6 +171,7 @@ func bank():
 		line("Один раз в этом мире", 14, column)
 
 var business_bank_signature: Array = []
+var business_bank_snapshot_revision: int = -1
 
 func wants_company_snapshot() -> bool:
 	return page in ["Бизнес", "Счета бизнеса", "Перевод бизнеса", "Подтверждение перевода бизнеса"] or (social_seq >= 0 and social_target == -11)
@@ -186,6 +187,7 @@ func bank_business_accounts():
 		social_result = ""
 	var data: Dictionary = company_app.view()
 	business_bank_signature = company_app.view_signature(data)
+	business_bank_snapshot_revision = int(game.get("world_snapshot_revision")) if "world_snapshot_revision" in game else -1
 	company_app.money_view.render(column, company_app, data, true, bank_business_accounts)
 
 func bank_products():
@@ -659,7 +661,11 @@ func _process(_dt):
 	if not company_transfer_action.is_empty(): update_company_transfer()
 	if not visible or game.me.is_empty(): return
 	if page == "Бизнес": company_app.sync(_dt)
-	if page == "Счета бизнеса" and social_seq < 0 and business_bank_signature != company_app.view_signature(company_app.view()): bank_business_accounts()
+	if page == "Счета бизнеса" and social_seq < 0:
+		var current_revision:int=int(game.get("world_snapshot_revision")) if "world_snapshot_revision" in game else -1
+		if current_revision<0 or current_revision!=business_bank_snapshot_revision:
+			business_bank_snapshot_revision=current_revision
+			if business_bank_signature != company_app.view_signature(company_app.view()):bank_business_accounts()
 	update_mail()
 	if game.latest.has("labor_market"): labor_snapshot = game.latest.labor_market
 	var npc_cancelled: bool = not npc_pending_action.is_empty() and game.me.seq < social_seq and game.latest.get("rejected_seq", -1) != social_seq and not game.queue.has(npc_pending_action) and game.pending.get("action","") != npc_pending_action

@@ -6,6 +6,7 @@ const TEXT := Color("edf9f8")
 const MUTED := Color("a8c4c9")
 static var app_icons := {}
 var clock = ""
+var last_clock_minute := -1
 var transition: Tween
 var surface_styles := {}
 
@@ -281,6 +282,8 @@ func apply_swipe(position) -> bool:
 func _process(_dt):
 	if not phone or phone.game.latest.is_empty(): return
 	var m = int(phone.game.latest.minutes)
+	if m==last_clock_minute:return
+	last_clock_minute=m
 	var t = "%02d:%02d" % [m / 60 % 24, m % 60]
 	if clock != t or day != m / 1440 + 1:
 		day = m / 1440 + 1

@@ -74,6 +74,7 @@ const SOURCES := {
 }
 # Scopes publish only these fixed identifiers (never an action payload).
 const SCOPES := [&"npc_ai",&"pathfinding",&"economy",&"needs",&"physics",&"animation",&"transport",&"lighting",&"resource_load",&"spawn",&"despawn",&"save",&"autosave",&"ui",&"network",&"transition",&"world_load",&"npc_visual", &"texture_load",&"save_snapshot",&"save_serialize",&"save_compress",&"save_checksum",&"save_write",&"save_flush",&"save_atomic_replace",&"save_backup",&"save_validation",&"save_main_thread_wait",&"save_total",&"resource_request",&"resource_wait",&"resource_ready",&"scene_instantiate",&"scene_attach",&"world_restore",&"npc_initialize",&"npc_visual_create",&"animation_initialize",&"navigation_initialize",&"shader_warmup",&"scene_cleanup"]
+const SCOPE_INDEX := {&"npc_ai":0, &"pathfinding":1, &"economy":2, &"needs":3, &"physics":4, &"animation":5, &"transport":6, &"lighting":7, &"resource_load":8, &"spawn":9, &"despawn":10, &"save":11, &"autosave":12, &"ui":13, &"network":14, &"transition":15, &"world_load":16, &"npc_visual":17, &"texture_load":18, &"save_snapshot":19, &"save_serialize":20, &"save_compress":21, &"save_checksum":22, &"save_write":23, &"save_flush":24, &"save_atomic_replace":25, &"save_backup":26, &"save_validation":27, &"save_main_thread_wait":28, &"save_total":29, &"resource_request":30, &"resource_wait":31, &"resource_ready":32, &"scene_instantiate":33, &"scene_attach":34, &"world_restore":35, &"npc_initialize":36, &"npc_visual_create":37, &"animation_initialize":38, &"navigation_initialize":39, &"shader_warmup":40, &"scene_cleanup":41}
 const EVENT_TYPES := [&"load_world",&"switch_location",&"open_phone",&"app_screen",&"save",&"autosave",&"network",&"household_action",&"construction",&"benchmark",&"settings",&"load_resources",&"telemetry_export"]
 static var active: Node
 var disabled := false
@@ -158,6 +159,8 @@ var _manual_histogram
 var _manual_points: Array[Dictionary] = []
 var _manual_started_at := ""
 var _manual_interval := 0.0
+var _build_identity: Dictionary = {}
+var _production_features: Dictionary = {}
 
 func _ready() -> void:
 	disabled = "--performance-off" in OS.get_cmdline_user_args()
@@ -179,6 +182,11 @@ func _ready() -> void:
 	_recent.resize(HISTORY_SIZE)
 	_apply_context(_context)
 	_device = Bench.device()
+	if FileAccess.file_exists("res://build_identity.json"):
+		var identity = JSON.parse_string(FileAccess.get_file_as_string("res://build_identity.json"))
+		if identity is Dictionary and identity.get("version") == VERSION and int(identity.get("version_code",-1)) == VERSION_CODE:
+			_build_identity = identity
+	_production_features = {"engine":str(Engine.get_version_info().get("string","")), "production_graphics":OS.has_feature("city_graphics_049_candidate"),"graphics_cli": "--city-graphics-candidate-049" in OS.get_cmdline_user_args(), "android_runtime":OS.get_name() == "Android", "hardware_attested":false}
 	_device.erase("thermal")
 	_set_viewport(_root_view)
 	_report_service = load("res://perf/report_service_0486.gd").new()
@@ -198,7 +206,7 @@ static func span_start() -> int:
 
 static func span_end(key: StringName, start: int) -> void:
 	if start == 0 or not is_instance_valid(active): return
-	var index := SCOPES.find(key)
+	var index:int = SCOPE_INDEX.get(key,-1)
 	if index >= 0: active._record(index, Time.get_ticks_usec() - start)
 
 static func marker(key: StringName) -> void:
@@ -370,11 +378,34 @@ func _classify(event: Dictionary) -> void:
 	var reason := "Неопределённая причина"
 	var confidence := "низкая"
 	var limit := minf(16.7, float(event.peak_ms) * 0.40)
-	for candidate in [["autosave","Сохранение"],["save","Сохранение"],["world_load","Загрузка ресурсов"],["resource_load","Загрузка ресурсов"],["pathfinding","Навигация NPC"],["npc_ai","Симуляция NPC"],["npc_visual","Отрисовка NPC"],["economy","Вероятное ограничение CPU: экономика"],["ui","Обновление интерфейса"],["physics","Физика"]]:
-		if float(s.get(candidate[0],0.0)) / 1000.0 >= limit:
-			reason = candidate[1]
-			confidence = "средняя"
-			break
+	# Choose the strongest measured frame-local scope, not the first label
+	# exceeding a threshold. Nested scopes overlap; never sum them. Prefer a
+	# specific child only when it accounts for most of its containing scope.
+	var candidates := {
+		"autosave":"Сохранение", "save":"Сохранение", "save_snapshot":"Снимок сохранения",
+		"save_main_thread_wait":"Ожидание записи", "world_load":"Загрузка мира", "resource_load":"Загрузка ресурсов",
+		"resource_wait":"Ожидание ресурсов", "scene_instantiate":"Создание сцены", "scene_attach":"Подключение сцены",
+		"world_restore":"Восстановление мира", "navigation_initialize":"Подготовка навигации",
+		"pathfinding":"Навигация NPC", "npc_ai":"Симуляция NPC", "npc_visual":"Визуализация NPC",
+		"npc_visual_create":"Создание модели NPC", "economy":"Вероятное ограничение CPU: экономика",
+		"ui":"Обновление интерфейса", "physics":"Физика", "shader_warmup":"Подготовка шейдеров",
+		"scene_cleanup":"Освобождение сцены", "transition":"Переход", "transport":"Транспорт",
+		"lighting":"Освещение", "animation":"Анимации"
+	}
+	var best_scope := ""
+	var best_us := limit*1000.0
+	for key in candidates:
+		var value := float(s.get(key,0.0))
+		if value >= best_us:
+			best_scope=key;best_us=value
+	if not best_scope.is_empty():
+		for pair in [["npc_ai","pathfinding"],["npc_visual","npc_visual_create"],["autosave","save_snapshot"],["autosave","save_main_thread_wait"],["save","save_snapshot"],["save","save_main_thread_wait"],["world_load","scene_attach"],["world_load","scene_instantiate"]]:
+			if best_scope==pair[0] and float(s.get(pair[1],0.0)) >= best_us*0.65:
+				best_scope=pair[1];best_us=float(s[best_scope]);break
+		reason=candidates[best_scope]
+		confidence="средняя"
+		event.scope_id=best_scope
+		event.reason_scope_us=best_us
 	if reason == "Неопределённая причина":
 		if int(m.get("thermal_status") if m.get("thermal_status") != null else -1) >= 3: reason = "Возможный перегрев"
 		elif m.get("low_memory") == true: reason = "Возможная нехватка памяти"
@@ -454,7 +485,7 @@ func _poll(now: int) -> void:
 		"physics_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)),
 		"scope_us":scopes,"markers":markers}
 	_frame_interval_peak = 0.0
-	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
+	for k in ["route_catalog_hits","route_catalog_active","npc_budget_deferred","npc_creation_spent_usec","presentation_goal_hits","presentation_goal_misses","presentation_goal_entries","legacy_models_retired","legacy_glow_retired","npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
 		point[k] = ctx.get(k)
 	if ctx.get("adaptive_render") is Dictionary:
 		var adaptation: Dictionary = ctx.adaptive_render
@@ -672,8 +703,12 @@ func report() -> Dictionary:
 		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
-		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":OS.get_name() == "Android" and not _headless}
+		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":null if OS.get_name() == "Android" and not _headless else false}
 	var scene: Node = get_tree().current_scene if is_inside_tree() else null
+	output.build_identity = _build_identity.duplicate()
+	output.production_features = _production_features.duplicate()
+	if is_instance_valid(scene) and scene.has_method("performance_feature_state"):
+		output.production_features.merge(scene.performance_feature_state(),true)
 	if is_instance_valid(scene) and scene.has_method("performance_benchmark_report"):
 		var result: Dictionary = scene.performance_benchmark_report()
 		if not result.is_empty(): output.benchmark = result

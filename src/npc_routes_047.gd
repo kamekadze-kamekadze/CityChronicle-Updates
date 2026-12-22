@@ -6,6 +6,7 @@ const City = preload("res://city.gd")
 const Capacity = preload("res://npc_capacity_0471.gd")
 const Posture = preload("res://npc_posture_047.gd")
 const NpcHousing = preload("res://npc_housing_047.gd")
+const StaticCatalog = preload("res://npc_static_route_catalog_0494.gd")
 const CACHE_LIMIT := 768
 # Estimates frequently outlive evicted geometry. Integers are cheap compared
 # with all cell/corner arrays; keep a separately bounded revision-scoped cache.
@@ -34,6 +35,14 @@ var duration_keys: Array[Vector4i] = []
 var entrances: Dictionary = {}
 var active_grid: AStarGrid2D
 var active_revision := -1
+var catalog_capture: Dictionary = {}
+var catalog_enabled := true
+var catalog_matches := false
+var catalog_hits := 0
+const CATALOG_CAPTURE_LIMIT := 1024
+var catalog_capture_requested := DisplayServer.get_name() == "headless" and "--record-route-catalog-0494" in OS.get_cmdline_user_args()
+
+
 # Per-resident resolution memo holds only scalar endpoints and a key into
 # the existing bounded geometry cache, never another large route copy.
 const SAMPLE_MEMO_LIMIT := 256
@@ -45,6 +54,7 @@ func reset_for(roads) -> void:
 	if active_grid == roads.grid and active_revision == roads.revision: return
 	active_grid = roads.grid
 	active_revision = roads.revision
+	catalog_matches = catalog_enabled and not catalog_capture_requested and roads.has_method("catalog_fingerprint") and roads.catalog_fingerprint() == StaticCatalog.FINGERPRINT
 	cache.clear()
 	route_keys.clear()
 	duration_cache.clear()
@@ -94,16 +104,37 @@ func entrance(place: String, roads, id := 0, room := 0, point_slot := -1) -> Var
 	entrances[key] = cell
 	return cell
 
-static func route_record(cells: Array[Vector2i]) -> Dictionary:
-	if cells.is_empty(): return {}
-	var corners := PackedVector2Array([Vector2(cells.front())/4.0])
-	var lengths := PackedFloat32Array([0.0])
-	var total := 0.0
+static func route_record(cells:Array[Vector2i])->Dictionary:
+	if cells.is_empty():return {}
+	var corners:=PackedVector2Array([Vector2(cells[0])/4.0])
+	var lengths:=PackedFloat32Array([0.0])
+	var total:=0.0
+	var previous:Vector2i=cells[0]
+	var direction:=Vector2i.ZERO
 	for i in range(1,cells.size()):
-		if i < cells.size()-1 and cells[i]-cells[i-1] == cells[i+1]-cells[i]: continue
-		var point := Vector2(cells[i])/4.0
-		total += corners[-1].distance_to(point)
-		corners.append(point)
+		var cell:Vector2i=cells[i]
+		var next_direction:=cell-previous
+		if i>1 and next_direction!=direction:
+			var point:=Vector2(previous)/4.0
+			total+=corners[-1].distance_to(point)
+			corners.append(point);lengths.append(total)
+		previous=cell
+		direction=next_direction
+	if cells.size()>1:
+		var point:=Vector2(previous)/4.0
+		total+=corners[-1].distance_to(point)
+		corners.append(point);lengths.append(total)
+	return {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
+static func reverse_route_record(prior:Dictionary)->Dictionary:
+	if prior.is_empty():return {}
+	var cells:Array[Vector2i]=prior.cells.duplicate()
+	cells.reverse()
+	var corners:PackedVector2Array=prior.corners.duplicate()
+	corners.reverse()
+	var lengths:=PackedFloat32Array([0.0])
+	var total:=0.0
+	for i in range(1,corners.size()):
+		total+=corners[i-1].distance_to(corners[i])
 		lengths.append(total)
 	return {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
 
@@ -123,6 +154,21 @@ func _route_profiled(from: String, target: String, roads, id := 0, from_room := 
 	resolved_valid = true
 	return _route_cells(a,b)
 
+static func decode_catalog(key: Vector4i, data) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if data == null or not data is Array or data.size()%3!=0: return cells
+	var cell := Vector2i(key.x,key.y)
+	cells.append(cell)
+	for i in range(0,data.size(),3):
+		var direction := Vector2i(data[i],data[i+1])
+		var run_length:=int(data[i+2])
+		if direction==Vector2i.ZERO or maxi(absi(direction.x),absi(direction.y))!=1 or run_length<=0 or cells.size()+run_length>249885: return []
+		for j in run_length:
+			cell += direction
+			cells.append(cell)
+	if cells[-1]!=Vector2i(key.z,key.w):return []
+	return cells
+
 func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
 	# Plans that map to the same walkable cells share the route. Walking is
 	# symmetric on this unweighted grid, so a known return path needs no A*.
@@ -132,12 +178,20 @@ func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
 	var result := {}
 	if cache.has(reverse):
 		var prior: Dictionary = cache[reverse]
-		if not prior.is_empty():
-			var cells: Array[Vector2i] = prior.cells.duplicate()
-			cells.reverse()
-			result = route_record(cells)
+		result = reverse_route_record(prior)
 	else:
-		result = route_record(active_grid.get_id_path(a,b))
+		var cells: Array[Vector2i]
+		var use_catalog := catalog_matches and StaticCatalog.PATHS.has(key)
+		if use_catalog:
+			var encoded = StaticCatalog.PATHS[key]
+			cells = decode_catalog(key,encoded)
+			use_catalog = encoded == null or (not cells.is_empty() and cells[0]==a and cells[-1]==b)
+		if use_catalog:
+			catalog_hits += 1
+		else:
+			cells = active_grid.get_id_path(a,b)
+			if catalog_capture_requested and (catalog_capture.size()<CATALOG_CAPTURE_LIMIT or catalog_capture.has(key)): catalog_capture[key] = cells
+		result = route_record(cells)
 	cache[key] = result
 	route_keys.append(key)
 	if route_keys.size() > CACHE_LIMIT: cache.erase(route_keys.pop_front())

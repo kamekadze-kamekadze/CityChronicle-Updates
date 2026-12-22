@@ -13,6 +13,12 @@ var far_batches:Array[MeshInstance3D]=[]
 var far_triangles:=0
 var last_camera:=Vector3.INF
 var active:=false
+# The current compact city keeps its cheaper linear walk. Larger cities
+# query only tiles within the far hysteresis radius and previously near cells.
+const INDEX_MIN_CELLS:=64
+var near_tiles:Dictionary={}
+var indexed_size:=-1
+var last_cells_examined:=0
 static func requested()->bool:
 	return preload("res://original_graphics_flags_049.gd").enabled("--original-skyline-lod-049")
 static func tile_of(p:Vector3)->Vector2i:
@@ -199,17 +205,50 @@ func build(parent:Node3D,rows:Array,full:Array[MultiMeshInstance3D])->bool:
 	for root in sources.values():templates.append(root)
 	active=true
 	return true
+func _update_cell(tile:Vector2i,camera:Vector3)->void:
+	var cell:Dictionary=cells[tile]
+	# Same nearest-anchor distance and hysteresis as the original loop.
+	var d:=INF
+	for p in cell.anchors:d=minf(d,Vector2(camera.x-p.x,camera.z-p.z).length())
+	var far:=is_far(d,cell.is_far)
+	if far!=cell.is_far:
+		cell.is_far=far;cell.near.visible=not far;cell.far.visible=far
+	if far:near_tiles.erase(tile)
+	else:near_tiles[tile]=true
+	last_cells_examined+=1
+
 func update(camera:Vector3):
 	if not active or camera.distance_squared_to(last_camera)<.04:return
 	last_camera=camera
-	for cell in cells.values():
-		# Use distance to nearest full tower anchor (rather than cell
-		# midpoint) so a building on the near edge cannot be simplified.
-		var d:=INF
-		for p in cell.anchors:d=minf(d,Vector2(camera.x-p.x,camera.z-p.z).length())
-		var far:=is_far(d,cell.is_far)
-		if far!=cell.is_far:
-			cell.is_far=far;cell.near.visible=not far;cell.far.visible=far
+	last_cells_examined=0
+	if cells.size()<=INDEX_MIN_CELLS:
+		# Keep the original small-world loop, avoiding per-cell dispatch
+		# and per-frame dictionary updates on today's city.
+		last_cells_examined=cells.size()
+		indexed_size=-1
+		for cell in cells.values():
+			var d:=INF
+			for p in cell.anchors:d=minf(d,Vector2(camera.x-p.x,camera.z-p.z).length())
+			var far:=is_far(d,cell.is_far)
+			if far!=cell.is_far:cell.is_far=far;cell.near.visible=not far;cell.far.visible=far
+		return
+	if indexed_size!=cells.size():
+		# First pass establishes exact state for all loaded cells. A later
+		# expansion also resets the index, even if it occurred between frames.
+		near_tiles.clear()
+		for tile in cells:_update_cell(tile,camera)
+		indexed_size=cells.size()
+		return
+	var candidates:Dictionary=near_tiles.duplicate()
+	var lo:=tile_of(camera-Vector3(DIST+MARGIN,0,DIST+MARGIN))
+	var hi:=tile_of(camera+Vector3(DIST+MARGIN,0,DIST+MARGIN))
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			var tile:=Vector2i(x,z)
+			if cells.has(tile):candidates[tile]=true
+	# Far cells outside the radius cannot cross either hysteresis edge.
+	# Formerly near tiles are included even after teleportation.
+	for tile in candidates:_update_cell(tile,camera)
 func apply_detail(detail:int):
 	if not active:return
 	for node in far_batches:

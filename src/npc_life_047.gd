@@ -241,28 +241,33 @@ static func pricing(context: Dictionary, place: String) -> int:
 	return clampi(int(context.get("prices",{}).get(field,35 if place == "bakery" else 75)),1,1000000)
 
 static func need_tick(a: Dictionary, m: int) -> void:
-	# Minute parity prevents rapid decay and leaves deterministic results after reload.
-	var awake: bool = a.task != "sleep" or a.phase != "active"
-	var working: bool = a.task == "work" and a.phase == "active" and int(m%1440) >= int(a.schedule.start)
+	# Resolve the hot components once per tick; writes still target the exact
+	# persisted needs dictionary, and the original saturating rules/order remain.
+	var n: Dictionary = a.needs
+	var traits: Dictionary = a.traits
+	var task: String = a.task
+	var active: bool = a.phase == "active"
+	var awake: bool = task != "sleep" or not active
+	var working: bool = task == "work" and active and int(m%1440) >= int(a.schedule.start)
 	var age_step := int(m / STEP) + int(a.id)
 	if awake:
-		gain(a,"hunger",1 + int(working and age_step%4 == 0))
-		gain(a,"thirst",1 + int(working and age_step%5 == 0))
-		gain(a,"energy",1 + int(working and age_step%6 == 0))
-		if age_step % 3 == 0: gain(a,"hygiene",1)
-		if age_step % 2 == 0: gain(a,"rest",1)
-		if age_step % 4 == 0: gain(a,"comfort",1)
+		n.hunger = mini(100,int(n.hunger)+1+int(working and age_step%4 == 0))
+		n.thirst = mini(100,int(n.thirst)+1+int(working and age_step%5 == 0))
+		n.energy = mini(100,int(n.energy)+1+int(working and age_step%6 == 0))
+		if age_step % 3 == 0: n.hygiene = mini(100,int(n.hygiene)+1)
+		if age_step % 2 == 0: n.rest = mini(100,int(n.rest)+1)
+		if age_step % 4 == 0: n.comfort = mini(100,int(n.comfort)+1)
 	else:
-		reduce(a,"energy",6)
-		reduce(a,"rest",4)
-		reduce(a,"comfort",2)
-	if a.task == "social" and a.phase == "active" and (not a.has("point_slot") or bool(a.get("social_pair",false))): reduce(a,"social",3)
-	elif age_step % (2 if a.traits.social >= 55 else 3) == 0: gain(a,"social",1)
-	if a.task == "leisure" and a.phase == "active": reduce(a,"fun",2)
-	elif age_step % 3 == 0: gain(a,"fun",1)
-	if a.task in ["rest","rest_home"] and a.phase == "active":
-		reduce(a,"rest",2)
-		reduce(a,"comfort",2)
+		n.energy = maxi(0,int(n.energy)-6)
+		n.rest = maxi(0,int(n.rest)-4)
+		n.comfort = maxi(0,int(n.comfort)-2)
+	if task == "social" and active and (not a.has("point_slot") or bool(a.get("social_pair",false))): n.social = maxi(0,int(n.social)-3)
+	elif age_step % (2 if traits.social >= 55 else 3) == 0: n.social = mini(100,int(n.social)+1)
+	if task == "leisure" and active: n.fun = maxi(0,int(n.fun)-2)
+	elif age_step % 3 == 0: n.fun = mini(100,int(n.fun)+1)
+	if task in ["rest","rest_home"] and active:
+		n.rest = maxi(0,int(n.rest)-2)
+		n.comfort = maxi(0,int(n.comfort)-2)
 
 static func order_complete(a: Dictionary, minute: int, satisfaction := 70) -> void:
 	a.last_cafe = minute

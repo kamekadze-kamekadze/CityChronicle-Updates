@@ -3,6 +3,13 @@ const City = preload("res://city.gd")
 const BaseMask = preload("res://navigation_base_0492.gd")
 var grid = AStarGrid2D.new()
 var revision := 0
+# Exact ordered delta to the generated terrain mask. Static route catalogs are
+# valid only against the identical map/grid/engine, never just a revision count.
+const CATALOG_DELTA_LIMIT := 8192
+const CATALOG_BASE_RUNS_SHA256 := "17ff2d540a987eb633bd694f620f49296f5023696c0f890914c2383d620d5011"
+var catalog_mask_valid := false
+var catalog_blocked := PackedInt32Array()
+
 
 func _init(use_reference_mask := false):
 	grid.region = Rect2i(-240, -148, 617, 405)
@@ -21,6 +28,7 @@ func _init(use_reference_mask := false):
 			_build_reference_mask()
 			return
 		grid.fill_solid_region(bounds,true)
+	catalog_mask_valid = true
 
 func _build_reference_mask():
 	for x in range(-240, 377):
@@ -219,4 +227,21 @@ func block_bounds(box):
 			var cell := Vector2i(x,z)
 			if not grid.is_point_solid(cell):
 				grid.set_point_solid(cell)
+				if revision < CATALOG_DELTA_LIMIT:
+					catalog_blocked.append(cell.x)
+					catalog_blocked.append(cell.y)
 				revision += 1
+
+
+func catalog_fingerprint() -> String:
+	# Any untracked grid edit signalled by revision must disable the catalog.
+	if not catalog_mask_valid or catalog_blocked.size() != revision*2 or grid.is_dirty(): return ""
+	if grid.region != Rect2i(-240,-148,617,405) or grid.diagonal_mode != AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES or grid.default_compute_heuristic != AStarGrid2D.HEURISTIC_EUCLIDEAN or grid.default_estimate_heuristic != AStarGrid2D.HEURISTIC_EUCLIDEAN or grid.cell_shape != AStarGrid2D.CELL_SHAPE_SQUARE or grid.jumping_enabled or grid.cell_size != Vector2.ONE or grid.offset != Vector2.ZERO: return ""
+	var hash_ctx := HashingContext.new()
+	hash_ctx.start(HashingContext.HASH_SHA256)
+	hash_ctx.update(PackedInt32Array(BaseMask.RUNS).to_byte_array())
+	if hash_ctx.finish().hex_encode() != CATALOG_BASE_RUNS_SHA256: return ""
+	hash_ctx.start(HashingContext.HASH_SHA256)
+	hash_ctx.update(("%s/%s/%d" % [str(Engine.get_version_info().get("hash","")),BaseMask.MASK_SHA256,revision]).to_utf8_buffer())
+	hash_ctx.update(catalog_blocked.to_byte_array())
+	return hash_ctx.finish().hex_encode()
