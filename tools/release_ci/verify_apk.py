@@ -9,7 +9,7 @@ def require(ok, msg):
     if not ok: raise ValueError(msg)
 def digest(path):
     with open(path,"rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
-def check(apk, version, code, sdk, signed):
+def check(apk, version, code, sdk, signed, source_commit=None):
     require(0<apk.stat().st_size<2**31,"APK size outside update limit")
     badging=subprocess.run([str(sdk/"aapt"),"dump","badging",str(apk)],capture_output=True,text=True)
     # Some aapt builds warn about android:required. Require the authoritative package line.
@@ -36,6 +36,11 @@ def check(apk, version, code, sdk, signed):
             require(align and all(x>=16384 for x in align),"16KiB ELF alignment failed")
         require("assets/project.binary" in names,"Godot project missing")
         require(b"city_graphics_049_candidate" in z.read("assets/project.binary") and b"city_graphics_049_split" not in z.read("assets/project.binary"),"Wrong production feature")
+        if code>=82:
+            require("assets/build_identity.json" in names, "Build identity missing")
+            ident=json.loads(z.read("assets/build_identity.json"))
+            require(ident.get("version")==version and ident.get("version_code")==code and re.fullmatch(r"[0-9a-f]{40}", ident.get("source_commit","")) and re.fullmatch(r"[0-9]+",ident.get("ci_run","")), "Invalid build identity")
+            require(source_commit is None or ident["source_commit"]==source_commit, "Wrong source commit in APK")
     if signed:
         s=subprocess.check_output([str(sdk/"apksigner"),"verify","--verbose","--print-certs",str(apk)],text=True)
         require(f"certificate SHA-256 digest: {CERT}" in s and "Verified using v2 scheme (APK Signature Scheme v2): true" in s,"Wrong certificate or signature")
@@ -45,4 +50,4 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("apk",type=Path);p.add_argument("version");p.add_argument("code",type=int)
     p.add_argument("--signed",action="store_true");p.add_argument("--sdk",type=Path,default=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0")
-    a=p.parse_args();check(a.apk,a.version,a.code,a.sdk,a.signed)
+    p.add_argument("--source-commit");a=p.parse_args();check(a.apk,a.version,a.code,a.sdk,a.signed,a.source_commit)
