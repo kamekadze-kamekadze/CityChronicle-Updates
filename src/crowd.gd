@@ -251,6 +251,7 @@ func _retain(id: int, item: Dictionary) -> void:
 	item.actor.hide()
 	item.actor.process_mode = Node.PROCESS_MODE_DISABLED
 	item.visual.previous = Vector3.INF
+	item.visual.animation_pacing.reset()
 	item.visual.visible_before = false
 	item.expires = age + RETAIN_SECONDS
 	retained[id] = item
@@ -329,6 +330,9 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var quality:String=game.graphics_settings.mode
 		var shadow:int=game.graphics_settings.values.shadows
 		var distance:float=item.actor.global_position.distance_to(game.camera.global_position)
+		# Camera-distance hysteresis for remote animation evaluation;
+		# close rigs, conversations and interaction poses stay full rate.
+		item.visual.remote_animation_lod = far_professional and distance >= (15.0 if item.visual.remote_animation_lod else 17.0)
 		var target_level:int=2 if far_professional else Appearance.level(quality,distance,shadow)
 		# Preserve the original near LOD hysteresis; all actual rig changes
 		# now share the same two-per-30Hz-tick presentation budget.

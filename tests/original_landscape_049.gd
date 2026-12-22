@@ -20,6 +20,8 @@ func run():
 	check(art.counts.get("north_lamps",0)==8,"eight exact original north lamps")
 	check(art.buildings.size()==4,"four full architecture GLBs")
 	for n in art.buildings:check(n.find_children("*","MeshInstance3D",true,false).size()>8,"authored detailed modules")
+	check(art.retired_visual_batches>0 and art.retired_visual_instances>3200,"verified legacy batches actually released")
+	print("RETIRED_LANDSCAPE batches=",art.retired_visual_batches," instances=",art.retired_visual_instances)
 	for key in l.refinement_legacy:
 		for old in l.refinement_legacy[key]:
 			check(not old.visible,"retired old batch "+key)

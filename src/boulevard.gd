@@ -175,11 +175,16 @@ const StaticVisuals = preload("res://static_visual_batch.gd")
 var street_decor := []
 var residential_blocks: Array[Dictionary] = []
 
-func build(g):
+func build(g, staged := false):
 	game = g
 	for i in range(8):
+		var started := Time.get_ticks_usec()
 		var citizen = g.person(R.CAST[i][0], R.look(i), R.style(i), R.age(i))
 		walkers.append(citizen)
+		if staged:
+			g._boot_stage_done("boulevard_walker_%d" % i, started)
+			await g._boot_frame()
+	var static_started := Time.get_ticks_usec()
 	var start: int = g.get_child_count()
 	g.block(g, Vector3(0,-0.045,18.5),Vector3(60,.08,15),"b8b29f",false,Surfaces.surface("stone",Color("b7b0a4"),"concrete"))
 	g.block(g,Vector3(0,-.035,13),Vector3(60,.09,3.3),"eddbb8",false,Surfaces.surface("concrete",Color("c7bcaa"),"concrete"))
@@ -241,7 +246,11 @@ func build(g):
 	park()
 	for id in City.SHOPS: shop(id)
 	street_decor = g.get_children().slice(start)
+	if staged:
+		g._boot_stage_done("boulevard_static", static_started)
+		await g._boot_frame()
 	for i in range(10):
+		var started := Time.get_ticks_usec()
 		var car = Node3D.new()
 		car.set_meta("mobile", true)
 		g.add_child(car)
@@ -282,6 +291,9 @@ func build(g):
 		car.rotation.y = PI if i % 2 else 0
 		car.position = Vector3(i * 18 - 83, 0, 7.65 if i % 2 else 9.8)
 		cars.append(car)
+		if staged:
+			g._boot_stage_done("boulevard_car_%d" % i, started)
+			await g._boot_frame()
 
 func bake_scenery():
 	var exclude = water + game.district.glow

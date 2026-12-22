@@ -205,11 +205,14 @@ static func tint_windows(stage: Node3D, night: float):
 		if mi.mesh == null: continue
 		var m := mi.get_surface_override_material(0) as StandardMaterial3D
 		if m == null: continue
-		var base: Color = m.get_meta("initial_color", Color("a57f51"))
-		m.albedo_color = Color("6a7776").lerp(base, clampf(night, 0.0, 1.0))
-		m.emission_enabled = night > 0.055
-		m.emission = Color("ffc285")
-		m.emission_energy_multiplier = clampf(night, 0.0, 1.0) * 0.75
+		tint_window_material(m,night)
+
+static func tint_window_material(m:StandardMaterial3D, night:float) -> void:
+	var base: Color = m.get_meta("initial_color", Color("a57f51"))
+	m.albedo_color = Color("6a7776").lerp(base, clampf(night, 0.0, 1.0))
+	m.emission_enabled = night > 0.055
+	m.emission = Color("ffc285")
+	m.emission_energy_multiplier = clampf(night, 0.0, 1.0) * 0.75
 
 static func _label(stage: Node3D, title: String, pos: Vector3, size: int, px: float, tone: Color):
 	var label := Label3D.new()

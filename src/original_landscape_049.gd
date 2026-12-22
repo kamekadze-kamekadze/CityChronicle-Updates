@@ -15,6 +15,8 @@ var counts:Dictionary={}
 var pine_materials:Dictionary={}
 var surface_finishes:Dictionary={}
 var planter_roots:Array[Node3D]=[]
+var retired_visual_batches:=0
+var retired_visual_instances:=0
 const GardenArt=preload("res://original_garden_049.gd")
 func valid(model:Node3D)->bool:
 	var parts:=CityArt.local_meshes(model)
@@ -41,13 +43,28 @@ func module(key:String,parent:Node3D,at:Vector3,size:Vector3,rotation_y:=0.)->No
 	return model
 func group(parent:Node3D,title:String)->Node3D:
 	var n:=Node3D.new();n.name=title;parent.add_child(n,true);return n
+func _retire_replaced_batches(landscape, table:Dictionary, key:String)->void:
+	var kept:Array=[]
+	for batch in table.get(key,[]):
+		batch.hide()
+		landscape.blocks.erase(batch)
+		# flush() has already indexed the original collision/inspection
+		# bounds. Only dedicated visual batches, after verified replacement,
+		# are eligible for release. Keep unexpected nodes for safe fallback.
+		if not batch is MultiMeshInstance3D or batch.get_parent()!=landscape.game or batch.get_child_count()!=0 or landscape.houses.has(batch):
+			kept.append(batch)
+			continue
+		retired_visual_batches+=1
+		if batch.multimesh!=null:retired_visual_instances+=batch.multimesh.instance_count
+		batch.queue_free()
+	table[key]=kept
 func retire(landscape,keys:Array):
 	for key in keys:
-		for batch in landscape.refinement_legacy.get(key,[]):
-			batch.hide()
-			landscape.blocks.erase(batch)
+		_retire_replaced_batches(landscape,landscape.refinement_legacy,key)
 func pine(root:Node3D,anchors:Array,always_near:bool)->bool:
 	var models:Array[Node3D]=[]
+	var source_parts:Array=[]
+	var source_bounds:Array[AABB]=[]
 	for key in ["pine_near_049","pine_far_049"]:
 		var path:String=ASSETS+String(key)+".glb"
 		if not ResourceLoader.exists(path):
@@ -59,6 +76,9 @@ func pine(root:Node3D,anchors:Array,always_near:bool)->bool:
 			for old in models:old.free()
 			return false
 		models.append(model)
+		var parts:=CityArt.local_meshes(model)
+		source_parts.append(parts)
+		source_bounds.append(CityArt.bounds(parts))
 	var tiles:Dictionary={}
 	for row in anchors:
 		var pos:Vector3=row.position
@@ -82,9 +102,22 @@ func pine(root:Node3D,anchors:Array,always_near:bool)->bool:
 		# reference and avoids a visibility gap at the hysteresis threshold.
 		union=union.grow(.12)
 		for level in (1 if always_near else 2):
-			var model:Node3D=models[level]
-			var parts:=CityArt.local_meshes(model)
-			var src:=CityArt.bounds(parts)
+			var parts:Array=source_parts[level]
+			var src:AABB=source_bounds[level]
+			var radius_x:=maxf(absf(src.position.x),absf(src.end.x))
+			var radius_z:=maxf(absf(src.position.z),absf(src.end.z))
+			var placements:Array[Transform3D]=[]
+			var tints:Array[Color]=[]
+			for row in rows:
+				# Reuse the exact same authored envelope and rotation for every
+				# material surface instead of recomputing the basis four times.
+				var pos:Vector3=row.position-center
+				var fit:Vector3=Vector3(row.width/(2.*radius_x),row.height/src.size.y,row.width/(2.*radius_z))
+				var angle:=posmod(roundi(row.position.x*11+row.position.z*13),360)*PI/180.
+				angle=roundf(angle/(PI*.5))*PI*.5
+				var basis:=Basis(Vector3.UP,angle).scaled_local(fit)
+				placements.append(Transform3D(basis,pos-basis*Vector3(0,src.position.y,0)))
+				tints.append(Color(row.tint).lerp(Color.WHITE,.78))
 			for piece in parts:
 				var mesh:Mesh=piece[0]
 				var mat:StandardMaterial3D=mesh.surface_get_material(0)
@@ -94,6 +127,11 @@ func pine(root:Node3D,anchors:Array,always_near:bool)->bool:
 				if material==null:
 					material=mat.duplicate() as StandardMaterial3D
 					if foliage:material.vertex_color_use_as_albedo=true
+					# An optional render experiment only: both authored bark LODs
+					# are closed outward-wound meshes. Foliage is OPEN and must
+					# remain two-sided (no alpha-scissor gain hides the issue).
+					if mat.resource_name=="bark" and "--pine-bark-cull-0491" in OS.get_cmdline_user_args():
+						material.cull_mode=BaseMaterial3D.CULL_BACK
 					pine_materials[mat.resource_name]=material
 				var multi:=MultiMesh.new()
 				multi.transform_format=MultiMesh.TRANSFORM_3D
@@ -102,23 +140,10 @@ func pine(root:Node3D,anchors:Array,always_near:bool)->bool:
 				multi.instance_count=rows.size()
 				var transforms:Array[Transform3D]=[]
 				for i in rows.size():
-					var row:Dictionary=rows[i]
-					# Preserve the authored envelope and terrain position.
-					# Rotation is deterministic, never consumes the city RNG.
-					var pos:Vector3=row.position-center
-					var radius_x:=maxf(absf(src.position.x),absf(src.end.x))
-					var radius_z:=maxf(absf(src.position.z),absf(src.end.z))
-					var fit:Vector3=Vector3(row.width/(2.*radius_x),row.height/src.size.y,row.width/(2.*radius_z))
-					var angle:=posmod(roundi(row.position.x*11+row.position.z*13),360)*PI/180.
-					# Rotating a square bounds would exceed its addressed
-					# width, so use quarter turns (same envelope).
-					angle=roundf(angle/(PI*.5))*PI*.5
-					var basis:=Basis(Vector3.UP,angle).scaled_local(fit)
-					var tr:=Transform3D(basis,pos-basis*Vector3(0,src.position.y,0))
-					var final:Transform3D=tr*piece[1]
+					var final:Transform3D=placements[i]*piece[1]
 					multi.set_instance_transform(i,final)
 					transforms.append(final)
-					if foliage:multi.set_instance_color(i,Color(row.tint).lerp(Color.WHITE,.78))
+					if foliage:multi.set_instance_color(i,tints[i])
 				multi.custom_aabb=union
 				var node:=MultiMeshInstance3D.new()
 				node.name="Pine_%s_%s"%["near" if level==0 else "far",mat.resource_name]
@@ -175,7 +200,7 @@ func install_refinements(game:Node3D):
 		var bench:=_fixture("street_bench",lilac,at,Vector3(2.10,1.06,.70))
 		if bench:benches.append(bench)
 	if benches.size()==l.lilac_bench_anchors.size():
-		for batch in l.refined_legacy.get("lilac_bench",[]):batch.hide()
+		_retire_replaced_batches(l,l.refined_legacy,"lilac_bench")
 		fixtures.append_array(benches)
 		counts.lilac_benches=benches.size()
 	else:
@@ -189,7 +214,7 @@ func install_refinements(game:Node3D):
 		lamp.get_child(-1).set_meta("original_049_lilac_light",true)
 		lamps.append(lamp)
 	if lamps.size()==l.lilac_lamp_anchors.size():
-		for batch in l.refined_legacy.get("lilac_lamp",[]):batch.hide()
+		_retire_replaced_batches(l,l.refined_legacy,"lilac_lamp")
 		for bulb in l.lilac_lamp_bulbs:bulb.hide()
 		fixtures.append_array(lamps)
 		counts.lilac_lamps=lamps.size()
@@ -239,7 +264,7 @@ func install_planters(game:Node3D):
 		root.name="Original049_%sPlanters"%area
 		root.set_meta("original_049_planter_count",count)
 		planter_roots.append(root)
-		for batch in l.refined_legacy.get(area+"_planter",[]):batch.hide()
+		_retire_replaced_batches(l,l.refined_legacy,area+"_planter")
 		counts[area+"_planters"]=count
 
 func refresh_refined_materials(quality:Dictionary):

@@ -34,6 +34,12 @@ var duration_keys: Array[Vector4i] = []
 var entrances: Dictionary = {}
 var active_grid: AStarGrid2D
 var active_revision := -1
+# Per-resident resolution memo holds only scalar endpoints and a key into
+# the existing bounded geometry cache, never another large route copy.
+const SAMPLE_MEMO_LIMIT := 256
+var sample_memo: Dictionary = {}
+var resolved_key := Vector4i.ZERO
+var resolved_valid := false
 
 func reset_for(roads) -> void:
 	if active_grid == roads.grid and active_revision == roads.revision: return
@@ -44,6 +50,7 @@ func reset_for(roads) -> void:
 	duration_cache.clear()
 	duration_keys.clear()
 	entrances.clear()
+	sample_memo.clear()
 
 static func accommodation(place: String, room: int) -> Vector2:
 	if room < 1 or room > NpcHousing.MAX_UNIT or NpcHousing.home_alias(room) != place: return Vector2.INF
@@ -108,9 +115,12 @@ func route(from: String, target: String, roads, id := 0, from_room := 0, to_room
 
 func _route_profiled(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
 	reset_for(roads)
+	resolved_valid = false
 	var a = entrance(from,roads,id,from_room,from_slot if from_slot < 24 else -1)
 	var b = entrance(target,roads,id,to_room,to_slot if to_slot < 24 else -1)
 	if a == null or b == null: return {}
+	resolved_key = Vector4i(a.x,a.y,b.x,b.y)
+	resolved_valid = true
 	return _route_cells(a,b)
 
 func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
@@ -153,7 +163,38 @@ func _duration_profiled(from: String, target: String, roads, id: int, from_room:
 	if duration_keys.size() > DURATION_CACHE_LIMIT: duration_cache.erase(duration_keys.pop_front())
 	return estimate
 
-func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dictionary:
+
+# Keep the navigation result which was already resolved to select nearby
+# residents. A snapshot may then forecast only its selected walking rows
+# without repeating entrance lookup, route cache lookup and bsearch.
+static func _forecast(corners: PackedVector2Array,lengths: PackedFloat32Array,meter: float,idx: int,pace: float) -> Array:
+	var motion := []
+	if pace > 0.001:
+		for j in range(idx,mini(idx+4,corners.size())):
+			var seconds := (lengths[j]-meter)/pace
+			motion.append([corners[j].x,corners[j].y,seconds])
+			if seconds >= 1.3: break
+	return motion
+
+func _sample_route(agent: Dictionary, from: String, target: String, roads, id: int)->Dictionary:
+	reset_for(roads)
+	var from_room := int(agent.get("from_home_id",0))
+	var to_room := int(agent.get("target_home_id",0))
+	var from_slot := int(agent.get("from_point_slot",-1))
+	var to_slot := int(agent.get("point_slot",-1))
+	var memo: Array = sample_memo.get(id,[])
+	if not memo.is_empty() and memo[0]==from and memo[1]==target and memo[2]==from_room and memo[3]==to_room and memo[4]==from_slot and memo[5]==to_slot and cache.has(memo[6]):
+		return cache[memo[6]]
+	var info := route(from,target,roads,id,from_room,to_room,from_slot,to_slot)
+	if resolved_valid:
+		if not sample_memo.has(id) and sample_memo.size()>=SAMPLE_MEMO_LIMIT:
+			sample_memo.erase(sample_memo.keys().front())
+		sample_memo[id]=[from,target,from_room,to_room,from_slot,to_slot,resolved_key]
+	else:
+		sample_memo.erase(id)
+	return info
+
+func sample(agent: Dictionary, minute: float, roads, look_ahead := false, retain_forecast := false) -> Dictionary:
 	var place := str(agent.get("place","square"))
 	var from := str(agent.get("from",place))
 	var target := str(agent.get("target",place))
@@ -161,7 +202,7 @@ func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dic
 	var start := float(agent.get("start",minute))
 	var eta := float(agent.get("eta",minute))
 	if agent.get("phase") == "travel" and eta > start:
-		var info := route(from,target,roads,id,int(agent.get("from_home_id",0)),int(agent.get("target_home_id",0)),int(agent.get("from_point_slot",-1)),int(agent.get("point_slot",-1)))
+		var info := _sample_route(agent,from,target,roads,id)
 		if not info.is_empty():
 			var fraction := clampf((minute-start)/(eta-start),0.0,1.0)
 			var corners: PackedVector2Array = info.corners
@@ -173,12 +214,13 @@ func sample(agent: Dictionary, minute: float, roads, look_ahead := false) -> Dic
 			var pos := corners[idx-1].lerp(corners[idx],inverse_lerp(lengths[idx-1],lengths[idx],meter))
 			var motion := []
 			var pace := float(info.distance)/(eta-start)*GAME_MINUTES_PER_SECOND
-			if look_ahead and pace > 0.001:
-				for j in range(idx,mini(idx+4,corners.size())):
-					var seconds := (lengths[j]-meter)/pace
-					motion.append([corners[j].x,corners[j].y,seconds])
-					if seconds >= 1.3: break
-			return {"p":pos,"fraction":fraction,"walking":fraction < 1.0 and pace > 0.01,"next":motion}
+			if look_ahead:
+				motion = _forecast(corners,lengths,meter,idx,pace)
+			var walking := fraction < 1.0 and pace > 0.01
+			var result := {"p":pos,"fraction":fraction,"walking":walking,"next":motion}
+			if retain_forecast and walking:
+				result["_forecast"] = [corners,lengths,meter,idx,pace]
+			return result
 	var arrived_room := int(agent.get("place_home_id",0))
 	# Pre-field worlds still resume an invisible legally assigned home.
 	if arrived_room == 0 and bool(agent.get("is_inside",false)) and agent.get("task") in NpcHousing.HOME_TASKS and str(agent.get("home","")) == place:
@@ -208,7 +250,7 @@ func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Di
 	for token in population:
 		var a: Dictionary = population[token]
 		if family.has(token) or (a.get("is_inside",false) and a.get("phase") != "travel"): continue
-		var x := sample(a,minute,roads)
+		var x := sample(a,minute,roads,false,true)
 		var pos: Vector2 = x.p
 		if not pos.is_finite(): continue
 		var d := pos.distance_squared_to(here)
@@ -222,7 +264,9 @@ func snapshot(world: Dictionary, player: Dictionary, minute: float, roads) -> Di
 		var a: Dictionary = population[item[1]]
 		var x: Dictionary = item[2]
 		# Only retained on-screen routes need a short client interpolation forecast.
-		if x.walking: x = sample(a,minute,roads,true)
+		if x.walking:
+			var f: Array = x._forecast
+			x.next = _forecast(f[0],f[1],f[2],f[3],f[4])
 		var pos: Vector2 = x.p
 		var traveling: bool = a.get("phase") == "travel"
 		var goal := str(a.get("target",a.get("place","square"))) if traveling else str(a.get("place","square"))

@@ -334,6 +334,57 @@ var boot_ready := false
 var boot_layer: CanvasLayer
 var boot_progress: Label
 var boot_resource_job := {"active":0,"queued":0,"requests":0,"completed":0,"errors":0,"wait_usec":0,"loaded":0}
+var boot_stage_usec: Dictionary = {}
+var boot_3d_suspended := false
+var boot_previous_disable_3d := false
+var boot_prewarm: Array[PackedScene] = []
+
+func _boot_budgeted() -> bool:
+	return not "--legacy-boot-0491" in OS.get_cmdline_user_args()
+
+func _boot_stage_done(key: String, started: int) -> void:
+	boot_stage_usec[key] = Time.get_ticks_usec()-started
+	if key.begins_with("professional_") and key != "professional_install_total" or key.begins_with("boulevard_") and not key.ends_with("_batch"):
+		Telemetry.span_end(&"scene_attach",started)
+
+func _boot_prewarm_professional() -> void:
+	# Only repeat-use PackedScenes or first-install buildings. Retain the
+	# loader cache for installation, never across gameplay or profile changes.
+	var paths := [
+		"res://benchmark/architecture483_assets/house.glb",
+		"res://benchmark/architecture483_assets/cafe.glb",
+		"res://benchmark/architecture483_assets/street.glb",
+		"res://assets/city_original_049/residential_2.glb",
+		"res://assets/city_original_049/residential_3.glb",
+		"res://assets/city_original_049/street_lamp.glb",
+		"res://assets/city_original_049/pine_near_049.glb",
+		"res://assets/city_original_049/pine_far_049.glb"]
+	boot_resource_job.queued=paths.size()
+	for path in paths:
+		boot_resource_job.queued -= 1
+		if not ResourceLoader.exists(path, "PackedScene"): continue
+		var started := Time.get_ticks_usec()
+		boot_resource_job.requests += 1
+		var err := ResourceLoader.load_threaded_request(path,"PackedScene",false)
+		if err not in [OK,ERR_BUSY]:
+			boot_resource_job.errors += 1
+			continue
+		boot_resource_job.active = 1
+		var status := ResourceLoader.load_threaded_get_status(path)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			status = ResourceLoader.load_threaded_get_status(path)
+		boot_resource_job.active = 0
+		boot_resource_job.wait_usec += Time.get_ticks_usec()-started
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+			if packed != null:
+				boot_prewarm.append(packed)
+				boot_resource_job.loaded += 1
+				boot_resource_job.completed += 1
+			else: boot_resource_job.errors += 1
+		else: boot_resource_job.errors += 1
+
 
 func _ready():
 	Telemetry.marker(&"load_resources")
@@ -343,6 +394,12 @@ func _ready():
 		get_tree().root.remove_meta("citychronicle_startup_resource_job")
 	var staged := DisplayServer.get_name() != "headless" or "--staged-startup" in OS.get_cmdline_user_args()
 	if staged:
+		if _boot_budgeted():
+			# Opaque full-screen progress UI is the only visible output until
+			# the world is complete. Skip loading-time GPU passes entirely.
+			boot_previous_disable_3d = get_viewport().disable_3d
+			get_viewport().disable_3d = true
+			boot_3d_suspended = true
 		boot_layer = CanvasLayer.new()
 		boot_layer.layer = 125
 		add_child(boot_layer)
@@ -390,7 +447,16 @@ func _ready():
 			else: boot_resource_job.errors += 1
 	await _ready_profiled(staged)
 	boot_ready = true
+	if boot_3d_suspended:
+		get_viewport().disable_3d = boot_previous_disable_3d
+		boot_3d_suspended = false
 	if is_instance_valid(boot_layer): boot_layer.queue_free()
+
+func _exit_tree() -> void:
+	# Also restore the prior state if the stage is abandoned by a scene change.
+	if boot_3d_suspended and is_instance_valid(get_viewport()):
+		get_viewport().disable_3d = boot_previous_disable_3d
+		boot_3d_suspended = false
 
 func _boot_frame() -> void:
 	# Wait two process boundaries, letting the progress overlay draw before the next stage.
@@ -399,25 +465,36 @@ func _boot_frame() -> void:
 
 func _ready_profiled(staged := false):
 	var stage := Telemetry.span_start()
+	var measured := Time.get_ticks_usec()
 	street()
+	_boot_stage_done("street", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		boot_progress.text = "Готовим районы…  2/7"
 		await _boot_frame()
 	var street_decor = get_children()
 	stage = Telemetry.span_start()
+	measured = Time.get_ticks_usec()
 	district.build(self)
+	_boot_stage_done("district", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		boot_progress.text = "Готовим улицы и транспорт…  3/7"
 		await _boot_frame()
 	stage = Telemetry.span_start()
-	boulevard.build(self)
+	measured = Time.get_ticks_usec()
+	if staged and _boot_budgeted():
+		await boulevard.build(self,true)
+		stage = 0 # Substages record only synchronous work, not frame waits.
+	else:
+		boulevard.build(self)
+	_boot_stage_done("boulevard", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		boot_progress.text = "Готовим дома…  4/7"
 		await _boot_frame()
 	stage = Telemetry.span_start()
+	measured = Time.get_ticks_usec()
 	landscape.build(self)
 	for house in landscape.houses:
 		var pos = landscape.houses[house]
@@ -432,15 +509,38 @@ func _ready_profiled(staged := false):
 			sign.pixel_size = 0.009
 			sign.visibility_range_end = 44
 			house.add_child(sign)
+	_boot_stage_done("landscape", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		boot_progress.text = "Готовим маршруты…  5/7"
 		await _boot_frame()
 	stage = Telemetry.span_start()
+	measured = Time.get_ticks_usec()
 	roads.index_scene(self)
+	_boot_stage_done("navigation_index", measured)
+	Telemetry.span_end(&"navigation_initialize", stage)
+	if staged and _boot_budgeted():
+		boot_progress.text = "Готовим профессиональные модели…  5/7"
+		await _boot_frame()
+		if original_street_049.enabled() and not "--no-boot-prewarm-0491" in OS.get_cmdline_user_args():
+			await _boot_prewarm_professional()
+	stage = Telemetry.span_start()
 	for node in get_children():
 		if node.has_meta("city_tree_legacy") or node.has_meta("city_bench_legacy"): node.hide()
-	if original_street_049.enabled() and original_street_049.install(self):
+	var installed_original := false
+	if original_street_049.enabled():
+		measured = Time.get_ticks_usec()
+		if staged and _boot_budgeted():
+			installed_original = await original_street_049.install_staged(self)
+			stage = Telemetry.span_start() # Remaining visual setup only.
+		else:
+			installed_original = original_street_049.install(self)
+		_boot_stage_done("professional_install_total", measured)
+	boot_prewarm.clear()
+	if installed_original:
+		if staged and _boot_budgeted():
+			await _boot_frame()
+			stage = Telemetry.span_start()
 		var farther_trees: Array = []
 		for t in city_trees:
 			if not (is_equal_approx(t.z,5.0) and int(t.x) in [-12,-9,-3,3,9,12]): farther_trees.append(t)
@@ -455,15 +555,27 @@ func _ready_profiled(staged := false):
 		for bench in city_benches: CityArt.fitted(self,"bench",bench[0],Vector3(2.25,1.15,.78),bench[1])
 		district.add_city_art()
 		CityArt.fitted(self,"espresso",Vector3(-6.0,1.21,-2.70),Vector3(1.04,.63,.70))
-	Telemetry.span_end(&"navigation_initialize", stage)
+	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		boot_progress.text = "Готовим отрисовку…  6/7"
 		await _boot_frame()
 	stage = Telemetry.span_start()
 	# Navigation sees all original individual AABBs. Only visual ownership changes.
+	measured = Time.get_ticks_usec()
 	StaticVisuals.bake(self, street_decor, apartment, 16.0)
+	_boot_stage_done("street_batch", measured)
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged and _boot_budgeted(): await _boot_frame()
+	stage = Telemetry.span_start()
+	measured = Time.get_ticks_usec()
 	district.bake_scenery(self)
+	_boot_stage_done("district_batch", measured)
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged and _boot_budgeted(): await _boot_frame()
+	stage = Telemetry.span_start()
+	measured = Time.get_ticks_usec()
 	boulevard.bake_scenery()
+	_boot_stage_done("boulevard_batch", measured)
 	Telemetry.span_end(&"scene_attach", stage)
 	if staged:
 		await _boot_frame()
@@ -930,7 +1042,12 @@ func _process(dt):
 	if not boot_ready: return
 	if is_processing(): sync_apartment()
 	if graphics_settings.values.adaptive and running and not is_instance_valid(home_view):
-		var target := render_scale.observe(dt)
+		var timing := Telemetry.adaptive_timing()
+		var cpu: Variant = timing.get("process_ms")
+		for key in ["render_cpu_ms", "physics_ms"]:
+			var value: Variant = timing.get(key)
+			if value != null: cpu = maxf(float(cpu) if cpu != null else 0.0,float(value))
+		var target := render_scale.observe_metrics(dt, timing.get("render_gpu_ms"), cpu, timing.get("thermal_status"), bool(timing.get("low_memory",false)))
 		if not is_equal_approx(get_viewport().scaling_3d_scale, target):
 			get_viewport().scaling_3d_scale = target
 	var actor = people.get(me.get("id", -1))
@@ -1061,7 +1178,12 @@ func _process(dt):
 		elif pending.action == "coffee_table": pending.action = "go:-16:-2"
 	delay = 0.7
 	if host_server:
-		show_world(host_server.request(pending))
+		var response: Dictionary = host_server.request(pending)
+		if response.get("save_pending", false):
+			delay = minf(delay, 0.08)
+			# Keep the last confirmed UI state; retry the unchanged pending command.
+			return
+		show_world(response)
 		if not host_server.save_error.is_empty(): message.text = host_server.save_error
 		return
 	if session.mode == "relay":
@@ -2614,6 +2736,7 @@ func performance_context() -> Dictionary:
 		ctx.phase = "loading"
 		return ctx
 	ctx.phase = "play"
+	ctx.adaptive_render = {"enabled":bool(graphics_settings.values.adaptive),"scale":render_scale.scale,"reason":render_scale.reason,"changes":render_scale.changes}
 	# Use only the clock actually applied to district lighting.
 	if district.clock >= 0:
 		ctx.game_minute_of_day = posmod(int(district.clock),1440)

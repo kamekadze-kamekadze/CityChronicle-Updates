@@ -503,6 +503,7 @@ func accelerated():
 	return not online.is_empty() and online.size() == votes.size()
 
 func request(q, remote = false):
+	_poll_autosave()
 	if primary_uncertain: return {"error": save_error}
 	var meta = world.get("_save", {})
 	if q.has("seq") and not meta.is_empty():
@@ -544,7 +545,12 @@ func request(q, remote = false):
 	var rejected_seq = null
 	var transfer_action = q.get("action","")
 	var transfer_requested: bool = transfer_action is String and transfer_action.length() <= 100 and transfer_action.begins_with("business3:transfer:")
-	if q.get("seq") == p.seq + 1:
+	# An acknowledged command must still be durable. While the periodic
+	# writer owns the save files, leave this command entirely unapplied and
+	# return the previous sequence. The existing network protocol retries
+	# until it receives the matching sequence or an explicit rejection.
+	var save_pending: bool = not dirty and autosave_thread != null and q.get("seq") == p.seq + 1
+	if q.get("seq") == p.seq + 1 and not save_pending:
 		var action = str(q.get("action", ""))
 		# World commands can change money, inventory and more than one player.
 		# Ordinary coordinate updates and session votes keep the lightweight path.
@@ -663,6 +669,8 @@ func request(q, remote = false):
 				offers.append({"id":other.id, "name":other.name})
 		response.business_offers = offers
 		response.cafe_modifier = labor_market.cafe_modifier(working_minute, users)
+	if save_pending:
+		response.save_pending = true
 	if rejected_seq != null:
 		response.rejected_seq = rejected_seq
 		response.me = response.me.duplicate()

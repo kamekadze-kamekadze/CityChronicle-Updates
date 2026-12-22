@@ -1,5 +1,8 @@
 extends Node3D
 ## Holds only presentation. Never modifies the actor transform or gameplay data.
+const AnimationPacing = preload("res://npc_animation_pacing_0491.gd")
+var animation_pacing := AnimationPacing.new()
+var remote_animation_lod := false
 const Appearance = preload("res://character_appearance.gd")
 const Workwear = preload("res://professional_clothing.gd")
 const InteractionPose = preload("res://character_pose.gd")
@@ -224,6 +227,7 @@ func refresh_now(allow_hidden := false):
 		if animation and animation.is_playing() and animation.current_animation_length > 0.0:
 			old_phase = animation.current_animation_position / animation.current_animation_length
 			old_ratio = animation.speed_scale
+		animation_pacing.reset()
 		if model: model.free()
 		model = null
 		animation = null
@@ -277,8 +281,10 @@ func _play(next: String, ratio: float = 1.0, phase: float = -1.0, blend: float =
 	if not animation.has_animation(next): next = "idle"
 	if not animation.has_animation(next): return
 	if next == clip and animation.is_playing():
+		if absf(animation.speed_scale-ratio)>0.000001: animation_pacing.flush(animation)
 		animation.speed_scale = ratio
 		return
+	animation_pacing.flush(animation)
 	clip = next
 	animation.speed_scale = ratio
 	animation.play(next, blend)
@@ -324,6 +330,7 @@ func _process(dt: float):
 	var sampled := has_motion_sample
 	has_motion_sample = false
 	if not actor or not is_visible_in_tree():
+		animation_pacing.reset()
 		if animation and animation.is_playing(): animation.pause()
 		previous = Vector3.INF
 		visible_before = false
@@ -360,6 +367,8 @@ func _process(dt: float):
 		running = explicit_motion == "run"
 		speed = explicit_speed if moving else 0.0
 	var layer_prop: bool = moving and actor.get_meta("character_pose", "") == "prop"
+	if not pose_variant.is_empty() or layer_prop:
+		animation_pacing.flush(animation)
 	if set_pose_now(dt, layer_prop):
 		movement = false
 		return
@@ -376,7 +385,7 @@ func _process(dt: float):
 	elif movement: _play("stop")
 	elif turn > 0.055 and (clip != "stop" or not animation.is_playing()): _play("turn")
 	elif clip_remaining <= 0.0 or not clip in ["turn", "stop"]: _play("idle")
-	animation.advance(step)
+	animation_pacing.advance(animation,step,remote_animation_lod and professional_active and lod==2 and not talking and not layer_prop and active_pose.is_empty())
 	if layer_prop: layer_prop_grips(actor)
 	movement = moving
 

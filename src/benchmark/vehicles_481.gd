@@ -90,6 +90,9 @@ static func _baked_set(parent: Node3D, preserve: Array = []):
 			mats[mat] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
 		var batch: Array = mats[mat]
 		var normal_basis := relative.basis.inverse().transposed()
+		var out_vertices: PackedVector3Array = batch[0]
+		var out_normals: PackedVector3Array = batch[1]
+		var out_indices: PackedInt32Array = batch[2]
 		for k in n.mesh.get_surface_count():
 			var arr: Array
 			if n.mesh is PrimitiveMesh:
@@ -97,13 +100,25 @@ static func _baked_set(parent: Node3D, preserve: Array = []):
 			else:
 				arr = n.mesh.surface_get_arrays(k)
 			var vertices: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var offset: int = batch[0].size()
-			for v in vertices: batch[0].append(relative * v)
-			for vn in arr[Mesh.ARRAY_NORMAL]: batch[1].append((normal_basis * vn).normalized())
+			var offset := out_vertices.size()
+			# Transform the whole contiguous array in Godot's native code.
+			out_vertices.append_array(relative * vertices)
+			var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var normal_offset := out_normals.size()
+			out_normals.resize(normal_offset + normals.size())
+			for i in normals.size():
+				out_normals[normal_offset+i] = (normal_basis * normals[i]).normalized()
+			var index_offset := out_indices.size()
 			if arr[Mesh.ARRAY_INDEX] == null:
-				for j in vertices.size(): batch[2].append(offset+j)
+				out_indices.resize(index_offset + vertices.size())
+				for j in vertices.size(): out_indices[index_offset+j] = offset+j
 			else:
-				for j in arr[Mesh.ARRAY_INDEX]: batch[2].append(offset+j)
+				var indices: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+				out_indices.resize(index_offset + indices.size())
+				for j in indices.size(): out_indices[index_offset+j] = offset+indices[j]
+		batch[0] = out_vertices
+		batch[1] = out_normals
+		batch[2] = out_indices
 		sources.append(n)
 	for n in sources: n.free()
 	for m in mats:

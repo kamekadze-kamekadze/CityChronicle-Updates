@@ -180,6 +180,29 @@ static func _relative_tint(base: Color, from: Color, target: Color, limit: float
 ## Use exactly the original skinned footwear geometry, UV, weights,
 ## material and normal channels. Shape variants change the last height and
 ## sole width/length across all component meshes consistently.
+# A shaped shoe keeps the imported vertex ordering. Preserve the engine's
+# actual screen-size LOD index buffers instead of silently discarding them
+# when recreating the ArrayMesh. Inflate its error threshold conservatively
+# for the source's maximum geometric scale, so detail is never dropped
+# earlier merely because the shoe is wider or taller.
+static func _source_lods(mesh: ArrayMesh, max_scale: float) -> Dictionary:
+	var surface:=RenderingServer.mesh_get_surface(mesh.get_rid(),0)
+	var count:=int(surface.get("vertex_count",0))
+	if count<=0:return {}
+	var result:Dictionary={}
+	var width:=2 if count<=65536 else 4
+	for lod in surface.get("lods",[]):
+		var bytes:PackedByteArray=lod.index_data
+		if bytes.is_empty() or bytes.size()%(width*3)!=0:return {}
+		var indices:=PackedInt32Array();indices.resize(bytes.size()/width)
+		for j in indices.size():
+			var idx:=bytes.decode_u16(j*width) if width==2 else bytes.decode_u32(j*width)
+			if idx>=count:return {}
+			indices[j]=idx
+		var threshold:=float(lod.edge_length)*maxf(1.,max_scale)
+		result[threshold]=indices
+	return result
+
 static func shape_footwear(root:Node3D,rig:Skeleton3D,look:Dictionary):
 	var style:=int(look.get("shoe_shape",0))
 	if style==0 or not str(look.get("uniform","")).is_empty():return
@@ -210,7 +233,7 @@ static func shape_footwear(root:Node3D,rig:Skeleton3D,look:Dictionary):
 			if not t.is_empty():a[Mesh.ARRAY_TANGENT]=t
 			var new:=ArrayMesh.new()
 			var flags:int=Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if a[Mesh.ARRAY_BONES].size()==v.size()*8 else 0
-			new.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{},flags)
+			new.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],_source_lods(source,maxf(scale3.x,maxf(scale3.y,scale3.z))),flags)
 			new.surface_set_material(0,mat)
 			if footwear_meshes.size()>=96:footwear_meshes.erase(footwear_meshes.keys().front())
 			footwear_meshes[key]=new

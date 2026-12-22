@@ -162,9 +162,15 @@ static func read(path):
 static func metadata(data, previous, now, restoring = false, legacy = false):
 	var source = data.get("_save", {}) if data.get("version") == SCHEMA else {}
 	var head = previous.get("_save", {}) if previous.get("version") == SCHEMA else {}
+	# Dictionary.get defaults are evaluated eagerly: do not generate unused
+	# cryptographic IDs on every normal periodic snapshot.
+	var id = head.get("id", source.get("id"))
+	var epoch = head.get("epoch", source.get("epoch"))
+	if id == null: id = token()
+	if restoring or epoch == null: epoch = token()
 	return {
-		"id": head.get("id", source.get("id", token())),
-		"epoch": token() if restoring else head.get("epoch", source.get("epoch", token())),
+		"id": id,
+		"epoch": epoch,
 		"revision": maxi(int(source.get("revision", 0)), int(head.get("revision", 0))) + 1,
 		"created_at": source.get("created_at", head.get("created_at", 0 if legacy else now)),
 		"created_by": source.get("created_by", head.get("created_by", "unknown-v1" if legacy else APP)),

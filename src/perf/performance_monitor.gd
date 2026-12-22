@@ -50,6 +50,7 @@ const SOURCES := {
 	"vsync": "DisplayServer VSync enum",
 	"renderer": "RenderingServer active render method",
 	"resolution": "effective viewport 3D size estimate (px)",
+	"adaptive_render": "Explicit opt-in governor: effective scale, cause and cumulative changes; fixed profiles unchanged",
 	"profile": "current world/lab graphics profile",
 	"scope_us": "monotonic CPU wall duration per named scope (µs); overlaps possible",
 	"shader_compile": "Godot does not expose reliable per-frame compile duration here",
@@ -191,6 +192,14 @@ static func marker(key: StringName) -> void:
 static func phase(key: String, seconds: float) -> void:
 	if key in ["startup","loading","transition"] and is_instance_valid(active):
 		active._force_phase(key, seconds)
+
+# Deliberately do not call snapshot(): that computes histogram percentiles.
+static func adaptive_timing() -> Dictionary:
+	if not is_instance_valid(active) or active.background: return {}
+	var sample: Dictionary = active._snap
+	if sample.get("phase") != "play" or sample.get("viewport") != "root": return {}
+	if Time.get_ticks_usec() - int(sample.get("sample_usec",0)) > 1500000: return {}
+	return sample
 
 static func cached_memory() -> Dictionary:
 	return active._memory.duplicate() if is_instance_valid(active) else {}
@@ -431,6 +440,7 @@ func _poll(now: int) -> void:
 	_frame_interval_peak = 0.0
 	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified"]:
 		point[k] = ctx.get(k)
+	if ctx.get("adaptive_render") is Dictionary: point.adaptive_render = ctx.adaptive_render.duplicate()
 	if ctx.get("autosave_diagnostics") is Dictionary: point.autosave_diagnostics = ctx.autosave_diagnostics.duplicate()
 	if ctx.get("resource_diagnostics") is Dictionary: point.resource_diagnostics = ctx.resource_diagnostics.duplicate()
 	# Whitelist device details. Never copy full game state, networking or chats.

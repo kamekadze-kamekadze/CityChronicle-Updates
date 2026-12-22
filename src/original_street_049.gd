@@ -35,6 +35,8 @@ var previous_place := "\n"
 var previous_minute := -1
 var last_lighting_focus:=Vector3(INF,INF,INF)
 var lighting_dirty:=true
+var window_materials:Array[StandardMaterial3D]=[]
+var cached_window_night:=INF
 static func enabled() -> bool:
 	return preload("res://original_graphics_flags_049.gd").enabled("--original-street-049")
 
@@ -62,6 +64,50 @@ static func valid_geometry(model:Node3D,expected_triangles:=-1,single_surface:=f
 	return tris>0 and (expected_triangles<0 or tris==expected_triangles) and minf(bounds.size.x,minf(bounds.size.y,bounds.size.z))>.001
 
 func install(game: Node3D) -> bool:
+	if not _install_base(game):return false
+	_install_residential(game)
+	landscape_art.install(game)
+	garden_refinements=landscape_art.garden
+	_install_commercial(game)
+	_install_skyline(game)
+	_install_street_extensions(game)
+	_install_finish(game)
+	return true
+
+# Same ordered steps as the synchronous path. The main boot overlay and
+# boot_ready guard remain active throughout; no gameplay enters a partial city.
+func install_staged(game: Node3D) -> bool:
+	var started := Time.get_ticks_usec()
+	if not _install_base(game):return false
+	game._boot_stage_done("professional_base", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	_install_residential(game)
+	game._boot_stage_done("professional_residential", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	landscape_art.install(game)
+	garden_refinements=landscape_art.garden
+	game._boot_stage_done("professional_landscape", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	_install_commercial(game)
+	game._boot_stage_done("professional_commercial", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	_install_skyline(game)
+	game._boot_stage_done("professional_skyline", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	_install_street_extensions(game)
+	game._boot_stage_done("professional_streets", started)
+	await game._boot_frame()
+	started = Time.get_ticks_usec()
+	_install_finish(game)
+	game._boot_stage_done("professional_finish", started)
+	return true
+
+func _install_base(game: Node3D) -> bool:
 	house=Arch.build_house()
 	cafe=Arch.build_cafe()
 	setting=Arch.build_street()
@@ -102,12 +148,9 @@ func install(game: Node3D) -> bool:
 	game.add_child(setting)
 	active=true
 	_register_nav_obstacles(game)
-	_install_residential(game)
-	landscape_art.install(game)
-	garden_refinements=landscape_art.garden
-	_install_commercial(game)
-	_install_skyline(game)
-	_install_street_extensions(game)
+	return true
+
+func _install_finish(game: Node3D) -> void:
 	if install_trees(game,game.landscape.north_tree_anchors):
 		for old in game.landscape.north_tree_legacy:old.hide()
 	# Same approved asphalt shader setup, including world-space UV.
@@ -131,8 +174,9 @@ func install(game: Node3D) -> bool:
 	# candidate; inside the selected central street original fixtures used.
 	for light in game.district.lamps: light.hide()
 	optimizer_material_share.install(residential+landscape_art.buildings+landscape_art.fixtures+commercial_shops.values()+street_modules+skyline_templates)
+	rebuild_window_cache([house,cafe]+residential+landscape_art.buildings+skyline_templates)
 	update(game,480,"",0.0)
-	return true
+
 
 ## Fit authored storey modules to the real 8 address envelopes and 6
 ## neighbouring decorative shells. Preserve all nav AABBs and existing
@@ -591,6 +635,28 @@ func _asphalt_nodes()->Array:
 		result.append_array(root.find_children("*asphalt*","MeshInstance3D",true,false))
 	return result
 
+## Stable static references; the installation builds the cache only after
+## material sharing and after every original source has been attached.
+func rebuild_window_cache(roots:Array) -> void:
+	window_materials.clear()
+	cached_window_night=INF
+	var seen:Dictionary={}
+	for stage in roots:
+		if not is_instance_valid(stage):continue
+		for mi in stage.find_children("*lightglass*","MeshInstance3D",true,false):
+			if mi.mesh==null:continue
+			var material:=mi.get_surface_override_material(0) as StandardMaterial3D
+			if material==null or seen.has(material.get_instance_id()):continue
+			seen[material.get_instance_id()]=true
+			window_materials.append(material)
+
+func update_window_cache(night:float) -> int:
+	if night==cached_window_night:return 0
+	cached_window_night=night
+	for m in window_materials:
+		Arch.tint_window_material(m,night)
+	return window_materials.size()
+
 func residential_visibility_changed():
 	lighting_dirty=true
 
@@ -645,9 +711,7 @@ func update(game: Node3D,minute: int,place: String,night: float):
 		for id in commercial_shops:commercial_cutaway(id,place==id)
 		for node in legacy_shells:
 			if is_instance_valid(node): node.visible=String(node.get_meta("original_street_shell"))=="home" and place=="home"
-	Arch.tint_windows(house,night)
-	Arch.tint_windows(cafe,night)
-	for root in residential+landscape_art.buildings+skyline_templates: Arch.tint_windows(root,night)
+	update_window_cache(night)
 	_select_lights(focus,place,night,int(q.lights),game)
 
 func _select_lights(focus:Vector3,place:String,night:float,budget:int,game:Node3D):
