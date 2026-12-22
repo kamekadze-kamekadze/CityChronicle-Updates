@@ -5,6 +5,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 trusted="$(realpath "$1")"; candidate="$(realpath "$2")"; dest="$(realpath -m "$3")"
 # Real local Git ancestry with fake Release and network: no public writes.
 python "$trusted/tools/release_ci/test_publish_recovery.py"
+python "$trusted/tools/release_ci/test_provider_manifest.py"
 req="$(python "$trusted/tools/release_ci/request.py" "$trusted/.github/citychronicle-release-request.json")"
 version=$(jq -r .version <<<"$req"); code=$(jq -r .code <<<"$req"); sha=$(jq -r .commit <<<"$req")
 [[ "$(git -C "$candidate" rev-parse HEAD)" == "$sha" ]]
@@ -33,7 +34,9 @@ export/android/android_sdk_path = "$ANDROID_HOME"
 CONFIG
 timeout 600 "$godot" --headless --editor --path "$candidate/src" --import > "$dir/import.log" 2>&1
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/import.log"; then exit 4; fi
-for test in adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491 save_command_contention_0491; do
+tests=(adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491 save_command_contention_0491)
+if ((code>=81)); then tests+=(android_apk_installer_0493 android_report_storage_0486); fi
+for test in "${tests[@]}"; do
   # The test must remain present; later versions may add dedicated test suites.
   test -f "$candidate/tests/$test.gd"
   XDG_DATA_HOME="$dir/cc491-contention-$test/data" XDG_CONFIG_HOME="$dir/cc491-contention-$test/config" XDG_CACHE_HOME="$dir/cc491-contention-$test/cache" timeout 120 "$godot" --headless --path "$candidate/src" --script "$candidate/tests/$test.gd" -- --city-graphics-candidate-049 > "$dir/$test.log" 2>&1 || { tail -80 "$dir/$test.log"; exit 5; }
@@ -41,6 +44,7 @@ for test in adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491
 done
 timeout 600 "$godot" --headless --path "$candidate/src" --export-release Android "$dest/unsigned.apk" > "$dir/export.log" 2>&1
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/export.log"; then exit 6; fi
+python "$trusted/tools/release_ci/provider_manifest.py" "$dest/unsigned.apk"
 python "$trusted/tools/release_ci/verify_apk.py" "$dest/unsigned.apk" "$version" "$code"
 python "$trusted/tools/release_ci/extract_assets.py" "$dest/unsigned.apk" "$dir/new-assets"
 XDG_DATA_HOME="$dir/packed-boot/data" XDG_CONFIG_HOME="$dir/packed-boot/config" XDG_CACHE_HOME="$dir/packed-boot/cache" timeout 180 "$godot" --headless --path "$dir/new-assets" --script "$trusted/tools/release_ci/boot_smoke.gd" > "$dir/boot.log" 2>&1 || { tail -60 "$dir/boot.log"; exit 7; }
