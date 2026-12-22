@@ -1,10 +1,10 @@
 extends VBoxContainer
 
-const AndroidGate = preload("res://perf/android_bridge_gate.gd")
+const AndroidInstaller = preload("res://perf/android_apk_installer.gd")
 
 const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicle-Updates/main/"
-const CODE = 80
-const VERSION = "0.4.9.2"
+const CODE = 81
+const VERSION = "0.4.9.3"
 const APK = "user://CityChronicle-update.apk"
 const APK_PART = APK + ".part"
 const RELEASE_BASE = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/download/v"
@@ -21,6 +21,8 @@ var source = BASE
 var fallback = "https://api.github.com/repos/kamekadze-kamekadze/CityChronicle-Updates/contents/update-v2.json?ref=main"
 var legacy_fallback = "https://api.github.com/repos/kamekadze-kamekadze/CityChronicle-Updates/contents/update.json?ref=main"
 var verified_version = false
+var install_attempt := 0
+var install_pending := false
 
 func _ready():
 	add_child(transfer)
@@ -40,7 +42,7 @@ func _ready():
 func pressed():
 	if busy: return
 	if meta.is_empty() or not valid_file(): check()
-	else: install()
+	else: _install_verified()
 
 func valid_file():
 	return valid_download(APK)
@@ -155,37 +157,54 @@ func check():
 	finish("Обновление " + meta.version + " загружено", "Установить обновление")
 
 func _process(_dt):
-	if busy and transfer.download_file == APK_PART and not meta.is_empty():
+	if busy and transfer.download_file == APK_PART and not meta.is_empty() and transfer.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		action.text = "Загрузка • %d %%" % int(100 * transfer.get_downloaded_bytes() / meta.size)
 
 func install():
-	manual.show()
-	report.text = "Если нет окна, скачайте через браузер"
-	if not AndroidGate.mutex.try_lock():
-		report.text = "Хранилище Android занято. Повторите установку."
+	if busy: return
+	if not valid_file():
+		finish("APK не прошёл проверку подписи манифеста, размера и SHA-256.","Проверить обновления")
 		return
-	_install_locked()
-	AndroidGate.mutex.unlock()
+	_install_verified()
 
-func _install_locked():
-	if not Engine.has_singleton("AndroidRuntime"): return
-	var runtime = Engine.get_singleton("AndroidRuntime")
-	var activity = runtime.getActivity()
-	if not activity: return
-	var java = Engine.get_singleton("JavaClassWrapper")
-	if not java: return
-	var IntentClass = java.wrap("android.content.Intent")
-	var FileClass = java.wrap("java.io.File")
-	var Provider = java.wrap("androidx.core.content.FileProvider")
-	if not IntentClass or not FileClass or not Provider: return
+func _install_verified():
+	if busy or meta.is_empty(): return
+	# Both entry points validate the full signed-manifest hash and size.
+	# An attempt is not success until the Android UI callback confirms dispatch.
+	install_attempt += 1
+	var attempt := install_attempt
+	install_pending = true
+	busy = true
+	action.disabled = true
+	action.text = "Открываю установщик…"
+	report.text = "Проверяю системное разрешение и APK…"
+	_try_install(attempt, 0)
+	get_tree().create_timer(12.0,true,false,true).timeout.connect(func():
+		if install_pending and install_attempt == attempt:
+			install_pending = false
+			install_attempt += 1
+			finish("Android не подтвердил запуск установщика. Повторите установку.","Установить обновление")
+	,CONNECT_ONE_SHOT)
 
-	var view = IntentClass.Intent()
-	var file = FileClass.File(ProjectSettings.globalize_path(APK))
-	if not view or not file: return
-	var uri = Provider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", file)
-	if not uri: return
-	view.setAction("android.intent.action.VIEW")
-	view.setDataAndType(uri, "application/vnd.android.package-archive")
-	view.addFlags(1)
-	if AndroidGate.queue_intent_locked(runtime, activity, view) == OK:
-		report.text = "Подтвердите установку в Android"
+func _try_install(attempt: int, retries: int) -> void:
+	if not is_inside_tree() or not install_pending or attempt != install_attempt: return
+	var result := AndroidInstaller.launch(APK,int(meta.size),_on_install_result.bind(attempt))
+	if result.error == ERR_BUSY and retries < 30:
+		report.text = "Жду освобождения Android-хранилища…"
+		get_tree().create_timer(0.1,true,false,true).timeout.connect(_try_install.bind(attempt,retries+1),CONNECT_ONE_SHOT)
+		return
+	if result.error != OK:
+		install_pending = false
+		finish(result.message,"Установить обновление")
+		return
+	report.text = result.message
+
+func _on_install_result(status: Error, permission_required: bool, attempt: int) -> void:
+	if not is_inside_tree() or install_attempt != attempt or not install_pending: return
+	install_pending = false
+	if status != OK:
+		finish("Android не открыл установщик (код %d). Повторите установку." % status,"Установить обновление")
+	elif permission_required:
+		finish("Разрешите установку CityChronicle, вернитесь и повторите установку.","Установить обновление")
+	else:
+		finish("Запрос установки передан Android. Подтвердите в системном окне.","Установить обновление")
