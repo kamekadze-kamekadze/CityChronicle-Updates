@@ -959,8 +959,8 @@ func open_world(lan = true):
 		profile.set_value("local", "owner", key)
 	profile.set_value("net", "name", nickname.text)
 	profile.save("user://local.cfg")
-	host_server = preload("res://host.gd").new()
-	host_server.roads = roads
+	host_server = preload("res://host.gd").new(roads)
+	host_server.async_location_commands = not lan and not relay_host and link == null
 	Telemetry.marker(&"load_world")
 	Telemetry.phase("loading",0.8)
 	var load_started := Telemetry.span_start()
@@ -2826,7 +2826,7 @@ func performance_context() -> Dictionary:
 	ctx.npc_decorative_visible = 0 # no decorative walkers are included here
 	# The visual batch is not the complement of the logical population.
 	# Sleeping and off-screen residents have no submitted street model.
-	var batched: int = 0 if indoors else (crowd.cursor if crowd.lanes.is_empty() else crowd.lane_count)
+	var batched: int = 0 if indoors else crowd.batched_person_count
 	ctx.npc_batched_visible = batched
 	ctx.npc_simplified = batched
 	ctx.npc_nearby = 0 if indoors else crowd.nearby.size() + crowd.named_rows.size()
