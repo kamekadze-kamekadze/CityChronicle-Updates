@@ -251,49 +251,63 @@ func build(g, staged := false):
 		await g._boot_frame()
 	for i in range(10):
 		var started := Time.get_ticks_usec()
-		var car = Node3D.new()
-		car.set_meta("mobile", true)
-		g.add_child(car)
-		var c = ["ba4e3a", "f0b34a", "317485", "b5cace"][i % 4]
-		box(car, 0, 0.51, 0, 2.9, 0.67, 1.28, c)
-		box(car, - 0.12, 1, 0, 1.75, 0.57, 1.14, "364e60")
-		box(car, - 0.12, 1.32, 0, 1.86, 0.1, 1.22, c)
-		for s in [-1, 1]:
-			box(car, 1.47, 0.56, 0.4 * s, 0.08, 0.22, 0.35, "fff3b4")
-			box(car, -1.47, 0.58, 0.4 * s, 0.08, 0.22, 0.35, "ad282a")
-			for t in [-1, 1]: box(car, t * 0.89, 0.33, s * 0.63, 0.62, 0.18, 0.62, "252e36", true).rotation.x = PI / 2
-		var bus = i in [0, 3, 4, 7, 8]
-		if bus:
-			box(car, 0, 1.18, 0, 3.08, 1.52, 1.35, "e7b447")
-			box(car, 0, 1.44, 0, 3.11, 0.69, 1.38, "2e5163")
-			box(car, 0, 1.97, 0, 3.15, 0.14, 1.42, "fff2cb")
-			for x in [-1.46, - 0.68, 0.14, 0.93, 1.46]:
-				box(car, x, 1.44, 0, 0.085, 0.76, 1.4, "e4ac40")
-			box(car, 0, 0.83, 0, 3.09, 0.13, 1.39, "fff2cb")
-			car.scale.x = 1.65
-			car.set_meta("wait", 0.0)
-			car.set_meta("last_stop", INF)
-		else:
-			box(car, 0.08, 1, 0, 0.11, 0.57, 1.18, c)
-			box(car, 1.47, 0.43, 0, 0.1, 0.16, 0.58, "25333a")
-			box(car, -1.47, 0.45, 0, 0.09, 0.17, 0.44, "f5edcb")
-			if i in [1, 2, 6, 9]:
-				car.set_meta("taxi", true)
-				box(car, 0, 1.45, 0, 0.52, 0.19, 0.32, "ffc15b")
-			elif i % 3 == 0:
-				box(car, - 0.93, 1, 0, 0.62, 0.57, 1.15, "364e60")
-				box(car, - 0.93, 1.32, 0, 0.73, 0.1, 1.22, c)
-		for x in [ - 0.89, 0.89]:
-			box(car, x, 0.33, 0, 0.33, 1.49, 0.33, "b9c5c4", true).rotation.x = PI / 2
-		if game.original_street_049.enabled():
-			game.original_street_049.original_vehicle(car,bus,car.has_meta("taxi"),Color(c))
-		else: CityArt.vehicle(car,bus,car.has_meta("taxi"),Color(c))
-		car.rotation.y = PI if i % 2 else 0
-		car.position = Vector3(i * 18 - 83, 0, 7.65 if i % 2 else 9.8)
+		var car:=_create_car(i)
 		cars.append(car)
 		if staged:
 			g._boot_stage_done("boulevard_car_%d" % i, started)
 			await g._boot_frame()
+
+func _create_car(i:int)->Node3D:
+	var car:=Node3D.new()
+	car.set_meta("mobile",true)
+	game.add_child(car)
+	var c:String=["ba4e3a","f0b34a","317485","b5cace"][i%4]
+	var bus:bool=i in [0,3,4,7,8]
+	if bus:
+		car.scale.x=1.65
+		car.set_meta("wait",0.0)
+		car.set_meta("last_stop",INF)
+	elif i in [1,2,6,9]:
+		car.set_meta("taxi",true)
+	# The production professional asset completely replaces the old car
+	# meshes. Build it first: no hidden primitive instances/materials need
+	# to exist. If preflight fails, create the exact former fallback.
+	if game.original_street_049.enabled():
+		if not game.original_street_049.original_vehicle(car,bus,car.has_meta("taxi"),Color(c)):
+			_legacy_vehicle_geometry(car,i,c,bus)
+	else:
+		_legacy_vehicle_geometry(car,i,c,bus)
+		CityArt.vehicle(car,bus,car.has_meta("taxi"),Color(c))
+	car.rotation.y=PI if i%2 else 0.0
+	car.position=Vector3(i*18-83,0,7.65 if i%2 else 9.8)
+	return car
+
+func _legacy_vehicle_geometry(car:Node3D,i:int,c:String,bus:bool):
+	box(car, 0, 0.51, 0, 2.9, 0.67, 1.28, c)
+	box(car, - 0.12, 1, 0, 1.75, 0.57, 1.14, "364e60")
+	box(car, - 0.12, 1.32, 0, 1.86, 0.1, 1.22, c)
+	for s in [-1, 1]:
+		box(car, 1.47, 0.56, 0.4 * s, 0.08, 0.22, 0.35, "fff3b4")
+		box(car, -1.47, 0.58, 0.4 * s, 0.08, 0.22, 0.35, "ad282a")
+		for t in [-1, 1]: box(car, t * 0.89, 0.33, s * 0.63, 0.62, 0.18, 0.62, "252e36", true).rotation.x = PI / 2
+	if bus:
+		box(car, 0, 1.18, 0, 3.08, 1.52, 1.35, "e7b447")
+		box(car, 0, 1.44, 0, 3.11, 0.69, 1.38, "2e5163")
+		box(car, 0, 1.97, 0, 3.15, 0.14, 1.42, "fff2cb")
+		for x in [-1.46, - 0.68, 0.14, 0.93, 1.46]:
+			box(car, x, 1.44, 0, 0.085, 0.76, 1.4, "e4ac40")
+		box(car, 0, 0.83, 0, 3.09, 0.13, 1.39, "fff2cb")
+	else:
+		box(car, 0.08, 1, 0, 0.11, 0.57, 1.18, c)
+		box(car, 1.47, 0.43, 0, 0.1, 0.16, 0.58, "25333a")
+		box(car, -1.47, 0.45, 0, 0.09, 0.17, 0.44, "f5edcb")
+		if i in [1, 2, 6, 9]:
+			box(car, 0, 1.45, 0, 0.52, 0.19, 0.32, "ffc15b")
+		elif i % 3 == 0:
+			box(car, - 0.93, 1, 0, 0.62, 0.57, 1.15, "364e60")
+			box(car, - 0.93, 1.32, 0, 0.73, 0.1, 1.22, c)
+	for x in [ - 0.89, 0.89]:
+		box(car, x, 0.33, 0, 0.33, 1.49, 0.33, "b9c5c4", true).rotation.x = PI / 2
 
 func bake_scenery():
 	var exclude = water + game.district.glow
