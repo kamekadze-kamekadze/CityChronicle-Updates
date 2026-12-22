@@ -172,12 +172,19 @@ static func metadata(data, previous, now, restoring = false, legacy = false):
 		"restored": restoring or source.get("restored", false) or head.get("restored", false)
 	}
 
-static func encode(data, meta):
+static func encode(data, meta, timings: Dictionary = {}):
 	# Shallow copy avoids re-copying all players on a periodic save. The host is synchronous.
+	var started := Time.get_ticks_usec()
 	var value = data.duplicate()
 	value.version = SCHEMA
 	value._save = meta
 	# A legacy unknown field with this spelling must never be silently discarded.
 	if value.has("sha256") or (data.version == 1 and data.has("_save")) or not valid(value): return PackedByteArray()
+	timings.save_validation = int(timings.get("save_validation",0)) + Time.get_ticks_usec() - started
+	started = Time.get_ticks_usec()
 	var payload = JSON.stringify(value, "", true, true)
-	return (CHECKSUM_PREFIX + payload.sha256_text() + '",' + payload.substr(1)).to_utf8_buffer()
+	timings.save_serialize = Time.get_ticks_usec() - started
+	started = Time.get_ticks_usec()
+	var checksum: String = payload.sha256_text()
+	timings.save_checksum = Time.get_ticks_usec() - started
+	return (CHECKSUM_PREFIX + checksum + '",' + payload.substr(1)).to_utf8_buffer()

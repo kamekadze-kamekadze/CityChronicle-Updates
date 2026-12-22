@@ -36,6 +36,7 @@ const BACKUP_COUNT = 6
 const BEFORE_PATH = "user://before.json"
 
 const Save = preload("res://world_save.gd")
+const AutoSave = preload("res://autosave_worker_0485.gd")
 const LAST_PATH = "user://quarter-last-good.json"
 const LEGACY_PATH = "user://quarter-v1.json"
 const ARCHIVE_PREFIX = "quarter-recovery-"
@@ -49,6 +50,79 @@ var primary_uncertain := false
 var committed_bytes := PackedByteArray()
 var committed_meta := {}
 var reserved_bytes := PackedByteArray()
+var autosave_thread: Thread
+var autosave_pending := false
+var autosave_diagnostics := {"active":0,"queued":0,"coalesced":0,"errors":0,"completed":0,"save_snapshot":0,"save_main_thread_wait":0}
+var autosave_requested_at := 0
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and autosave_thread != null:
+		autosave_thread.wait_to_finish()
+
+func request_autosave() -> bool:
+	var started := Time.get_ticks_usec()
+	if primary_uncertain: return false
+	_poll_autosave()
+	if primary_uncertain: return false
+	if autosave_thread != null:
+		autosave_pending = true
+		autosave_diagnostics.queued = 1
+		autosave_diagnostics.coalesced += 1
+		return true
+	autosave_pending = false
+	autosave_diagnostics.queued = 0
+	if committed_bytes.is_empty() or committed_meta.is_empty(): return save()
+	var snapshot_started := Telemetry.span_start()
+	var copy: Dictionary = world.duplicate(true)
+	Telemetry.span_end(&"save_snapshot",snapshot_started)
+	var previous := {"version":Save.SCHEMA,"_save":committed_meta}
+	var meta: Dictionary = Save.metadata(copy, previous, int(Time.get_unix_time_from_system()))
+	var path := ProjectSettings.globalize_path(PATH)
+	var backup := ProjectSettings.globalize_path(LAST_PATH)
+	autosave_diagnostics.save_snapshot = Time.get_ticks_usec() - started
+	autosave_thread = Thread.new()
+	autosave_requested_at = Time.get_ticks_usec()
+	var error := autosave_thread.start(AutoSave.run.bind(copy,meta,committed_bytes,reserved_bytes,path,backup), Thread.PRIORITY_LOW)
+	if error != OK:
+		autosave_thread = null
+		autosave_diagnostics.errors += 1
+		save_error = "Не удалось запланировать автосохранение. Сохраните мир вручную."
+		return false
+	autosave_diagnostics.active = 1
+	return true
+
+func _poll_autosave() -> void:
+	if autosave_thread != null and not autosave_thread.is_alive(): _join_autosave()
+
+func _join_autosave() -> void:
+	if autosave_thread == null: return
+	var t := Time.get_ticks_usec()
+	var wait_started := Telemetry.span_start()
+	var result: Dictionary = autosave_thread.wait_to_finish()
+	autosave_diagnostics.save_main_thread_wait = Time.get_ticks_usec() - t
+	Telemetry.span_end(&"save_main_thread_wait",wait_started)
+	autosave_diagnostics.job_elapsed_us = Time.get_ticks_usec() - autosave_requested_at
+	autosave_thread = null
+	autosave_diagnostics.active = 0
+	autosave_diagnostics.merge(result.timings_us,true)
+	if result.has("reserved"): reserved_bytes = result.reserved
+	if not result.ok:
+		dirty = true
+		save_error = result.error
+		primary_uncertain = result.uncertain or primary_uncertain
+		autosave_diagnostics.errors += 1
+		return
+	var meta: Dictionary = result.meta
+	# Never swap the live world for the older snapshot; only advance commit metadata.
+	world.version = Save.SCHEMA
+	world._save = meta
+	saved_at = int(meta.saved_at)
+	loaded_primary = true
+	committed_meta = meta.duplicate()
+	committed_bytes = result.bytes
+	save_error = ""
+	autosave_diagnostics.completed += 1
+
 
 
 static func backup_path(slot):
@@ -64,6 +138,8 @@ static func parse_save(bytes):
 	return Save.decode(bytes).get("world")
 
 func start(key, lan = true):
+	_join_autosave()
+	autosave_pending = false
 	owner = key
 	loaded_primary = false
 	primary_uncertain = false
@@ -176,6 +252,8 @@ func archive_original(bytes):
 	return count < ARCHIVE_LIMIT and write_world_file("user://" + ARCHIVE_PREFIX + Save.token() + ".json", bytes)
 
 func restore_backup(data, key):
+	_join_autosave()
+	autosave_pending = false
 	if key.is_empty() or not valid_world(data) or not data.players.has(key):
 		return "Копия мира недоступна"
 	if not online.is_empty() or listener.is_listening() or not clients.is_empty():
@@ -234,6 +312,9 @@ func restore_backup(data, key):
 
 func save(path = PATH):
 	var perf_started := Telemetry.span_start()
+	_join_autosave()
+	autosave_pending = false
+	autosave_diagnostics.queued = 0
 	var result = _save_profiled(path)
 	Telemetry.span_end(&"save", perf_started)
 	return result
@@ -315,6 +396,8 @@ static func verify_bytes(path, bytes):
 	return file != null and file.get_length() == bytes.size() and file.get_buffer(bytes.size()) == bytes
 
 func tick(dt):
+	_poll_autosave()
+	if autosave_pending and autosave_thread == null: request_autosave()
 	if primary_uncertain: return
 	var rental_minute = Housing.Market.minute(world)
 	var prev = int(world.seconds / 30)
@@ -370,7 +453,7 @@ func tick(dt):
 	if interval >= 5:
 		Telemetry.marker(&"autosave")
 		var auto_started := Telemetry.span_start()
-		dirty = not save()
+		request_autosave()
 		Telemetry.span_end(&"autosave",auto_started)
 		interval = 0
 	if snapshot >= 300:

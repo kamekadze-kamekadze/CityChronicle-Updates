@@ -12,9 +12,10 @@ static func sample() -> Dictionary:
 		"available_memory_bytes": null, "total_memory_bytes": null, "memory_source": null,
 		"low_memory": null, "vulkan_supported": null, "critical": false,
 		"process_cpu_ms": null, "sampled_at_usec": Time.get_ticks_usec(),
-		"gpu_utilization_pct": null, "godot_static_bytes": positive_or_null(OS.get_static_memory_usage()),
+		"diagnostic_unavailable": {}, "gpu_utilization_pct": null, "godot_static_bytes": positive_or_null(OS.get_static_memory_usage()),
 	}
 	if OS.get_name() != "Android":
+		result.diagnostic_unavailable = {"android":"Android API unavailable on this platform"}
 		return result
 	var memory := OS.get_memory_info()
 	# Godot 4.7.2 Unix reports MemFree + SwapFree as "available".
@@ -38,6 +39,13 @@ static func sample() -> Dictionary:
 		if result.rss_bytes == null and rolled.has("Rss"):
 			result.rss_bytes = rolled.Rss
 			result.rss_source = "proc/self/smaps_rollup:Rss"
+	var unavailable := {}
+	if result.rss_bytes == null: unavailable.rss_bytes = "VmRSS and smaps_rollup data unavailable to this process"
+	if result.available_memory_bytes == null: unavailable.available_memory_bytes = "MemAvailable and ActivityManager.MemoryInfo.availMem unavailable"
+	if result.total_memory_bytes == null: unavailable.total_memory_bytes = "No physical memory value from procfs, Godot or ActivityManager.MemoryInfo.totalMem"
+	if result.thermal_status == null: unavailable.thermal_status = "Android PowerManager API 29+ not exposed or bridging call unavailable"
+	if result.godot_static_bytes == null: unavailable.godot_static_bytes = "Godot export template does not expose the static memory counter"
+	result.diagnostic_unavailable = unavailable
 	result.critical = should_stop(result.thermal_status, result.low_memory)
 	return result
 
@@ -137,6 +145,8 @@ static func _sample_java(result: Dictionary) -> void:
 	if not _method(context, "getSystemService") and runtime.has_method("getActivity"):
 		context = runtime.getActivity()
 	if _method(context, "getSystemService"):
+		if result.available_memory_bytes == null or result.total_memory_bytes == null:
+			_sample_activity_memory(java, context, result)
 		var power = context.getSystemService("power")
 		# Check the actual method instead of relying on static Java field wrapping.
 		if _java_ok(java) and _method(power, "getCurrentThermalStatus"):
@@ -149,6 +159,43 @@ static func _sample_java(result: Dictionary) -> void:
 			var supported = manager.hasSystemFeature("android.hardware.vulkan.version")
 			if _java_ok(java) and supported is bool:
 				result.vulkan_supported = supported
+
+# Godot JavaObject wraps callable methods, not mutable instance fields.
+# Use java.lang.Class.getField for the documented public MemoryInfo fields.
+static func _sample_activity_memory(java: Object, context: Object, result: Dictionary) -> void:
+	var activity_manager = context.getSystemService("activity")
+	if not _java_ok(java) or not _method(activity_manager,"getMemoryInfo"): return
+	var info_class = java.wrap("android.app.ActivityManager$MemoryInfo")
+	if not _java_ok(java) or not _method(info_class,"MemoryInfo"): return
+	var info = info_class.MemoryInfo()
+	if not _java_ok(java) or not info is Object: return
+	activity_manager.getMemoryInfo(info)
+	if not _java_ok(java) or not _method(info,"getClass"): return
+	var reflected_class = info.getClass()
+	if not _java_ok(java) or not _method(reflected_class,"getField"): return
+	var total: Variant = _read_memory_info_field(java,reflected_class,info,"totalMem")
+	var avail: Variant = _read_memory_info_field(java,reflected_class,info,"availMem")
+	var low: Variant = _read_memory_info_field(java,reflected_class,info,"lowMemory")
+	if result.total_memory_bytes == null and total is int and total > 0:
+		result.total_memory_bytes = total
+	if result.available_memory_bytes == null and avail is int and avail >= 0 and (result.total_memory_bytes == null or avail <= result.total_memory_bytes):
+		result.available_memory_bytes = avail
+		result.memory_source = "android.app.ActivityManager.MemoryInfo.availMem"
+	if low is bool:
+		result.low_memory = low
+	elif result.low_memory == null:
+		result.low_memory = memory_low(result.available_memory_bytes,result.total_memory_bytes)
+
+static func _read_memory_info_field(java: Object, reflected_class: Object, info: Object, label: String) -> Variant:
+	var field = reflected_class.getField(label)
+	if not _java_ok(java): return null
+	if label == "lowMemory" and _method(field,"getBoolean"):
+		var value = field.getBoolean(info)
+		return value if _java_ok(java) else null
+	if label != "lowMemory" and _method(field,"getLong"):
+		var value = field.getLong(info)
+		return value if _java_ok(java) else null
+	return null
 
 static func _java_ok(java: Object) -> bool:
 	return not java.has_method("get_exception") or java.get_exception() == null

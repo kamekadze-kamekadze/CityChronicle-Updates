@@ -1,4 +1,5 @@
 extends RefCounted
+const Telemetry = preload("res://perf/performance_monitor.gd")
 const Fashion = preload("res://fashion.gd")
 const CharacterVisual = preload("res://character_visual.gd")
 const Appearance = preload("res://character_appearance.gd")
@@ -171,6 +172,27 @@ var pose_delay = 0.0
 var last = Vector3.INF
 var night = false
 var modern: Dictionary = {}
+var retained: Dictionary = {}
+var create_budget := 2
+const RETAIN_LIMIT := 8
+const RETAIN_SECONDS := 2.0
+
+func _discard(item: Dictionary) -> void:
+	item.actor.hide()
+	item.actor.queue_free()
+
+func _retain(id: int, item: Dictionary) -> void:
+	if retained.size() >= RETAIN_LIMIT:
+		var victim = retained.keys()[0]
+		_discard(retained[victim])
+		retained.erase(victim)
+	item.actor.hide()
+	item.actor.process_mode = Node.PROCESS_MODE_DISABLED
+	item.visual.previous = Vector3.INF
+	item.visual.visible_before = false
+	item.expires = age + RETAIN_SECONDS
+	retained[id] = item
+
 var looks: Dictionary = {}
 var uniforms: Dictionary = {}
 var uniform_minute := -1
@@ -194,10 +216,23 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float) -> bool:
 	if not CharacterVisual.scene_for(1): return false
 	var item: Dictionary = modern.get(id, {})
+	if item.is_empty() and retained.has(id):
+		item = retained[id]
+		retained.erase(id)
+		if item.outfit == look.outfit and item.uniform == look.get("uniform", "") and item.get("profile",[]) == look.get("profile",[]):
+			item.actor.process_mode = Node.PROCESS_MODE_INHERIT
+			modern[id] = item
+		else:
+			_discard(item)
+			item = {}
+	var created_at := 0
 	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
 		if not item.is_empty():
-			item.actor.hide()
-			item.actor.queue_free()
+			_discard(item)
+			modern.erase(id)
+		if create_budget == 0: return false # Same resident remains in existing batched representation.
+		create_budget -= 1
+		created_at = Telemetry.span_start()
 		var actor := Node3D.new()
 		actor.set_meta("mobile", true)
 		actor.scale = Appearance.body_scale(look.style)
@@ -226,6 +261,7 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 	if item.visual.explicit_motion in ["walk","run"] and previous not in ["walk","run"]:
 		item.visual.explicit_phase = fposmod(phase,TAU)/TAU
 	if item.visual.lod < 0: item.visual.refresh_now()
+	Telemetry.span_end(&"npc_visual_create", created_at)
 	return item.visual.has_modern_model()
 
 ## The light batch keeps the same rest mesh as the rig. Collapse import skin
@@ -436,8 +472,10 @@ func tick(game, dt, focus):
 	fashion = game.latest.get("fashion", [])
 	if not game.running:
 		if ready: node.hide()
-		for item in modern.values(): item.actor.queue_free()
+		for item in modern.values(): _discard(item)
+		for item in retained.values(): _discard(item)
 		modern.clear()
+		retained.clear()
 		looks.clear()
 		uniforms.clear()
 		uniform_minute = -1
@@ -491,6 +529,11 @@ func tick(game, dt, focus):
 	var dark = minutes < 360 or minutes >= 1320
 	if pose_delay > 0 and last.distance_squared_to(focus) < 9 and dark == night: return
 	pose_delay = 1.0 / 30.0
+	create_budget = 2
+	for id in retained.keys():
+		if retained[id].expires <= age:
+			_discard(retained[id])
+			retained.erase(id)
 	if refresh <= 0 or last.distance_squared_to(focus) > 9 or night != dark:
 		night = dark
 		last = focus
@@ -605,8 +648,7 @@ func tick(game, dt, focus):
 		draw_person(pos, yaw, c[4], phase, look, minf(speed, 1.65) / 1.65 if walking else 0.0)
 	for id in modern.keys():
 		if id not in detailed:
-			modern[id].actor.hide()
-			modern[id].actor.queue_free()
+			_retain(id,modern[id])
 			modern.erase(id)
 	live_heading = present_heading
 	finish_visuals()

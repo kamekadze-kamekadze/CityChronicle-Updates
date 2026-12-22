@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Presentation only: diagnostics keep sampling when this overlay is hidden.
 const Surface = preload("res://interface_theme.gd")
-const MODES := ["hidden", "compact", "expanded"]
+const MODES := ["hidden", "compact", "expanded", "full"]
 const PERIODS := [30, 60, 300, 900, 0]
 const SERIES := [
 	["fps", "FPS", "FPS"], ["frame_ms", "Макс. время кадра за интервал", "мс"],
@@ -15,6 +15,13 @@ const YELLOW := Color("#FFE079")
 const ORANGE := Color("#FFB47E")
 const RED := Color("#FF9B9B")
 const MUTED := Color("#B5D1CF")
+
+const MARKER_COLORS := {
+	"autosave": Color("#FFCF64"), "save": Color("#FFD580"),
+	"load_world": Color("#7BE1FF"), "load_resources": Color("#7BE1FF"),
+	"switch_location": Color("#B1A2FF"), "npc_visual_create": Color("#82EAB8"),
+	"thermal_change": Color("#F8A4DE"), "heavy_operation": Color("#FFA78C"),
+}
 
 class Plot extends Control:
 	var points: Array = []
@@ -46,6 +53,12 @@ class Plot extends Control:
 		var lo := end - maxf(1.0, end - first) if seconds == 0 else end - seconds
 		var span := maxf(1.0, end - lo)
 		var maximum := maxf(1, vmax) * 1.06
+		if metric == "frame_ms":
+			maximum = maxf(maximum, 16.67 * 1.06)
+			for budget in [8.33, 11.11, 16.67, 22.22, 33.33, 41.67, 50.0, 100.0]:
+				if budget > maximum: continue
+				var y := bounds.end.y - float(budget) / maximum * bounds.size.y
+				draw_dashed_line(Vector2(bounds.position.x,y),Vector2(bounds.end.x,y),Color("#5B5050"),1.0,4.0)
 		for row in range(3):
 			var y := bounds.position.y + bounds.size.y * row / 2.0
 			draw_line(Vector2(bounds.position.x, y), Vector2(bounds.end.x, y), Color("#3F5865"))
@@ -63,6 +76,13 @@ class Plot extends Control:
 			if bool(point.get("stutter", false)) or last_events >= 0 and event_count > last_events:
 				draw_line(Vector2(x, bounds.position.y), Vector2(x, bounds.end.y), Color("#ED8E7FB0"))
 			last_events = event_count
+			var marks: Variant = point.get("markers", [])
+			if marks is Array:
+				var marker_x := x
+				for mark in marks:
+					if MARKER_COLORS.has(mark):
+						draw_line(Vector2(marker_x, bounds.position.y), Vector2(marker_x, bounds.position.y + 8), MARKER_COLORS[mark], 2.0)
+						marker_x += 2.0
 			var value: Variant = point.get(metric)
 			if not ((value is float or value is int) and is_finite(float(value)) and value >= 0):
 				valid = false
@@ -75,6 +95,7 @@ class Plot extends Control:
 			valid = true
 
 var config_path := "user://performance_ui.cfg"
+var last_export_path := ""
 var mode := "compact"
 var corner := 4
 var opacity := 0.9
@@ -210,7 +231,7 @@ func fps_color(fps: float, target: float) -> Color:
 
 func _apply():
 	badge.visible = not photo_suppressed and mode == "compact"
-	details.visible = not photo_suppressed and mode == "expanded"
+	details.visible = not photo_suppressed and mode in ["expanded", "full"]
 	badge.modulate.a = opacity
 	details.modulate.a = opacity
 	mode_picker.select(MODES.find(mode))
@@ -254,6 +275,8 @@ func render(snapshot: Dictionary):
 		return
 	var number := _value(snapshot,"fps",0)
 	var text := "%s FPS" % number if number != "н/д" else "FPS · н/д"
+	if mode == "compact":
+		text += "\nСр. %s · 1%% low %s · фризы %s" % [_value(snapshot,"mean_fps",0), _value(snapshot,"low_1",0), _value(snapshot,"stutters",0)]
 	if badge.text != text:
 		badge.text = text
 		if corner % 2 == 1 or corner == 4:
@@ -263,7 +286,7 @@ func render(snapshot: Dictionary):
 	if color != last_badge_color:
 		last_badge_color = color
 		badge.add_theme_color_override("font_color", color)
-	if mode != "expanded":
+	if mode not in ["expanded", "full"]:
 		return
 	var missing := "—"
 	var resolution: Variant = snapshot.get("resolution")
@@ -286,6 +309,15 @@ func render(snapshot: Dictionary):
 	])
 	if snapshot.get("p999") == null or snapshot.get("low_01") == null:
 		lines.insert(4,"— Недостаточно данных для оценки")
+	if mode == "expanded":
+		lines = lines.slice(0, 5)
+	else:
+		var unavailable: Variant = snapshot.get("diagnostic_unavailable")
+		if unavailable is Dictionary and not unavailable.is_empty():
+			var labels := PackedStringArray()
+			for key in ["rss_bytes", "available_memory_bytes", "thermal_status", "godot_static_bytes", "total_memory_bytes"]:
+				if unavailable.has(key): labels.append("%s: %s" % [key, unavailable[key]])
+			if not labels.is_empty(): lines.append("н/д: " + "; ".join(labels))
 	var new_text := "\n".join(lines)
 	if summary.text != new_text:
 		summary.text = new_text
@@ -310,19 +342,23 @@ func _limited_points(rows: Array, metric: String) -> Array:
 		var first := floori(float(i) * rows.size() / LIMIT)
 		var after := floori(float(i + 1) * rows.size() / LIMIT)
 		var best: Dictionary = rows[first]
+		var markers: Array = best.get("markers", []).duplicate()
 		var latest_events := int(rows[after - 1].get("stutters", previous_events))
 		var event := bool(best.get("stutter", false)) or previous_events >= 0 and latest_events > previous_events
 		previous_events = latest_events
 		for j in range(first + 1, after):
 			var point: Dictionary = rows[j]
 			event = event or bool(point.get("stutter", false))
+			for marker in point.get("markers", []):
+				if marker not in markers and MARKER_COLORS.has(marker): markers.append(marker)
 			var a: Variant = best.get(metric)
 			var b: Variant = point.get(metric)
 			if (b is float or b is int) and (a == null or (float(b) < float(a) if metric == "fps" else float(b) > float(a))):
 				best = point
-		if event and not bool(best.get("stutter", false)):
+		if (event and not bool(best.get("stutter", false))) or not markers.is_empty():
 			best = best.duplicate()
-			best.stutter = true
+			best.stutter = event
+			if not markers.is_empty(): best.markers = markers
 		result.append(best)
 	return result
 
@@ -371,7 +407,7 @@ func _build_settings():
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
 	body.add_child(_label("Сбор продолжается, даже если счётчик скрыт. Данные остаются на устройстве, пока вы сами не поделитесь отчётом."))
-	_picker(body,mode_picker,"Вид счётчика",["Скрытый","Компактный","Расширенный"],func(i): set_mode(MODES[i]))
+	_picker(body,mode_picker,"Вид счётчика",["Скрытый","Компактный","Расширенный","Полная диагностика"],func(i): set_mode(MODES[i]))
 	_picker(body,corner_picker,"Положение",["Слева сверху","Справа сверху","Слева снизу","Справа снизу","По центру сверху"],set_corner)
 	body.add_child(_label("Непрозрачность"))
 	opacity_picker.min_value = 0.25
@@ -383,6 +419,7 @@ func _build_settings():
 	opacity_picker.focus_exited.connect(_save)
 	body.add_child(opacity_picker)
 	_picker(body,period_picker,"Интервал графика",["30 секунд","1 минута","5 минут","15 минут","Вся игровая сессия"],func(i): period = i; _save(); last_graph_usec = -1000000; render(last_data))
+	body.add_child(_label("График: красный — длинный кадр; жёлтый — запись; голубой — загрузка; сиреневый — переход; зелёный — NPC; розовый — термостатус."))
 	var names := []
 	for row in SERIES:
 		names.append(row[1])
@@ -391,7 +428,7 @@ func _build_settings():
 	body.add_child(_label("Выберите длительность и вернитесь в игру. Время вне приложения не входит в замер."))
 	var duration_buttons := HFlowContainer.new()
 	body.add_child(duration_buttons)
-	for minutes in [5, 15, 30, 60]:
+	for minutes in [1, 5, 15, 30, 60]:
 		_button(duration_buttons, "%d мин" % minutes, _start_duration.bind(minutes))
 	stop_button = _button(body,"Остановить замер",_stop_duration)
 	stop_button.hide()
@@ -405,6 +442,10 @@ func _build_settings():
 	history_label.add_theme_font_size_override("font_size", 13)
 	body.add_child(history_label)
 	body.add_child(history_box)
+	_button(body,"Экспортировать отчёт (ZIP)",func(): export_format("zip"))
+	_button(body,"Экспортировать последний сеанс",_export_last)
+	_button(body,"Экспортировать все события",_export_events)
+	_button(body,"Краткий отчёт TXT",func(): export_format("txt"))
 	_button(body,"Копировать JSON",_copy_json)
 	_button(body,"Экспорт JSON",func(): export_format("json"))
 	_button(body,"Экспорт CSV",func(): export_format("csv"))
@@ -499,13 +540,24 @@ func _copy_json():
 func export_format(format: String):
 	if not is_instance_valid(monitor) or not monitor.has_method("export_report"):
 		return
-	var path: String = monitor.export_report(format)
+	_set_export(monitor.export_report(format))
+
+func _export_last():
+	if is_instance_valid(monitor) and monitor.has_method("export_last_report"):
+		_set_export(monitor.export_last_report("zip"))
+
+func _export_events():
+	if is_instance_valid(monitor) and monitor.has_method("export_event_report"):
+		_set_export(monitor.export_event_report())
+
+func _set_export(path: String):
+	if not path.is_empty(): last_export_path = path
 	status_label.text = "Файл сохранён: " + path.get_file() + ". Отправить можно через «Поделиться отчётом»." if not path.is_empty() else "Файл не создан. Проверьте свободное место."
 
 func _share():
 	if not is_instance_valid(monitor) or not monitor.has_method("share_report"):
 		return
-	status_label.text = "Выберите приложение для отправки." if monitor.share_report() else "Меню отправки недоступно. Можно скопировать JSON."
+	status_label.text = "Выберите приложение для отправки." if monitor.share_report(last_export_path) else "Меню отправки недоступно. Можно скопировать JSON."
 
 func _clear():
 	if not is_instance_valid(monitor) or not monitor.has_method("clear_history"):

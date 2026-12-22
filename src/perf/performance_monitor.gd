@@ -9,7 +9,7 @@ const DISPLAY_USEC := 2000000
 const HISTORY_SIZE := 1802
 const MAX_EVENTS := 128
 const MAX_CONTEXTS := 40
-const VERSION := "0.4.8.4"
+const VERSION := "0.4.8.5"
 const SOURCES := {
 	"fps": "frames / monotonic elapsed, 1 s sliding interval (FPS)",
 	"mean_fps": "frames / monotonic elapsed by scope (FPS); min/max use individual intervals",
@@ -51,12 +51,20 @@ const SOURCES := {
 	"texture_load": "covered by instrumented resources where identifiable; per-texture compile cost unavailable",
 }
 # Scopes publish only these fixed identifiers (never an action payload).
-const SCOPES := [&"npc_ai",&"pathfinding",&"economy",&"needs",&"physics",&"animation",&"transport",&"lighting",&"resource_load",&"spawn",&"despawn",&"save",&"autosave",&"ui",&"network",&"transition",&"world_load",&"npc_visual", &"texture_load"]
+const SCOPES := [&"npc_ai",&"pathfinding",&"economy",&"needs",&"physics",&"animation",&"transport",&"lighting",&"resource_load",&"spawn",&"despawn",&"save",&"autosave",&"ui",&"network",&"transition",&"world_load",&"npc_visual", &"texture_load",&"save_snapshot",&"save_serialize",&"save_compress",&"save_checksum",&"save_write",&"save_flush",&"save_atomic_replace",&"save_backup",&"save_validation",&"save_main_thread_wait",&"save_total",&"resource_request",&"resource_wait",&"resource_ready",&"scene_instantiate",&"scene_attach",&"world_restore",&"npc_initialize",&"npc_visual_create",&"animation_initialize",&"navigation_initialize",&"shader_warmup",&"scene_cleanup"]
 const EVENT_TYPES := [&"load_world",&"switch_location",&"open_phone",&"app_screen",&"save",&"autosave",&"network",&"household_action",&"construction",&"benchmark",&"settings",&"load_resources",&"telemetry_export"]
 static var active: Node
 var disabled := false
 var background := false
 var frame := Frames.new()
+var _steady_frames := Frames.new()
+var _background_at := 0
+var _background_seconds := 0.0
+var _aggregate_id := 0
+var _last_sample_usec := 0
+var _last_thermal: Variant = null
+var _ui_cached := {}
+var _ui_next := 0
 var rolling_frames := PackedInt64Array([0,0])
 var rolling_time := PackedFloat64Array([0,0])
 var rolling_index := 0
@@ -99,7 +107,7 @@ var _events: Array[Dictionary] = []
 var _stutters := 0
 var _peaks := {"pss_peak_bytes":0,"rss_peak_bytes":0,"gpu_peak_bytes":0}
 var _dropped_events := 0
-var _thresholds := PackedInt64Array([0,0,0,0,0])
+var _thresholds := PackedInt64Array([0,0,0,0,0,0,0,0])
 var _series: Array[Dictionary] = []
 var _series_stride := 1
 var _series_count := 0
@@ -169,7 +177,7 @@ static func marker(key: StringName) -> void:
 		active._mark(key)
 
 static func phase(key: String, seconds: float) -> void:
-	if key in ["loading","transition"] and is_instance_valid(active):
+	if key in ["startup","loading","transition"] and is_instance_valid(active):
 		active._force_phase(key, seconds)
 
 static func cached_memory() -> Dictionary:
@@ -183,7 +191,7 @@ func _record(index: int, usec: int) -> void:
 
 func _mark(key: StringName) -> void:
 	if _event_ring.size() >= 32: _event_ring.pop_front()
-	_event_ring.append({"t":elapsed, "type":str(key)})
+	_event_ring.append({"t":elapsed,"frame_id":frame.frames+1,"type":str(key)})
 
 func _force_phase(key: String, seconds: float) -> void:
 	if _context.phase != key:
@@ -193,7 +201,7 @@ func _force_phase(key: String, seconds: float) -> void:
 	_force_until = Time.get_ticks_usec() + int(seconds * 1e6)
 	var ctx := _context.duplicate()
 	ctx.phase = key
-	ctx.location = "Загрузка" if key == "loading" else "Переход"
+	ctx.location = "Переход" if key == "transition" else ("Запуск" if key == "startup" else "Загрузка")
 	_apply_context(ctx)
 
 func _notification(what: int) -> void:
@@ -208,6 +216,11 @@ func _notification(what: int) -> void:
 func set_background(value: bool) -> void:
 	if value == background: return
 	background = value
+	if value:
+		_background_at = Time.get_ticks_usec()
+	elif _background_at > 0:
+		_background_seconds += (Time.get_ticks_usec()-_background_at)/1000000.0
+		_background_at = 0
 	_last = 0
 	rolling_frames.fill(0)
 	rolling_time.fill(0.0)
@@ -240,7 +253,7 @@ func _process(_dt: float) -> void:
 	if now >= _next_poll:
 		_poll(now)
 		_next_poll = now + POLL_USEC
-	if _journal != null: _journal.pump()
+		if _journal != null: _journal.pump()
 	_scope_frame.fill(0)
 	if elapsed >= _next_checkpoint:
 		_next_checkpoint = elapsed + 30.0
@@ -258,20 +271,22 @@ func _sample_frame(ms: float) -> void:
 	_frame_interval_peak = maxf(_frame_interval_peak,ms)
 	if _manual_duration > 0: _manual_histogram.push(ms)
 	frame.push(ms)
+	if _context.phase == "play" and _context.scene != "benchmark": _steady_frames.push(ms)
 	_current.frames.push(ms)
 	rolling_frames[rolling_index] += 1
 	rolling_time[rolling_index] += ms
-	var i := 0
-	for limit in Detector.THRESHOLDS:
-		if ms <= limit: break
-		_thresholds[i] += 1
-		i += 1
+	if ms > Detector.THRESHOLDS[0]:
+		var i := 0
+		for limit in Detector.THRESHOLDS:
+			if ms <= limit: break
+			_thresholds[i] += 1
+			i += 1
 	var state := _detector.observe(ms, elapsed, _target_fps, fps if fps > 0 else _target_fps)
 	match state:
 		1:
 			_stutters += 1
 			_current.stutters += 1
-			_event = {"t":maxf(0.0,elapsed-ms*0.001), "utc":Time.get_datetime_string_from_system(true)+"Z", "location":_context.location,
+			_event = {"event_id":_stutters,"start_frame_id":frame.frames,"window_state":"active","t":maxf(0.0,elapsed-ms*0.001), "utc":Time.get_datetime_string_from_system(true)+"Z", "location":_context.location,
 				"phase":_context.phase,"profile":_context.profile,"scene":_context.scene,"action":_context.action,"frames":0,
 				"peak_ms":0.0, "metrics":{}, "stamps":_event_ring.duplicate(), "sample_age_ms":null}
 			_event_pre = _recent_points(float(_event.t)-10.0,float(_event.t))
@@ -282,22 +297,23 @@ func _sample_frame(ms: float) -> void:
 func _update_event(ms: float) -> void:
 	if _event.is_empty(): return
 	_event.frames += 1
+	_event.end_frame_id = frame.frames
 	_event.severity = _detector.severity
 	_event.sustained = bool(_event.get("sustained",false)) or _detector.sustained
 	if ms <= _event.peak_ms: return
 	_event.peak_ms = ms
+	_event.peak_frame_id = frame.frames
 	_event.metrics = _snap.duplicate()
 	_event.metrics.frame_ms = ms
 	_event.metrics.resources = _scope_frame[8] > 0 or _scope_frame[16] > 0 or _scope_frame[18] > 0
-	if not _headless and is_instance_valid(_measured):
-		_event.metrics.merge(Android.sample_viewport_timing(_measured), true)
-	_event.sample_age_ms = (elapsed - float(_snap.get("t",elapsed))) * 1000.0
+	_event.sample_age_ms = (Time.get_ticks_usec() - _last_sample_usec) / 1000.0 if _last_sample_usec > 0 else null
 	_event.evidence = _frame_scopes()
 
 func _finish_event(truncated: bool) -> void:
 	if _event.is_empty(): return
 	_event.duration_ms = maxf(float(_event.peak_ms), 1000.0 * (_detector.last_bad - float(_event.t)))
 	_event.end_t = _detector.last_bad
+	_event.window_state = "pending"
 	_event.truncated = truncated
 	_classify(_event)
 	_event.pre_cache = _event_pre
@@ -325,6 +341,8 @@ func _classify(event: Dictionary) -> void:
 		elif (m.get("process_ms") != null and float(m.process_ms) >= float(event.peak_ms) * 0.7) or (m.get("render_cpu_ms") != null and float(m.render_cpu_ms) >= float(event.peak_ms) * 0.7): reason = "Вероятное ограничение CPU"
 	event.reason = reason
 	event.confidence = confidence
+	event.cause_status = "probable" if confidence == "средняя" else ("possible" if reason != "Неопределённая причина" else "unknown")
+	event.event_kind = "load_delay" if event.phase in ["startup","loading","transition"] else ("stall" if float(event.peak_ms) > 100.0 else ("sustained" if event.sustained else ("microstutter" if float(event.peak_ms)> 41.7 else "long_frame")))
 
 func _frame_scopes(per_frame: bool = true) -> Dictionary:
 	var result := {}
@@ -338,7 +356,7 @@ func _poll(now: int) -> void:
 	var ctx := _scene_context()
 	if now < _force_until:
 		ctx.phase = _forced_phase
-		ctx.location = "Загрузка" if _forced_phase == "loading" else "Переход"
+		ctx.location = "Переход" if _forced_phase == "transition" else ("Запуск" if _forced_phase == "startup" else "Загрузка")
 	elif get_tree().paused:
 		ctx.phase = "pause"
 		ctx.location = "Пауза"
@@ -371,19 +389,34 @@ func _poll(now: int) -> void:
 	rolling_index = (rolling_index + 1) % rolling_frames.size()
 	rolling_frames[rolling_index] = 0
 	rolling_time[rolling_index] = 0
-	var point := {"t":elapsed, "fps":fps if count >= 2 else null, "frame_ms":_frame_interval_peak if _frame_interval_peak > 0 else null, "instant_frame_ms":_last_frame_ms if frame.frames > 0 else null,
+	var markers: Array[String] = []
+	for item in _event_ring:
+		if int(item.get("frame_id",-1)) <= int(_snap.get("frame_id",-1)): continue
+		var marker_type := str(item.type)
+		if marker_type in ["autosave","load_world","load_resources","switch_location"] and not markers.has(marker_type): markers.append(marker_type)
+	if scopes.has("npc_visual_create"): markers.append("npc_visual_create")
+	if _frame_interval_peak > 100.0: markers.append("heavy_operation")
+	var thermal: Variant = _memory.get("thermal_status")
+	if thermal != null and _last_thermal != thermal:
+		if _last_thermal != null: markers.append("thermal_change")
+		_last_thermal = thermal
+	_aggregate_id += 1
+	_last_sample_usec = Time.get_ticks_usec()
+	var point := {"frame_id":frame.frames,"sample_frame_id":frame.frames,"sample_usec":_last_sample_usec,"sample_age_ms":0.0,"aggregate_id":_aggregate_id,"metric_source":"Godot last published counters; engine frame ID unavailable","t":elapsed, "fps":fps if count >= 2 else null, "frame_ms":_frame_interval_peak if _frame_interval_peak > 0 else null, "instant_frame_ms":_last_frame_ms if frame.frames > 0 else null,
 		"location":_context.location,"phase":_context.phase,"scene":_context.scene,"action":_context.action,"profile":_context.profile,
 		"draw_calls":null, "objects":null, "primitives":null, "gpu_bytes":null, "render_cpu_ms":null,"render_gpu_ms":null,
 		"refresh_hz":hz if hz > 0.0 else null,"fps_cap":cap,"vsync":vsync,"target_fps":_target_fps,
 		"renderer":_device.get("renderer"), "stutters":_stutters,
 		"process_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PROCESS)),
 		"physics_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)),
-		"scope_us":scopes}
+		"scope_us":scopes,"markers":markers}
 	_frame_interval_peak = 0.0
 	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified"]:
 		point[k] = ctx.get(k)
+	if ctx.get("autosave_diagnostics") is Dictionary: point.autosave_diagnostics = ctx.autosave_diagnostics.duplicate()
+	if ctx.get("resource_diagnostics") is Dictionary: point.resource_diagnostics = ctx.resource_diagnostics.duplicate()
 	# Whitelist device details. Never copy full game state, networking or chats.
-	for k in ["pss_bytes","pss_source","rss_bytes","rss_source","available_memory_bytes","memory_source","low_memory","thermal_status","godot_static_bytes"]:
+	for k in ["pss_bytes","pss_source","rss_bytes","rss_source","available_memory_bytes","memory_source","low_memory","thermal_status","godot_static_bytes","total_memory_bytes","sampled_at_usec","diagnostic_unavailable"]:
 		point[k] = _memory.get(k)
 	if not _headless and is_instance_valid(_measured):
 		point.merge(Android.sample_viewport_timing(_measured), true)
@@ -409,7 +442,12 @@ func _poll(now: int) -> void:
 	if is_instance_valid(_panel):
 		_panel.set_photo_suppressed(bool(ctx.get("hide_hud",false)))
 		if _panel.mode != "hidden" or _panel.settings_open():
-			_panel.render(snapshot() if _panel.mode == "expanded" else _snap)
+			if now >= _ui_next:
+				_ui_cached = frame.summary()
+				_ui_next = now + 2000000
+			var view_data := _snap.duplicate()
+			view_data.merge(_ui_cached)
+			_panel.render(view_data)
 
 func _scene_context() -> Dictionary:
 	var scene := get_tree().current_scene
@@ -490,6 +528,7 @@ func _complete_windows(force: bool) -> void:
 		event.window = before + middle + after
 		var complete := float(event.t) >= 10.0 and elapsed >= float(event.end_t) + 10.0
 		event.window_complete = complete and not before.is_empty() and not after.is_empty() and float(before[0].t) <= float(event.t) - 9.2 and float(after[-1].t) >= float(event.end_t) + 9.2
+		event.window_state = "complete" if event.window_complete else "truncated"
 		if _events.size() >= MAX_EVENTS:
 			_events.pop_front()
 			_dropped_events += 1
@@ -519,6 +558,26 @@ func snapshot() -> Dictionary:
 	for k in _peaks: data[k] = _peaks[k] if _peaks[k] > 0 else null
 	return data
 
+func _report_events() -> Array[Dictionary]:
+	# Never consume pending events on export. Copy editable peak records and
+	# only refer to immutable graph points, as the journal serializes in worker.
+	var events := _events.duplicate()
+	for item in _pending_events:
+		var row := item.duplicate()
+		row.erase("pre_cache")
+		row.window = item.pre_cache + _recent_points(float(item.t),float(item.end_t)+10.0).slice(0,120)
+		row.window_complete = false
+		events.append(row)
+	if not _event.is_empty():
+		var row := _event.duplicate()
+		row.end_t = _detector.last_bad
+		row.duration_ms = maxf(float(row.peak_ms),1000.0*(float(row.end_t)-float(row.t)))
+		row.window = _event_pre + _recent_points(float(row.t),float(row.end_t)+0.001).slice(0,120)
+		row.window_complete = false
+		_classify(row)
+		events.append(row)
+	return events
+
 func report() -> Dictionary:
 	var locations: Array[Dictionary] = []
 	for key in _contexts:
@@ -533,9 +592,9 @@ func report() -> Dictionary:
 		locations.append(row)
 	locations.sort_custom(func(a: Dictionary,b: Dictionary): return a.stutters > b.stutters)
 	var output := {"schema":1,"session_id":_session_id,"started_at":_started_at,"version":VERSION,
-		"version_code":75,"duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_events.duplicate(),
+		"version_code":76,"duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
 		"sources":SOURCES,"device":_device.duplicate(),"event_count":_stutters,"dropped_events":_dropped_events,
-		"thresholds_ms":[25,33.3,41.7,50,100],"threshold_counts":Array(_thresholds),
+		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
 		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":OS.get_name() == "Android" and not _headless}
@@ -558,6 +617,11 @@ func clear_history() -> void:
 	_started_at = Time.get_datetime_string_from_system(true) + "Z"
 	_session_id = "%020d-%015d" % [int(Time.get_unix_time_from_system()*1000.0), OS.get_process_id()]
 	frame = Frames.new()
+	_steady_frames = Frames.new()
+	_background_seconds = 0.0
+	_aggregate_id = 0
+	_ui_cached = {}
+	_ui_next = 0
 	_stutters = 0
 	_dropped_events = 0
 	_thresholds.fill(0)
@@ -606,15 +670,30 @@ func export_report(format: String) -> String:
 	_tag_export()
 	return _exporter.save_report(report(),format) if _exporter != null else ""
 
-func share_report() -> bool:
-	var path := export_report("html")
+func export_last_report(format: String) -> String:
+	if _journal == null or _exporter == null: return ""
+	for item in _journal.history():
+		if item.session_id == _session_id: continue
+		var data: Dictionary = _journal.load_session(str(item.session_id))
+		if not data.is_empty(): return _exporter.save_report(data,format)
+	return ""
+
+func export_event_report() -> String:
+	if _exporter == null: return ""
+	_tag_export()
+	var data := report()
+	data.series = []
+	return _exporter.save_report(data,"json")
+
+func share_report(path: String = "") -> bool:
+	if path.is_empty(): path = export_report("html")
 	return not path.is_empty() and _exporter.share_report(path) == OK
 
 func open_settings() -> void:
 	if is_instance_valid(_panel): _panel.open_settings()
 
 func start_duration(minutes: int) -> bool:
-	if _manual_duration > 0 or minutes not in [5,15,30,60] or _memory.get("critical",false): return false
+	if _manual_duration > 0 or minutes not in [1,5,15,30,60] or _memory.get("critical",false): return false
 	_manual_duration = minutes * 60
 	_manual_start = elapsed
 	_manual_interval = elapsed - 1.0
@@ -634,7 +713,7 @@ func _finish_duration(note: String) -> void:
 	_manual_duration = 0
 	var data := report()
 	var timed_events: Array[Dictionary] = []
-	for event in _events:
+	for event in data.events:
 		if float(event.t) >= _manual_start: timed_events.append(event)
 	data.session_id = _session_id + "-sample" # manual export is not a journal entry
 	data.started_at = _manual_started_at
@@ -644,6 +723,10 @@ func _finish_duration(note: String) -> void:
 	data.locations = [] # no session-wide location numbers in a timed export
 	data.events = timed_events
 	data.event_count = timed_events.size()
+	data.dropped_events = null # evictions are session-wide, not attributable to this slice
+	data.pending_event_windows = timed_events.filter(func(e): return e.window_state in ["active","pending"]).size()
+	data.erase("steady_summary")
+	data.erase("threshold_counts")
 	data.series_stride = 2
 	data.timeline_offset = _manual_start
 	for i in data.series.size():

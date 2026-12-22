@@ -195,3 +195,7 @@ Godot 4.7.2 / Linux: `bash tests/run_044.sh /path/to/godot`, 32 набора PAS
 - `tests/run_0483_visual.sh GODOT OUTPUT [gl_compatibility|mobile]` — настоящий рендер PNG с одинаковыми настройками и камерой; требует доступного дисплея. `CC483_CASES` ограничивает набор кадрами.
 - `tests/run_0483_delivery.sh GODOT RELEASE [preflight|live]` — штатный загрузчик 0.4.8.2 с целостностью APK и манифеста.
 - Headless и llvmpipe не подтверждают FPS, нагрев и особенности физического Android.
+
+
+## 0.4.8.5
+Новые проверки: autosave_0485.gd, telemetry_events_0485.gd, performance_formats_0485.gd, performance_compare_0485.gd. Изолированные копии, не пользовательское сохранение.

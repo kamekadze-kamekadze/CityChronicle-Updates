@@ -317,18 +317,75 @@ func button(parent, txt, fn):
 	parent.add_child(b)
 	return b
 
+var boot_ready := false
+var boot_layer: CanvasLayer
+var boot_progress: Label
+
 func _ready():
 	Telemetry.marker(&"load_resources")
-	Telemetry.phase("loading",0.35)
-	var perf_started := Telemetry.span_start()
-	_ready_profiled()
-	Telemetry.span_end(&"resource_load", perf_started)
+	var staged := DisplayServer.get_name() != "headless" or "--staged-startup" in OS.get_cmdline_user_args()
+	if staged:
+		boot_layer = CanvasLayer.new()
+		boot_layer.layer = 125
+		add_child(boot_layer)
+		var screen_fill := ColorRect.new()
+		screen_fill.color = Color("#101d26")
+		boot_layer.add_child(screen_fill)
+		screen_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		boot_progress = Label.new()
+		boot_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		boot_progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		boot_progress.add_theme_font_size_override("font_size", 24)
+		screen_fill.add_child(boot_progress)
+		boot_progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		boot_progress.text = "Готовим город…  1/7"
+		await _boot_frame()
+		for i in CharacterVisual.PATHS.size():
+			if CharacterVisual.scenes.has(i): continue
+			var path: String = CharacterVisual.PATHS[i]
+			var requested := Telemetry.span_start()
+			var err := ResourceLoader.load_threaded_request(path, "PackedScene", false)
+			Telemetry.span_end(&"resource_request", requested)
+			if err != OK and err != ERR_BUSY: continue
+			var status := ResourceLoader.load_threaded_get_status(path)
+			while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+				status = ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				var loaded := Telemetry.span_start()
+				var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+				if packed != null: CharacterVisual.scenes[i] = packed
+				Telemetry.span_end(&"resource_ready", loaded)
+	await _ready_profiled(staged)
+	boot_ready = true
+	if is_instance_valid(boot_layer): boot_layer.queue_free()
 
-func _ready_profiled():
+func _boot_frame() -> void:
+	# Wait two process boundaries, letting the progress overlay draw before the next stage.
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _ready_profiled(staged := false):
+	var stage := Telemetry.span_start()
 	street()
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged:
+		boot_progress.text = "Готовим районы…  2/7"
+		await _boot_frame()
 	var street_decor = get_children()
+	stage = Telemetry.span_start()
 	district.build(self)
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged:
+		boot_progress.text = "Готовим улицы и транспорт…  3/7"
+		await _boot_frame()
+	stage = Telemetry.span_start()
 	boulevard.build(self)
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged:
+		boot_progress.text = "Готовим дома…  4/7"
+		await _boot_frame()
+	stage = Telemetry.span_start()
 	landscape.build(self)
 	for house in landscape.houses:
 		var pos = landscape.houses[house]
@@ -343,11 +400,31 @@ func _ready_profiled():
 			sign.pixel_size = 0.009
 			sign.visibility_range_end = 44
 			house.add_child(sign)
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged:
+		boot_progress.text = "Готовим маршруты…  5/7"
+		await _boot_frame()
+	stage = Telemetry.span_start()
 	roads.index_scene(self)
+	Telemetry.span_end(&"navigation_initialize", stage)
+	if staged:
+		boot_progress.text = "Готовим отрисовку…  6/7"
+		await _boot_frame()
+	stage = Telemetry.span_start()
 	# Navigation sees all original individual AABBs. Only visual ownership changes.
 	StaticVisuals.bake(self, street_decor, apartment, 16.0)
 	district.bake_scenery(self)
 	boulevard.bake_scenery()
+	Telemetry.span_end(&"scene_attach", stage)
+	if staged:
+		await _boot_frame()
+		stage = Telemetry.span_start()
+		boulevard.crowd.init_visuals(self)
+		boulevard.crowd.ready = true
+		boulevard.crowd.node.hide()
+		Telemetry.span_end(&"npc_initialize", stage)
+		boot_progress.text = "Готовим интерфейс…  7/7"
+		await _boot_frame()
 	for node in get_children():
 		if node is GeometryInstance3D and node.has_meta("distant_decor"): distant_decor.append(node)
 	handling.build(self)
@@ -714,7 +791,7 @@ func internet(create):
 		delay = 0
 
 func open_world(lan = true):
-	if running: return
+	if running or not boot_ready: return
 	var key = profile.get_value("local", "owner", "")
 	if key == "":
 		key = Crypto.new().generate_random_bytes(24).hex_encode()
@@ -747,8 +824,8 @@ func open_world(lan = true):
 	show_world(host_server.request(pending))
 
 func _notification(what):
-	if is_node_ready() and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]: clear_world_touch()
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready(): back()
+	if boot_ready and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]: clear_world_touch()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ready: back()
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and host_server:
 		host_server.save()
 
@@ -799,6 +876,7 @@ func _sync_apartment_profiled():
 		gesture = false
 
 func _process(dt):
+	if not boot_ready: return
 	if is_processing(): sync_apartment()
 	if graphics_settings.values.adaptive and running and not is_instance_valid(home_view):
 		var target := render_scale.observe(dt)
@@ -1611,6 +1689,7 @@ func touches_interface(at: Vector2) -> bool:
 	return false
 
 func _input(e):
+	if not boot_ready: return
 	if world_modal_active():
 		if not touch_points.is_empty() or gesture or press != null: clear_world_touch()
 		return
@@ -1641,6 +1720,7 @@ func _input(e):
 			tracking = false
 
 func _unhandled_input(e):
+	if not boot_ready: return
 	if world_modal_active(): return
 	if gesture and e is InputEventMouse: return
 	if me.is_empty(): return
@@ -2439,7 +2519,11 @@ func open_performance() -> void:
 	extra.hide()
 	if is_instance_valid(Telemetry.active): Telemetry.active.open_settings()
 
+func performance_startup_ready() -> bool:
+	return boot_ready
+
 func performance_context() -> Dictionary:
+	if not boot_ready: return {"location":"Запуск приложения","phase":"startup","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":176}
 	var ctx := {"location":"Главное меню","phase":"menu","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":preload("res://residents.gd").COUNT}
 	if not running:
 		return ctx
@@ -2492,17 +2576,34 @@ func performance_context() -> Dictionary:
 		ctx.scene = "main" if not session.active() and not relay_host else "multiplayer"
 	var crowd = boulevard.crowd
 	if host_server:
+		var autosave_stats: Variant = host_server.get("autosave_diagnostics")
+		if autosave_stats is Dictionary: ctx.autosave_diagnostics = autosave_stats.duplicate()
 		var agents: Dictionary = host_server.world.get("npc_047",{}).get("agents",{})
 		ctx.npc_active = agents.size()
 		var routes := 0
 		for a in agents.values():
 			if a is Dictionary and a.get("phase") == "travel": routes += 1
 		ctx.npc_navigation = routes
-		ctx.npc_simplified = maxi(0,agents.size()-crowd.modern.size())
 	else:
 		ctx.npc_active = null # client only receives nearby public rows
 		ctx.npc_navigation = null
 		ctx.npc_simplified = null
-	ctx.npc_visible = 0 if indoors else crowd.visible_ids.size()
-	ctx.npc_animated = 0 if indoors else crowd.active_pose_count
+	var named_visible := 0
+	var named_animated := 0
+	var named_detailed := 0
+	if not indoors:
+		for walker in boulevard.walkers:
+			if not is_instance_valid(walker) or not walker.is_visible_in_tree(): continue
+			named_visible += 1
+			var visual = walker.get_node_or_null("CharacterVisual")
+			if is_instance_valid(visual) and visual.has_modern_model(): named_detailed += 1
+			if is_instance_valid(visual) and is_instance_valid(visual.animation) and visual.animation.is_playing():
+				named_animated += 1
+	ctx.npc_visible = 0 if indoors else crowd.visible_ids.size() + named_visible
+	ctx.npc_animated = 0 if indoors else crowd.active_pose_count + named_animated
+	ctx.npc_named_visible = named_visible
+	ctx.npc_decorative_visible = 0 # no decorative walkers are included here
+	ctx.npc_batched_visible = 0 if indoors else maxi(0, crowd.visible_ids.size() - crowd.modern.size())
+	if host_server:
+		ctx.npc_simplified = maxi(0,ctx.npc_active - (0 if indoors else crowd.modern.size() + named_detailed))
 	return ctx

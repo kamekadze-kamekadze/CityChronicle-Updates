@@ -1,5 +1,5 @@
 extends RefCounted
-const THRESHOLDS := [25.0,33.3,41.7,50.0,100.0]
+const THRESHOLDS := [25.0,33.3,41.7,50.0,100.0,250.0,500.0,1000.0]
 const MERGE_SECONDS := 0.25
 const LOW_SECONDS := 0.75
 var active := false
@@ -10,9 +10,6 @@ var severity := 0
 
 # 0: normal, 1: open, 2: extend, 3: close.
 func observe(ms: float, now: float, target: int, measured_fps: float) -> int:
-	var level := 0
-	for threshold in THRESHOLDS:
-		if ms > threshold: level += 1
 	var low_limit := minf(30.0, 0.8 * target)
 	if measured_fps >= low_limit:
 		since_low = -1
@@ -28,6 +25,10 @@ func observe(ms: float, now: float, target: int, measured_fps: float) -> int:
 		# Preserve fixed-threshold outliers only when outside expected cap cadence.
 		bad = bad or ms > budget * 1.1
 	if bad:
+		var level := 0
+		for threshold in THRESHOLDS:
+			if ms <= threshold: break
+			level += 1
 		last_bad = now
 		if not active:
 			active = true

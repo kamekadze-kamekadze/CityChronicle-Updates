@@ -4,6 +4,7 @@ class Fixture extends Node:
 	var cleared := false
 	var exported := ""
 	var run_minutes := 0
+	var shared_path := ""
 	func graph_points(_seconds: int) -> Array:
 		return [{"t":1.0,"fps":60.0}, {"t":2.0,"fps":24.0,"stutter":true}]
 	func snapshot() -> Dictionary:
@@ -17,8 +18,13 @@ class Fixture extends Node:
 		return [{"version":"0.4.8.4","mean_fps":58}]
 	func clear_history():
 		cleared = true
-	func share_report() -> bool:
+	func share_report(path: String = "") -> bool:
+		shared_path = path
 		return true
+	func export_last_report(format: String) -> String:
+		return "user://previous." + format
+	func export_event_report() -> String:
+		return "user://events.json"
 	func start_duration(minutes: int) -> bool:
 		run_minutes = minutes
 		return true
@@ -56,11 +62,13 @@ func run():
 	check(panel.mode == "compact" and panel.badge.visible and not panel.details.visible, "compact by default")
 	check(panel.badge.mouse_filter == Control.MOUSE_FILTER_IGNORE and panel.badge.focus_mode == Control.FOCUS_NONE, "compact badge cannot block input")
 	panel.render(fixture.snapshot())
-	check("24" in panel.badge.text, "sample FPS shown")
+	check("24" in panel.badge.text and "1% low" in panel.badge.text and "фризы 1" in panel.badge.text, "compact summary indicators")
 	check(panel.fps_color(29, 60) == panel.RED and panel.fps_color(29, 30) == panel.GREEN, "FPS threshold uses actual target")
 	panel.set_mode("expanded")
 	check(panel.details.visible and panel.plot.points.size() == 2, "expanded uses collected plot points")
 	check("Недостаточно данных" in panel.summary.text, "missing percentile is explicit")
+	panel.set_mode("full")
+	check(panel.details.visible and "NPC" in panel.summary.text, "full mode displays additional diagnostics")
 	panel.set_corner(2)
 	panel.set_opacity(0.6)
 	panel.set_mode("hidden")
@@ -91,6 +99,12 @@ func run():
 	check(restored.mode == "hidden" and restored.corner == 2 and is_equal_approx(restored.opacity, 0.6), "configuration persisted")
 	restored.export_format("csv")
 	check(fixture.exported == "csv", "export delegates only to performance service")
+	restored._share()
+	check(fixture.shared_path == "user://fixture.csv", "shares exact file selected by owner")
+	restored._export_last()
+	check(restored.last_export_path == "user://previous.zip", "previous session exports ZIP")
+	restored._export_events()
+	check(restored.last_export_path == "user://events.json", "all events exports JSON")
 	restored.set_photo_suppressed(true)
 	restored.set_mode("expanded")
 	check(not restored.details.visible, "clean photo hides all telemetry")

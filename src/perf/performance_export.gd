@@ -3,6 +3,8 @@ extends RefCounted
 ## package's existing read-only FileProvider grant for only the selected export.
 
 const ROOT := "user://performance/exports"
+const MAX_EXPORT_BYTES := 32 * 1024 * 1024
+const MAX_EXPORT_FILES := 12
 const MAX_POINTS := 16384
 const MAX_EVENTS := 600
 const MAX_LOCATIONS := 384
@@ -17,17 +19,19 @@ const METRIC_KEYS := [
 	"pss_peak_bytes", "rss_peak_bytes", "gpu_peak_bytes", "thermal_status", "thermal", "real_refresh_hz", "refresh_hz", "fps_cap", "vsync",
 	"renderer", "renderer_driver", "driver", "profile", "render_width", "render_height", "render_size", "render_scale",
 	"viewport", "resolution", "screen_px", "resources", "low_memory", "loading", "pss_source", "rss_source", "memory_source", "gpu_memory_source", "stutters", "target_fps", "target_budget_ms",
-	"duration_ms", "duration_seconds", "dropped_events", "series_resolution_sec",
+	"duration_ms", "duration_seconds", "dropped_events", "series_resolution_sec", "frame_id", "sample_frame_id", "sample_usec", "monotonic_usec", "aggregate_id", "sample_age_ms", "physical_memory_bytes", "total_memory_bytes", "npc_decorative", "markers", "sampled_at_usec", "diagnostic_reasons", "diagnostic_unavailable", "autosave_diagnostics", "resource_diagnostics",
 ]
 const CONTEXT_KEYS := ["location", "phase", "scene", "action", "profile", "tag", "label", "kind", "name", "reason",
 	"confidence", "peak_ms", "severity", "start_t", "end_t", "duration_ms", "peak_frames", "observed_frames", "sample_age_ms",
-	"render_target", "loading", "fps_below_30", "time", "cpu_ms", "gpu_ms", "ts", "resource_loading", "type", "utc", "sustained", "truncated", "window_complete"]
+	"render_target", "loading", "fps_below_30", "time", "cpu_ms", "gpu_ms", "ts", "resource_loading", "type", "utc", "sustained", "truncated", "window_complete", "window_state", "event_id", "start_frame_id", "peak_frame_id", "end_frame_id", "category", "reason_status", "scope_id", "metric_source", "cause_status", "event_kind"]
 const DEVICE_KEYS := ["model", "device_model", "manufacturer", "os", "android", "os_version", "android_version", "processor",
 	"gpu", "gpu_name", "driver", "cpu", "cpu_name", "cpu_threads", "cpu_count", "adapter", "renderer", "total_memory_bytes", "physical_memory_bytes", "mobile_vulkan", "vulkan", "resolution", "screen_px", "platform", "version"]
 const SUBSYSTEM_KEYS := ["npc_ai", "npc", "ai", "pathfinding", "npc_routes", "npc_animation", "economy", "needs", "physics", "animation",
 	"animations", "transport", "lighting", "resources", "resource_load", "loading", "spawn", "despawn", "object_create", "object_delete", "save",
-	"autosave", "ui", "network", "transition", "textures", "texture_load", "shader_compile", "shader", "telemetry_memory", "npc_visual", "world_load"]
-const MIME := {"json": "application/json", "csv": "text/csv", "html": "text/html"}
+	"autosave", "ui", "network", "transition", "textures", "texture_load", "shader_compile", "shader", "telemetry_memory", "npc_visual", "world_load", "save_snapshot", "save_serialize", "save_compress", "save_checksum", "save_write", "save_flush", "save_atomic_replace", "save_backup", "save_validation", "save_main_thread_wait", "save_total", "resource_request", "resource_wait", "resource_ready", "scene_instantiate", "scene_attach", "world_restore", "npc_initialize", "npc_visual_create", "animation_initialize", "navigation_initialize", "shader_warmup", "scene_cleanup"]
+const JOB_KEYS := ["active", "queued", "coalesced", "errors", "completed", "cancelled", "job_elapsed_us", "wait_us", "main_thread_wait_us", "active_tasks", "queue_size", "loaded_bytes", "objects_created", "requests", "ready", "waiting", "loaded", "load_count", "budget_usec", "resource_count", "wait_usec", "elapsed_usec", "load_usec"]
+const MARKERS := ["save", "autosave", "load_world", "load_resources", "switch_location", "npc_visual_create", "thermal_change", "heavy_operation"]
+const MIME := {"json": "application/json", "csv": "text/csv", "html": "text/html", "txt": "text/plain", "zip": "application/zip"}
 const CHARTS := [
 	["fps", "FPS", "кадр/с", 1.0, "#34d399"],
 	["frame_ms", "Время кадра", "мс", 1.0, "#fbbf24"],
@@ -53,14 +57,15 @@ const METRIC_NAMES := {
 static func safe_report(raw: Dictionary) -> Dictionary:
 	var result := _flat(raw, ["schema", "schema_version", "session_id", "version", "version_code", "started_at", "ended_at",
 		"duration_seconds", "event_count", "dropped_events", "series_resolution_sec", "series_stride", "timeline_offset", "pending_event_windows",
-		"target_fps", "observer_mean_us", "observer_max_us", "checkpoint_snapshot_ms", "physical_android"])
+		"target_fps", "observer_mean_us", "observer_max_us", "checkpoint_snapshot_ms", "physical_android", "background_seconds"])
 	for key in ["thresholds_ms", "threshold_counts"]:
 		if raw.get(key) is Array:
 			var numbers: Array = []
 			for value in raw[key].slice(0, 8):
-				if value is int or value is float and is_finite(value): numbers.append(value)
+				if (value is int or value is float) and is_finite(float(value)): numbers.append(value)
 			result[key] = numbers
 	result["summary"] = _point(raw.get("summary"), METRIC_KEYS + CONTEXT_KEYS)
+	result["steady_summary"] = _point(raw.get("steady_summary"), METRIC_KEYS + CONTEXT_KEYS)
 	result["device"] = _flat(raw.get("device"), DEVICE_KEYS + METRIC_KEYS)
 	result["sources"] = _scrub_map(raw.sources, METRIC_KEYS + DEVICE_KEYS + ["scope_us", "shader_compile", "texture_load"]) if raw.get("sources") is Dictionary else {}
 	result["series"] = _rows(raw.get("series"), METRIC_KEYS + CONTEXT_KEYS, MAX_POINTS)
@@ -83,6 +88,7 @@ static func csv_text(raw: Dictionary) -> String:
 			unique.append(field)
 	var lines := PackedStringArray([_csv_line(unique)])
 	_append_csv(lines, unique, "summary", report.summary, report)
+	_append_csv(lines, unique, "steady_summary", report.steady_summary, report)
 	_append_csv(lines, unique, "device", report.device, report)
 	for name in report.sources:
 		_append_csv(lines, unique, "source", {"metric_key":name, "metric_source":report.sources[name]}, report)
@@ -130,15 +136,15 @@ static func html_text(raw: Dictionary) -> String:
 		"<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:auto;max-width:1150px;padding:1rem;font:16px system-ui;color:#e2e8f0;background:#0b1425}h1,h2{line-height:1.2}small,.dim{color:#a8b8d3}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:.8rem}section,article{background:#142036;border-radius:10px;padding:1rem;margin:.6rem 0}article h3{margin:0 0 .6rem}svg{display:block;width:100%;height:auto}svg text{fill:#a8b8d3;font:13px system-ui}.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%}th,td{text-align:left;padding:.45em .75em;border-bottom:1px solid #304261;vertical-align:top}td.wrap{white-space:normal;min-width:180px}dl{display:grid;grid-template-columns:minmax(120px,1fr) 1fr;gap:.35em;padding:0;margin:.5em 0}dd{margin:0;overflow-wrap:anywhere}summary{cursor:pointer}</style>",
 		"<h1>CityChronicle: производительность</h1><p class='dim'>Версия %s · %s · %.1f с активной сессии</p>" % [
 			_esc(report.get("version")), _esc(report.get("started_at")), elapsed],
-		"<section><h2>Сводка</h2>", _details(report.summary), "</section>",
+		"<section><h2>Сводка</h2>", _details(report.summary), "<h3>Стабильный игровой процесс</h3>", _details(report.steady_summary), "</section>",
 		"<h2>Графики сессии</h2><p class='dim'>Красные отметки показывают интервалы, в которых обнаружена просадка. Графики отражают выборки; пропуски означают недоступность измерения. CPU/GPU Render Time не равны полной загрузке процессоров. Учёт GPU движком не равен выделенной видеопамяти на устройствах с общей памятью.</p><div class='grid'>",
 	])
 	for chart in CHARTS:
 		html.append(_chart(series, report.events, elapsed, chart))
 	html.append("</div><section><h2>Просадки</h2><p class='dim'>Причина и уверенность — предположение по сопутствующим измерениям, а не доказательство.</p>")
 	var chronology: Array = report.events
-	html.append(_table(chronology, ["t", "location", "phase", "action", "peak_ms", "duration_ms", "reason", "confidence"],
-		["Секунда", "Локация", "Режим", "Действие", "Пик, мс", "Длительность, мс", "Предполагаемая причина", "Уверенность"]))
+	html.append(_table(chronology, ["event_id", "t", "end_t", "location", "phase", "action", "peak_ms", "duration_ms", "reason", "confidence", "window_state"],
+		["ID", "Начало, с", "Окончание, с", "Локация", "Режим", "Действие", "Пик, мс", "Длительность, мс", "Предполагаемая причина", "Уверенность", "Окно"]))
 	for event in chronology:
 		if not event.has("evidence") and not event.has("stamps") and not event.has("metrics"):
 			continue
@@ -175,24 +181,82 @@ static func save_report(report: Dictionary, format: String) -> String:
 		strings.year, strings.month, strings.day, strings.hour, strings.minute, strings.second,
 		Time.get_ticks_usec(), format]
 	var path := folder.path_join(filename)
-	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
-	if file == null:
-		return ""
-	var output: String
-	match format:
-		"json": output = json_text(report)
-		"csv": output = csv_text(report)
-		"html": output = html_text(report)
-	file.store_string(output)
-	file.flush()
-	var err := file.get_error()
-	file.close()
-	if err == OK:
-		err = DirAccess.rename_absolute(path + ".tmp", path)
+	var tmp := path + ".tmp"
+	var err: Error
+	if format == "zip":
+		err = _make_zip(report, tmp)
+	else:
+		var file := FileAccess.open(tmp, FileAccess.WRITE)
+		if file == null:
+			return ""
+		file.store_string(_report_text(report, format))
+		file.flush()
+		err = file.get_error()
+		file.close()
+	var size := _file_bytes(tmp)
+	if err == OK and size > 0 and size <= MAX_EXPORT_BYTES:
+		err = DirAccess.rename_absolute(tmp, path)
+	else:
+		err = ERR_CANT_CREATE
 	if err != OK:
-		DirAccess.remove_absolute(path + ".tmp")
+		DirAccess.remove_absolute(tmp)
 		return ""
+	_rotate_exports(folder, path.get_file(), size)
 	return path
+
+static func _report_text(report: Dictionary, format: String) -> String:
+	match format:
+		"json": return json_text(report)
+		"csv": return csv_text(report)
+		"html": return html_text(report)
+		"txt": return txt_text(report)
+	return ""
+
+static func txt_text(raw: Dictionary) -> String:
+	var report := safe_report(raw)
+	var lines := PackedStringArray(["CityChronicle — отчёт производительности", "Версия: %s" % str(report.get("version", "н/д")),
+		"События: %s; экспортировано: %d; потеряно: %s; окна в ожидании: %s" % [str(report.get("event_count", "н/д")), report.events.size(), str(report.get("dropped_events", "н/д")), str(report.get("pending_event_windows", "н/д"))]])
+	for key in ["summary", "steady_summary"]:
+		lines.append("\nВся сессия" if key == "summary" else "\nСтабильный игровой процесс")
+		for metric in ["mean_fps","low_1","low_01","p95","p99","max_frame_ms","stutters"]:
+			var value: Variant = report[key].get(metric)
+			lines.append("%s: %s" % [METRIC_NAMES.get(metric, metric), str(value) if value != null else "н/д"])
+	return "\n".join(lines) + "\n"
+
+static func _make_zip(report: Dictionary, path: String) -> Error:
+	var zip := ZIPPacker.new()
+	var err := zip.open(path)
+	if err != OK:
+		return err
+	for extension in ["json", "csv", "html", "txt"]:
+		err = zip.start_file("CityChronicle-perf." + extension)
+		if err != OK: break
+		err = zip.write_file(_report_text(report, extension).to_utf8_buffer())
+		var file_err := zip.close_file()
+		if err == OK: err = file_err
+		if err != OK: break
+	var zip_err := zip.close()
+	return zip_err if err == OK else err
+
+static func _file_bytes(path: String) -> int:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file.get_length() if file != null else 0
+
+static func _rotate_exports(folder: String, newest: String, used: int) -> void:
+	var saved: Array[Dictionary] = []
+	for name in DirAccess.get_files_at(folder):
+		if name != newest and name.begins_with("CityChronicle-perf-") and MIME.has(name.get_extension()):
+			var path := folder.path_join(name)
+			saved.append({"name":name,"path":path,"changed":FileAccess.get_modified_time(path)})
+	saved.sort_custom(func(a: Dictionary,b: Dictionary): return a.name > b.name if a.changed == b.changed else a.changed > b.changed)
+	var kept := 1
+	for item in saved:
+		var bytes := _file_bytes(item.path)
+		if kept >= MAX_EXPORT_FILES or used + bytes > MAX_EXPORT_BYTES:
+			DirAccess.remove_absolute(item.path)
+		else:
+			used += bytes
+			kept += 1
 
 static func share_report(path: String) -> Error:
 	var absolute := ProjectSettings.globalize_path(path).simplify_path()
@@ -273,6 +337,24 @@ static func _point(raw: Variant, keys: Array) -> Dictionary:
 	var result := _flat(raw, keys)
 	if raw is Dictionary and raw.get("scope_us") is Dictionary:
 		result["scope_us"] = _scrub_map(raw.scope_us, SUBSYSTEM_KEYS)
+	if raw is Dictionary and raw.get("markers") is Array:
+		result["markers"] = raw.markers.slice(0, 16).filter(func(mark): return mark in MARKERS)
+	if raw is Dictionary and raw.get("diagnostic_reasons") is Dictionary:
+		result["diagnostic_reasons"] = _scrub_map(raw.diagnostic_reasons, METRIC_KEYS + DEVICE_KEYS)
+	if raw is Dictionary and raw.get("diagnostic_unavailable") is Dictionary:
+		result["diagnostic_unavailable"] = _scrub_map(raw.diagnostic_unavailable, METRIC_KEYS + DEVICE_KEYS)
+	if raw is Dictionary and raw.get("autosave_diagnostics") is Dictionary:
+		result["autosave_diagnostics"] = _numeric_diagnostics(raw.autosave_diagnostics)
+	if raw is Dictionary and raw.get("resource_diagnostics") is Dictionary:
+		result["resource_diagnostics"] = _numeric_diagnostics(raw.resource_diagnostics)
+	return result
+
+static func _numeric_diagnostics(raw: Dictionary) -> Dictionary:
+	var result := {}
+	for key in JOB_KEYS + SUBSYSTEM_KEYS:
+		var value: Variant = raw.get(key)
+		if value == null and raw.has(key) or value is bool or value is int or value is float and is_finite(value):
+			result[key] = value
 	return result
 
 static func _flat(raw: Variant, keys: Array) -> Dictionary:

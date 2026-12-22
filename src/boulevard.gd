@@ -381,13 +381,18 @@ func tick(dt, focus, _actor, place):
 	Telemetry.span_end(&"animation",walkers_started)
 	game.district.rain.position = Vector3(focus.x, focus.y + 9, focus.z)
 
+var displayed_light_phase := -1
+
 func traffic(dt):
 	var step = minf(dt, 0.1)
 	signal_time = fmod(signal_time + step, 16.0)
 	var phase = 2 if signal_time < 10 else (1 if signal_time < 12 else 0)
-	for lamps in lights:
-		for j in range(3):
-			lamps[j].albedo_color = Color(["fc493c", "ffd459", "5bec91"][j] if j == phase else "364755")
+	if displayed_light_phase != phase:
+		displayed_light_phase = phase
+		for lamps in lights:
+			for j in range(3):
+				lamps[j].albedo_color = Color(["fc493c", "ffd459", "5bec91"][j] if j == phase else "364755")
+	var pedestrians: Array = game.people.values() + walkers
 	for i in range(cars.size()):
 		var car = cars[i]
 		var dir = 1 if i % 2 == 0 else -1
@@ -400,7 +405,7 @@ func traffic(dt):
 		for pos in crowd.crossing:
 			var gap = dir * (pos.x - car.position.x)
 			if gap > 0 and absf(pos.z - car.position.z) < 1.8: travel = minf(travel, maxf(0, gap - 2 - 1.55 * car.scale.x))
-		for a in game.people.values() + walkers:
+		for a in pedestrians:
 			var dx = dir * (a.position.x - car.position.x)
 			if a.visible and dx > 0 and absf(a.position.z - car.position.z) < 1.8 and (a.position.z >= 6.5 and a.position.z <= 11 or not a.get_meta("path", []).is_empty()):
 				travel = minf(travel, maxf(0, dx - 2 - 1.55 * car.scale.x))
