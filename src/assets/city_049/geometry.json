@@ -9,16 +9,16 @@
   "sofa": {
     "vertices": 3204,
     "triangles": 6364,
-    "batches": 3,
+    "batches": 7,
     "materials": 3,
-    "bytes": 178204
+    "bytes": 181508
   },
   "bed": {
     "vertices": 2886,
     "triangles": 5748,
     "batches": 5,
     "materials": 5,
-    "bytes": 154588
+    "bytes": 154580
   },
   "bench": {
     "vertices": 192,

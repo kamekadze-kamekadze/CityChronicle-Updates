@@ -32,11 +32,11 @@ def sofa():
     # Same visual anchors as the existing three-seat sofa; not the larger lab chaise.
     lab.box("oak_dark",0,.28,0,3.16,.41,1.30,.10)
     for x in (-.91,0,.91):
-        lab.soft("boucle",x,.67,.09,.89,.25,1.05,.38)
-        lab.soft("boucle",x,.99,-.52,.9,.96,.30,.46)
+        lab.soft("boucle",x,.67,.09,.89,.25,1.05,.38,group="Seat")
+        lab.soft("boucle",x,.99,-.52,.9,.96,.30,.46,group="Back")
     for s in (-1,1):
-        lab.soft("boucle",s*1.48,.70,0,.30,.68,1.36,.40)
-        lab.soft("olivecloth",s*1.08,.99,-.14,.50,.49,.26,.65,s*.10)
+        lab.soft("boucle",s*1.48,.70,0,.30,.68,1.36,.40,group="ArmLeft" if s<0 else "ArmRight")
+        lab.soft("olivecloth",s*1.08,.99,-.14,.50,.49,.26,.65,s*.10,group="PillowLeft" if s<0 else "PillowRight")
 def bed():
     lab.box("oak_dark",0,.33,0,2.91,.46,2.68,.075)
     lab.soft("boucle",0,.72,0,2.84,.40,2.63,.43)
