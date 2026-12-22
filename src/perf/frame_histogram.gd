@@ -36,7 +36,7 @@ func summary() -> Dictionary:
 	var rank95 := ceili(frames * 0.95) if frames >= 20 else -1
 	var rank99 := ceili(frames * 0.99) if frames >= 100 else -1
 	var rank999 := ceili(frames * 0.999) if frames >= 1000 else -1
-	for i in range(BINS):
+	for i in range(_bin_for(fastest),_bin_for(slowest)+1):
 		if counts[i] == 0: continue
 		var value := sums[i] / counts[i]
 		if seen < rank50 and seen + counts[i] >= rank50: data.p50 = value
@@ -52,10 +52,14 @@ func summary() -> Dictionary:
 func _tail(count: int) -> float:
 	var remaining := count
 	var total_ms := 0.0
-	for i in range(BINS - 1, -1, -1):
+	for i in range(_bin_for(slowest), _bin_for(fastest)-1, -1):
 		if counts[i] == 0: continue
 		var take := mini(remaining, counts[i])
 		total_ms += sums[i] * float(take) / counts[i]
 		remaining -= take
 		if remaining == 0: break
 	return 1000.0 * count / total_ms
+
+# The existing extrema bound populated histogram buckets exactly. No additional per-frame bookkeeping.
+func _bin_for(ms: float) -> int:
+	return int(ms * 4.0) if ms < 250.0 else mini(BINS - 1, FINE + int((ms - 250.0) / 10.0))
