@@ -11,8 +11,22 @@ def tab(headers,rows):
  return ('| '+' | '.join(headers)+' |\n| '+' | '.join(['---']*len(headers))+' |\n'+''.join('| '+' | '.join(fmt(x) for x in row)+' |\n' for row in rows))
 def head(title,body): return '## '+title+'\n\n'+body+'\n'
 md=[]; cards=[]
+def prose(body):
+ lines=body.splitlines(); out=[]; i=0
+ while i<len(lines):
+  line=lines[i]
+  if line.startswith('| ') and i+1<len(lines) and lines[i+1].startswith('| ---'):
+   cells=lambda q:[c.strip() for c in q.strip().strip('|').split('|')]
+   out.append('<div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(c)+'</th>' for c in cells(line))+'</tr></thead><tbody>')
+   i+=2
+   while i<len(lines) and lines[i].startswith('| '):
+    out.append('<tr>'+''.join('<td>'+esc(c)+'</td>' for c in cells(lines[i]))+'</tr>');i+=1
+   out.append('</tbody></table></div>');continue
+  if line.strip(): out.append('<p>'+esc(line)+'</p>')
+  i+=1
+ return ''.join(out)
 def section(title,body):
- md.append(head(title,body));cards.append('<section><h2>'+esc(title)+'</h2><div class="text">'+esc(body)+'</div></section>')
+ md.append(head(title,body));cards.append('<section><h2>'+esc(title)+'</h2>'+prose(body)+'</section>')
 def graph(title,unit,groups):
  valid=[(name,[(float(x),float(y)) for x,y in pts if x is not None and y is not None and math.isfinite(float(y))]) for name,pts in groups]
  valid=[(n,s) for n,s in valid if s]
@@ -53,7 +67,7 @@ for version,side in [('0.4.8.4','baseline'),('0.4.8.5','candidate')]:
  f=e/f'{side}-render'/'result.json'
  if f.exists():runs[version]=json.loads(f.read_text())
 if runs:
- section('Сопоставимый программный стенд', 'Linux, Godot 4.7.2, Compatibility/llvmpipe, один сценарий с новым тестовым миром. Программный рендер не является физическим Android; короткая серия не подтверждает цели 59–60 FPS.')
+ section('Сопоставимый программный стенд', 'Linux, Godot 4.7.2, Compatibility/llvmpipe, один сценарий с новым тестовым миром. Программный рендер не является физическим Android; короткая серия, фаза play включает первый кадр после открытия мира и возможный холодный shader stall, поэтому не подтверждает цели 59–60 FPS.')
  graph('Frame Time на программном стенде','мс',[(v,[(r['t'],r['ms']) for r in d['samples'] if r['phase']=='play']) for v,d in runs.items()])
  graph('FPS на программном стенде (эквивалент кадрового интервала)','FPS',[(v,[(r['t'],1000/r['ms']) for r in d['samples'] if r['phase']=='play' and r['ms']>0]) for v,d in runs.items()])
  a=[(v,stats([r['ms'] for r in d['samples'] if r['phase']=='play'])) for v,d in runs.items()]
@@ -63,6 +77,9 @@ if runs:
  for key,label in [('menu_ms','Загрузка меню'),('world_ms','Открытие мира')]:
   graph(label+' (программный стенд)','мс',[(v,[(i,d.get(key))]) for i,(v,d) in enumerate(runs.items())])
  for v,d in runs.items():
+  pts=d.get('monitor',{}).get('series',[])
+  for k,title,unit,div in [('render_cpu_ms','CPU Render Time','мс',1),('render_gpu_ms','GPU Render Time','мс',1),('gpu_bytes','Учёт GPU','МиБ',1048576)]:
+   graph(v+' · '+title+' (программный стенд)',unit,[(v,[(r.get('t'),r[k]/div if r.get(k) is not None else None) for r in pts])])
   section(v+' — измеренная нагрузка наблюдателя',f"{fmt(d.get('monitor',{}).get('observer_mean_us'))} мкс среднее собственное измерение наблюдателя. Не включает всю цену работы рендера, фоновой записи и драйвера.")
  graph('Нагрузка наблюдателя (программный стенд)','мкс/кадр',[(v,[(i,d.get('monitor',{}).get('observer_mean_us'))]) for i,(v,d) in enumerate(runs.items())])
 else:section('Сравнительный стенд','Сопоставимых завершённых запусков нет, графики сравнения не строятся.')
@@ -93,4 +110,4 @@ for side in ['baseline','candidate']:
    md.append(head(side+' · '+name,'Фактический игровой кадр встроен в автономный HTML.'))
 section('Чек-лист владельца','1 — работает, 0 — ошибка, 2 — не проверял.\n'+'\n'.join(f'{i+1}. {x}' for i,x in enumerate(['Внутриигровое обновление','Запуск','Старое сохранение','Плавность меню','Вход в мир','Ходьба/бег','Переходы','Вход в квартиру','Выход из квартиры','Автосохранение без зависания','Прогресс после перезапуска','NPC','Транспорт','Компактный FPS','Расширенная диагностика','JSON','HTML','ZIP','Графика','15 минут игры','Нагрев']))+'\nПришли отчёты с одного и того же маршрута и настройками. Сначала 5 минут, затем 15 минут.')
 (args.out/'CityChronicle-0.4.8.5-report.md').write_text('# CityChronicle 0.4.8.5 — Global Performance Optimization PRO\n\n'+'\n'.join(md))
-(args.out/'CityChronicle-0.4.8.5-report.html').write_text('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CityChronicle 0.4.8.5</title><style>body{background:#0a1424;color:#edf5fc;font:16px system-ui;margin:auto;max-width:1050px;padding:16px}section{background:#142238;margin:16px 0;padding:16px;border-radius:12px;overflow:auto}h2{color:#8fe3ca;font-size:21px}.text{white-space:pre-wrap;overflow-wrap:anywhere}svg,img{width:100%;height:auto}small{color:#afc3d5}</style><h1>CityChronicle 0.4.8.5</h1><p>Global Performance Optimization PRO · автономный отчёт</p>'+''.join(cards)+'</html>')
+(args.out/'CityChronicle-0.4.8.5-report.html').write_text('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CityChronicle 0.4.8.5</title><style>body{background:#0a1424;color:#edf5fc;font:16px system-ui;margin:auto;max-width:1050px;padding:16px}section{background:#142238;margin:16px 0;padding:16px;border-radius:12px;overflow:auto}h2{color:#8fe3ca;font-size:21px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px;text-align:left;border-bottom:1px solid #32445e}p{line-height:1.5;overflow-wrap:anywhere}th{color:#8fe3ca}svg,img{width:100%;height:auto}small{color:#afc3d5}</style><h1>CityChronicle 0.4.8.5</h1><p>Global Performance Optimization PRO · автономный отчёт</p>'+''.join(cards)+'</html>')
