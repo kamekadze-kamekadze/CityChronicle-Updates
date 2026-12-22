@@ -100,3 +100,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash trusted/tools/release_ci/publish.sh trusted "$RUNNER_TEMP/signed"
+  verify_publish_access:
+    if: needs.build.outputs.mode == 'verify'
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Prove Release write and full asset retrieval without publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REPOSITORY" = kamekadze-kamekadze/CityChronicle-Updates
+          tag="ci-verification-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 2; fi
+          created=0
+          cleanup() {
+            if [[ "$created" == 1 ]] && [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]; then
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+            fi
+          }
+          trap cleanup EXIT
+          dir="$(mktemp -d)"; mkdir "$dir/received"
+          printf 'CityChronicle non-public CI permissions verification %s\n' "$GITHUB_RUN_ID" > "$dir/permission-check.txt"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Private CI permission check" --notes "Disposable draft; never promoted to public release." "$dir/permission-check.txt"
+          created=1
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep '^true$'
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern permission-check.txt --dir "$dir/received"
+          cmp "$dir/permission-check.txt" "$dir/received/permission-check.txt"
+          cleanup
+          created=0
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Draft cleanup failed"; exit 3; fi
+          echo "PASS job-scoped write token, draft upload/download and cleanup; no public release or channel change."
