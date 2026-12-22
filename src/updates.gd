@@ -3,8 +3,8 @@ extends VBoxContainer
 const AndroidGate = preload("res://perf/android_bridge_gate.gd")
 
 const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicle-Updates/main/"
-const CODE = 79
-const VERSION = "0.4.9.1"
+const CODE = 80
+const VERSION = "0.4.9.2"
 const APK = "user://CityChronicle-update.apk"
 const APK_PART = APK + ".part"
 const RELEASE_BASE = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/download/v"
