@@ -1,12 +1,28 @@
 extends RefCounted
 const City = preload("res://city.gd")
+const BaseMask = preload("res://navigation_base_0492.gd")
 var grid = AStarGrid2D.new()
 var revision := 0
 
-func _init():
+func _init(use_reference_mask := false):
 	grid.region = Rect2i(-240, -148, 617, 405)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
+	# Static initial terrain is identical; all subsequent dynamic AABB
+	# collisions still run through block_bounds and increment revision.
+	# Regenerate and rerun tests/navigation_base_0492.gd when terrain rules
+	# or City geometry constants change. Reference remains executable.
+	if use_reference_mask or BaseMask.RUNS.size() % 4 != 0:
+		_build_reference_mask()
+		return
+	for i in range(0,BaseMask.RUNS.size(),4):
+		var bounds := Rect2i(BaseMask.RUNS[i],BaseMask.RUNS[i+1],BaseMask.RUNS[i+2],BaseMask.RUNS[i+3])
+		if bounds.size.x <= 0 or bounds.size.y <= 0 or not grid.region.encloses(bounds):
+			_build_reference_mask()
+			return
+		grid.fill_solid_region(bounds,true)
+
+func _build_reference_mask():
 	for x in range(-240, 377):
 		for z in range(-148, 257):
 			var cell = Vector2i(x, z)
