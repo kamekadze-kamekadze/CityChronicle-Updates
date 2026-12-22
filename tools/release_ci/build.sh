@@ -40,13 +40,19 @@ timeout 600 "$godot" --headless --editor --path "$candidate/src" --import > "$di
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/import.log"; then exit 4; fi
 tests=(adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491 save_command_contention_0491)
 if ((code>=81)); then tests+=(android_apk_installer_0493 android_update_button_0493 android_report_storage_0486); fi
-if ((code>=82)); then tests+=(world_presentation_cache_0494 domestic_commit_0494 pending_save_reply_0494 skyline_scale_0494); fi
+if ((code>=82)); then tests+=(world_presentation_cache_0494 domestic_commit_0494 pending_save_reply_0494 skyline_scale_0494 monitor_cause_0494 monitor_scope_index_0494 hair_template_0494 vehicle_pose_0494 original_taxi_door_049 npc_night_visual_0492 nav_catalog_guard_0494 nav_catalog_equivalence_0494 legacy_visual_lifecycle_0494 quality_refresh_scope_0494); fi
 for test in "${tests[@]}"; do
   # The test must remain present; later versions may add dedicated test suites.
   test -f "$candidate/tests/$test.gd"
   profile="cc491-contention-$test"
-  case "$test" in domestic_commit_0494) profile="cc494-domestic-ci";; pending_save_reply_0494) profile="cc494-pending-ci";; esac
-  XDG_DATA_HOME="$dir/$profile/data" XDG_CONFIG_HOME="$dir/$profile/config" XDG_CACHE_HOME="$dir/$profile/cache" timeout 240 "$godot" --headless --path "$candidate/src" --script "$candidate/tests/$test.gd" -- --city-graphics-candidate-049 > "$dir/$test.log" 2>&1 || { tail -80 "$dir/$test.log"; exit 5; }
+  args=(--city-graphics-candidate-049)
+  case "$test" in
+    domestic_commit_0494) profile="cc494-domestic-ci";;
+    pending_save_reply_0494) profile="cc494-pending-ci";;
+    legacy_visual_lifecycle_0494) args+=(--no-legacy-retire-0494);;
+    nav_catalog_equivalence_0494) args+=(--full-day);;
+  esac
+  XDG_DATA_HOME="$dir/$profile/data" XDG_CONFIG_HOME="$dir/$profile/config" XDG_CACHE_HOME="$dir/$profile/cache" timeout 240 "$godot" --headless --path "$candidate/src" --script "$candidate/tests/$test.gd" -- "${args[@]}" > "$dir/$test.log" 2>&1 || { tail -80 "$dir/$test.log"; exit 5; }
   tail -10 "$dir/$test.log"
 done
 timeout 600 "$godot" --headless --path "$candidate/src" --export-release Android "$dest/unsigned.apk" > "$dir/export.log" 2>&1
