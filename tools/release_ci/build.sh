@@ -3,6 +3,8 @@ set -euo pipefail
 export ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 trusted="$(realpath "$1")"; candidate="$(realpath "$2")"; dest="$(realpath -m "$3")"
+# Real local Git ancestry with fake Release and network: no public writes.
+python "$trusted/tools/release_ci/test_publish_recovery.py"
 req="$(python "$trusted/tools/release_ci/request.py" "$trusted/.github/citychronicle-release-request.json")"
 version=$(jq -r .version <<<"$req"); code=$(jq -r .code <<<"$req"); sha=$(jq -r .commit <<<"$req")
 [[ "$(git -C "$candidate" rev-parse HEAD)" == "$sha" ]]
