@@ -2,6 +2,8 @@ extends RefCounted
 ## Optional lab diagnostics. Null means unreported, never an invented zero.
 ## Sample at the existing multi-second cadence, not once per rendered frame.
 
+const AndroidGate = preload("res://perf/android_bridge_gate.gd")
+
 const THERMAL_CRITICAL := 4 # Android PowerManager, API 29+
 const MIB := 1024 * 1024
 
@@ -30,7 +32,9 @@ static func sample() -> Dictionary:
 	result.low_memory = memory_low(result.available_memory_bytes, result.total_memory_bytes)
 	result.rss_bytes = _read_proc("/proc/self/status", ["VmRSS"], 128).get("VmRSS")
 	if result.rss_bytes != null: result.rss_source = "proc/self/status:VmRSS"
-	_sample_java(result)
+	if AndroidGate.mutex.try_lock():
+		_sample_java(result)
+		AndroidGate.mutex.unlock()
 	if result.pss_bytes == null or result.rss_bytes == null:
 		var rolled := _read_proc("/proc/self/smaps_rollup", ["Pss", "Rss"], 32)
 		if result.pss_bytes == null and rolled.has("Pss"):
