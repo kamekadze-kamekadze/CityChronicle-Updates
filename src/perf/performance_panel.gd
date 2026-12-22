@@ -117,7 +117,6 @@ var report_meta := Label.new()
 var generate_button: Button
 var report_open_button: Button
 var report_save_button: Button
-var report_share_button: Button
 var report_history_button: Button
 var _report_revision := ""
 var _report_message := ""
@@ -465,7 +464,6 @@ func _build_report_section(body: Container):
 	body.add_child(actions)
 	report_open_button = _button(actions,"Открыть отчёт",_open_html)
 	report_save_button = _button(actions,"Сохранить на телефон",_save_html)
-	report_share_button = _button(actions,"Поделиться отчётом",_share_html)
 	report_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	report_meta.add_theme_font_size_override("font_size", 14)
 	body.add_child(report_meta)
@@ -478,7 +476,7 @@ func _build_report_section(body: Container):
 	history_box.hide()
 	body.add_child(history_box)
 	if OS.get_name() == "Android":
-		body.add_child(_label("Ищите сохранённый HTML в «Загрузки» → CityChronicle → Reports. Если ChatGPT нет в меню отправки, прикрепите этот файл в чате."))
+		body.add_child(_label("Ищите сохранённый HTML в «Загрузки» → CityChronicle → Reports. Прикрепите сохранённый HTML в ChatGPT через выбор файла."))
 
 func settings_open() -> bool:
 	return is_instance_valid(settings) and settings.visible
@@ -568,7 +566,6 @@ func _refresh_report_status():
 	generate_button.text = "Подождите…" if busy else "Сформировать отчёт"
 	report_open_button.disabled = busy or not ready
 	report_save_button.disabled = busy or not ready
-	report_share_button.disabled = busy or not ready
 	session_picker.disabled = busy
 	clear_button.disabled = busy
 	var message := str(state.get("message", ""))
@@ -655,12 +652,6 @@ func _open_html():
 		status_label.text = "Отчёт передан приложению для просмотра."
 	else:
 		status_label.text = "Не удалось открыть отчёт. Попробуйте открыть сохранённый файл в «Загрузках»."
-
-func _share_html():
-	if monitor.has_method("share_html_report") and monitor.share_html_report():
-		status_label.text = "Выберите приложение для отправки. Если ChatGPT нет в списке, прикрепите сохранённый HTML прямо в чате."
-	else:
-		status_label.text = "Меню отправки недоступно. Сохраните HTML и прикрепите файл вручную."
 
 func _clear():
 	if not is_instance_valid(monitor) or not monitor.has_method("clear_history"):

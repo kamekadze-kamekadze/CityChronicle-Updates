@@ -52,7 +52,7 @@ static func _save_locked(path: String) -> Dictionary:
 		return _failure(ERR_UNAVAILABLE, "Сохранение в «Загрузки» доступно на Android.")
 	var versions = java.wrap("android.os.Build$VERSION")
 	if versions == null or int(versions.SDK_INT) < 29:
-		return _failure(ERR_UNAVAILABLE, "На Android 9 и старше выбери «Поделиться» и приложение для сохранения файла. Отчёт пока не сохранён в «Загрузки».")
+		return _failure(ERR_UNAVAILABLE, "Прямая запись в «Загрузки» поддерживается с Android 10. На этой версии Android отчёт остаётся во внутренней истории и доступен для открытия.")
 	var runtime = Engine.get_singleton("AndroidRuntime")
 	var activity = runtime.getActivity()
 	var downloads = java.wrap("android.provider.MediaStore$Downloads")
