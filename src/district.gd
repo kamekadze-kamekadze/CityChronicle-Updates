@@ -183,10 +183,13 @@ func add_city_art():
 						if mat and str(mat.resource_name)=="lightglass": glow.append(mat)
 
 func bake_scenery(g):
+	StaticVisuals.bake_glow(g,street_decor,glow,16.0)
 	StaticVisuals.bake(g, street_decor, glow, 16.0)
 	street_decor.clear()
 	for roof in roofs.values():
-		StaticVisuals.bake(roof, roof.get_children(), glow)
+		var nodes=roof.get_children()
+		StaticVisuals.bake_glow(roof,nodes,glow)
+		StaticVisuals.bake(roof,nodes,glow)
 
 func update(g, m, place):
 	for k in roofs: roofs[k].visible = k != place
