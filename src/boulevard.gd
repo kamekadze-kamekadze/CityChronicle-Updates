@@ -271,7 +271,6 @@ func build(g):
 		cars.append(car)
 
 func bake_scenery():
-	StaticVisuals.bake_glow(game,street_decor,game.district.glow,16.0)
 	var exclude = water + game.district.glow
 	for signal_parts in lights: exclude.append_array(signal_parts)
 	StaticVisuals.bake(game, street_decor, exclude, 16.0)
