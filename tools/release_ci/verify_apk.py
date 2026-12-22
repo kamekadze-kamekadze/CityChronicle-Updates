@@ -2,6 +2,7 @@
 """Validate the Android package; never execute APK contents in signing job."""
 import argparse, hashlib, json, os, re, struct, subprocess, zipfile
 from pathlib import Path
+from provider_manifest import verify as verify_providers, FILE_AUTH, STARTUP_AUTH
 
 CERT="be96e96c08205be0be69260e998b3d82ad2ad9cfebf200840ead7ab94e366a63"
 def require(ok, msg):
@@ -14,6 +15,12 @@ def check(apk, version, code, sdk, signed):
     # Some aapt builds warn about android:required. Require the authoritative package line.
     require(re.search(r"^package: name='org\.citychronicle\.firstday' versionCode='"+str(code)+r"' versionName='"+re.escape(version)+r"'",badging.stdout,re.M),"Wrong package/version")
     with zipfile.ZipFile(apk) as z:
+        verify_providers(z.read("AndroidManifest.xml"))
+        # Independently decode the rewritten binary XML with the official SDK.
+        xmltree=subprocess.check_output([str(sdk/"aapt"),"dump","xmltree",str(apk),"AndroidManifest.xml"],text=True)
+        authorities=[line for line in xmltree.splitlines() if "A: android:authorities(" in line]
+        require(sum(("\""+FILE_AUTH+"\"") in line for line in authorities)==1 and sum(("\""+STARTUP_AUTH+"\"") in line for line in authorities)==1,"AAPT rejected distinct provider authorities")
+        print("PASS distinct Android provider authorities and install permission (AXML + AAPT)")
         names=z.namelist()
         require(len(names)==len(set(names)),"Duplicate ZIP entries")
         for n in names:
