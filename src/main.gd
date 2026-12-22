@@ -324,7 +324,7 @@ var boot_resource_job := {"active":0,"queued":0,"requests":0,"completed":0,"erro
 
 func _ready():
 	Telemetry.marker(&"load_resources")
-	var previous_job: Variant = get_tree().root.get_meta("citychronicle_startup_resource_job",null)
+	var previous_job: Variant = get_tree().root.get_meta("citychronicle_startup_resource_job") if get_tree().root.has_meta("citychronicle_startup_resource_job") else null
 	if previous_job is Dictionary:
 		boot_resource_job.merge(previous_job,true)
 		get_tree().root.remove_meta("citychronicle_startup_resource_job")
