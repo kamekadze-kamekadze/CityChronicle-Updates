@@ -35,7 +35,7 @@ CONFIG
 timeout 600 "$godot" --headless --editor --path "$candidate/src" --import > "$dir/import.log" 2>&1
 if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$dir/import.log"; then exit 4; fi
 tests=(adaptive_gpu_0491 performance_metrics_0491 npc_animation_pacing_0491 save_command_contention_0491)
-if ((code>=81)); then tests+=(android_apk_installer_0493 android_report_storage_0486); fi
+if ((code>=81)); then tests+=(android_apk_installer_0493 android_update_button_0493 android_report_storage_0486); fi
 for test in "${tests[@]}"; do
   # The test must remain present; later versions may add dedicated test suites.
   test -f "$candidate/tests/$test.gd"
