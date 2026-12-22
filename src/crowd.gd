@@ -45,6 +45,7 @@ var node
 var mesh = MultiMesh.new() # Emergency primitive fallback only.
 var lanes: Dictionary = {}
 var lane_count := 0
+var batched_person_count := 0
 var professional_pending:=0
 var visual_sequence:=0
 var professional_visible:=0
@@ -585,6 +586,7 @@ func tick(game, dt, focus):
 		live_entries.clear()
 		visible_positions.clear()
 		visible_ids.clear()
+		batched_person_count = 0
 		active_pose_count = 0
 		professional_pending=0
 		professional_visible=0
@@ -670,6 +672,7 @@ func tick(game, dt, focus):
 	accessory_count = 0
 	visible_positions.clear()
 	visible_ids.clear()
+	batched_person_count = 0
 	active_pose_count = 0
 	crossing.clear()
 	var adjusted := {}
@@ -832,6 +835,7 @@ func part(loc, dims, tint, angle = 0.0):
 	cursor += 1
 
 func draw_person(pos, yaw, id, t, look, pace = 1.0):
+	batched_person_count += 1
 	if not lanes.is_empty():
 		draw_lane_person(pos, yaw, id, t, look, pace)
 		return
