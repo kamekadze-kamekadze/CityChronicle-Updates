@@ -1047,7 +1047,7 @@ func _process(dt):
 		for key in ["render_cpu_ms", "physics_ms"]:
 			var value: Variant = timing.get(key)
 			if value != null: cpu = maxf(float(cpu) if cpu != null else 0.0,float(value))
-		var target := render_scale.observe_metrics(dt, timing.get("render_gpu_ms"), cpu, timing.get("thermal_status"), bool(timing.get("low_memory",false)))
+		var target := render_scale.observe_metrics(dt if not timing.is_empty() else 0.0, timing.get("render_gpu_ms"), cpu, timing.get("thermal_status"), timing.get("low_memory") == true)
 		if not is_equal_approx(get_viewport().scaling_3d_scale, target):
 			get_viewport().scaling_3d_scale = target
 	var actor = people.get(me.get("id", -1))

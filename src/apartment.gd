@@ -56,12 +56,56 @@ var pending_catalog_icons: Array = []
 var catalog_preview_delay := 0
 var catalog_placeholder: ImageTexture
 
+# The opaque full-screen apartment has its own World3D. Rendering the root
+# city's 3D background behind it only consumes GPU work. Never pause the
+# SceneTree or change rendering on the interior/cached catalog viewports.
+var apartment_backdrop: ColorRect
+var hidden_city_viewport: Viewport
+var hidden_city_previous_disable_3d := false
+
+func _covers_city_viewport() -> bool:
+	if not is_inside_tree() or not is_visible_in_tree() or not is_instance_valid(apartment_backdrop):
+		return false
+	if not get_parent() is CanvasLayer or not get_parent().visible or get_viewport()!=get_tree().root:
+		return false
+	if not is_instance_valid(flat) or not is_instance_valid(flat.view) or not flat.view.own_world_3d:
+		return false
+	var bg := apartment_backdrop
+	if not bg.is_visible_in_tree() or bg.material!=null or material!=null or bg.color.a!=1.0 or bg.modulate.a!=1.0 or bg.self_modulate.a!=1.0 or modulate.a!=1.0:
+		return false
+	var transform := bg.get_global_transform_with_canvas()
+	if not is_zero_approx(transform.x.y) or not is_zero_approx(transform.y.x) or transform.x.x<=0.0 or transform.y.y<=0.0:
+		return false
+	var coverage:Rect2=transform * Rect2(Vector2.ZERO,bg.size)
+	var target:=get_viewport_rect()
+	return target.size.x>0.0 and target.size.y>0.0 and coverage.encloses(target)
+
+func _release_hidden_city() -> void:
+	if is_instance_valid(hidden_city_viewport):
+		hidden_city_viewport.disable_3d=hidden_city_previous_disable_3d
+	hidden_city_viewport=null
+
+func _refresh_hidden_city() -> void:
+	if not _covers_city_viewport():
+		_release_hidden_city()
+		return
+	var viewport:=get_viewport()
+	if hidden_city_viewport==viewport:return
+	_release_hidden_city()
+	hidden_city_viewport=viewport
+	hidden_city_previous_disable_3d=viewport.disable_3d
+	viewport.disable_3d=true
+
+func _exit_tree() -> void:
+	_release_hidden_city()
+
 func start(game):
 	g = game
 	n = int(g.me.room)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = g.menu.theme
-	var bg = ColorRect.new()
+	apartment_backdrop = ColorRect.new()
+	var bg := apartment_backdrop
 	bg.color = Color("101d26")
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -93,6 +137,11 @@ func start(game):
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	reset_camera()
 	rebuild()
+	visibility_changed.connect(_refresh_hidden_city)
+	bg.visibility_changed.connect(_refresh_hidden_city)
+	bg.item_rect_changed.connect(_refresh_hidden_city)
+	_refresh_hidden_city()
+	_refresh_hidden_city.call_deferred()
 
 func stop_glide():
 	if glide and glide.is_valid(): glide.kill()
@@ -979,8 +1028,12 @@ func position_member(model, occupied, level: int = -1):
 
 func _process(_dt):
 	if g.me.is_empty() or g.me.room != n or g.me.place != "home":
+		_release_hidden_city()
 		queue_free()
 		return
+	# Modulate/material changes have no dedicated signal. The cheap constant-
+	# time guard also releases the gate if a future overlay gains transparency.
+	_refresh_hidden_city()
 	if task_ready: flush_task()
 	var upper = g.latest.get("estate", {}).get(str(n), {}).get("upper", false)
 	if upper != last_upper and mode == "live" and not busy():

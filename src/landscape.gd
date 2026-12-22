@@ -18,6 +18,25 @@ var north_tree_legacy: Array[MultiMeshInstance3D] = []
 var tower_anchors:Array[Dictionary]=[]
 var tower_legacy:Array[MultiMeshInstance3D]=[]
 var outer_road_legacy:Array[MultiMeshInstance3D]=[]
+var retired_extra_batches:=0
+var retired_extra_instances:=0
+
+# Called once after original city modules completed their individual
+# preflight/installation. Their dedicated legacy lists are hidden only
+# on success, so visible fallback batches are never discarded.
+func retire_verified_hidden_batches()->void:
+	for batches_to_retire in [tower_legacy,north_tree_legacy,outer_road_legacy]:
+		for batch in batches_to_retire.duplicate():
+			if not is_instance_valid(batch) or batch.visible or batch.is_queued_for_deletion():continue
+			# No collision nodes or interactive building shells: authoritative
+			# road AABBs were already indexed as numeric bits by flush().
+			if batch.get_parent()!=game or batch.get_child_count()!=0 or houses.has(batch) or blocks.has(batch) or original_north_houses.has(batch):continue
+			if batch.multimesh==null:continue
+			retired_extra_batches+=1
+			retired_extra_instances+=batch.multimesh.instance_count
+			batches_to_retire.erase(batch)
+			batch.queue_free()
+
 var refinement_legacy:Dictionary={}
 var garden_pine_anchors:Array[Dictionary]=[]
 var trail_pine_anchors:Array[Dictionary]=[]

@@ -1,5 +1,6 @@
 extends SceneTree
 const Pacing = preload("res://npc_animation_pacing_0491.gd")
+const Visual = preload("res://character_visual.gd")
 func _initialize() -> void:
 	call_deferred("run")
 func make_player() -> AnimationPlayer:
@@ -38,5 +39,18 @@ func run():
 	if absf(full.current_animation_position-far.current_animation_position)>0.0001:
 		printerr("FAIL playback ratio ",full.current_animation_position," ",far.current_animation_position)
 		quit(2);return
-	print("PASS far pacing 60 evaluations vs 120 frames; exact accumulated playback across ratio changes")
+	var visual := Visual.new()
+	var transition := make_player()
+	visual.animation = transition
+	visual.clip = "walk"
+	visual.animation_pacing.advance(transition, 1.0/60.0, true)
+	if not visual.has_method("_locomotion_resume_phase"):
+		printerr("FAIL no phase-safe handoff")
+		visual.free(); quit(3);return
+	var phase: float = visual.call("_locomotion_resume_phase","run",-1.0)
+	if absf(phase-(1.0/600.0))>0.000001 or visual.animation_pacing.pending!=0.0:
+		printerr("FAIL pending phase on run handoff ",phase)
+		visual.free();quit(4);return
+	visual.free()
+	print("PASS far pacing 60 evaluations vs 120 frames; exact accumulated playback across ratio changes and pending locomotion handoff")
 	quit(0)

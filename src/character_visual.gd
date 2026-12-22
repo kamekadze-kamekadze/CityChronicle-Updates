@@ -225,6 +225,7 @@ func refresh_now(allow_hidden := false):
 		var old_phase := -1.0
 		var old_ratio := 1.0
 		if animation and animation.is_playing() and animation.current_animation_length > 0.0:
+			animation_pacing.flush(animation)
 			old_phase = animation.current_animation_position / animation.current_animation_length
 			old_ratio = animation.speed_scale
 		animation_pacing.reset()
@@ -294,6 +295,15 @@ func _play(next: String, ratio: float = 1.0, phase: float = -1.0, blend: float =
 		clip_remaining *= 1.0 - clampf(phase, 0.0, 1.0)
 	elif ratio == 0.0:
 		animation.advance(0.0)
+
+# Manual remote playback may have one pending sample. Flush it before
+# measuring the normalized phase of the old locomotion clip, otherwise
+# the new walk/run animation resumes one frame behind.
+func _locomotion_resume_phase(state: String, phase: float) -> float:
+	if phase < 0.0 and clip != state and clip in ["walk", "run"] and animation.current_animation_length > 0.0:
+		animation_pacing.flush(animation)
+		return animation.current_animation_position / animation.current_animation_length
+	return phase
 
 func set_pose_now(dt: float = 0.0, layer_prop := false) -> bool:
 	if not animation or not model.visible: return false
@@ -376,10 +386,8 @@ func _process(dt: float):
 	clip_remaining -= step
 	if moving:
 		var state := "run" if running and animation.has_animation("run") else "walk"
-		var resume_phase := explicit_phase
+		var resume_phase := _locomotion_resume_phase(state,explicit_phase)
 		explicit_phase = -1.0
-		if resume_phase < 0.0 and clip != state and clip in ["walk", "run"] and animation.current_animation_length > 0.0:
-			resume_phase = animation.current_animation_position / animation.current_animation_length
 		_play(state, stride_ratio(speed, state == "run"), resume_phase)
 	elif talking: _play("talk")
 	elif movement: _play("stop")

@@ -176,6 +176,7 @@ func _install_finish(game: Node3D) -> void:
 	optimizer_material_share.install(residential+landscape_art.buildings+landscape_art.fixtures+commercial_shops.values()+street_modules+skyline_templates)
 	rebuild_window_cache([house,cafe]+residential+landscape_art.buildings+skyline_templates)
 	update(game,480,"",0.0)
+	game.landscape.retire_verified_hidden_batches()
 
 
 ## Fit authored storey modules to the real 8 address envelopes and 6

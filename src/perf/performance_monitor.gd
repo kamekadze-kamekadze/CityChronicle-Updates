@@ -50,7 +50,12 @@ const SOURCES := {
 	"vsync": "DisplayServer VSync enum",
 	"renderer": "RenderingServer active render method",
 	"resolution": "effective viewport 3D size estimate (px)",
-	"adaptive_render": "Explicit opt-in governor: effective scale, cause and cumulative changes; fixed profiles unchanged",
+	"adaptive_enabled": "Explicit opt-in render governor (boolean)",
+	"adaptive_scale": "Governor effective 3D scale, 0–1",
+	"adaptive_reason": "Last governor decision; frame-only unconfirmed if GPU unavailable",
+	"adaptive_changes": "Cumulative scale changes since profile configured",
+	"shadow_primitives": "Measured viewport shadow pass submitted primitives; mobile/forward+ only",
+	"shadow_draw_calls": "Measured viewport shadow pass draw calls; mobile/forward+ only",
 	"profile": "current world/lab graphics profile",
 	"scope_us": "monotonic CPU wall duration per named scope (µs); overlaps possible",
 	"shader_compile": "Godot does not expose reliable per-frame compile duration here",
@@ -440,7 +445,9 @@ func _poll(now: int) -> void:
 	_frame_interval_peak = 0.0
 	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified"]:
 		point[k] = ctx.get(k)
-	if ctx.get("adaptive_render") is Dictionary: point.adaptive_render = ctx.adaptive_render.duplicate()
+	if ctx.get("adaptive_render") is Dictionary:
+		var adaptation: Dictionary = ctx.adaptive_render
+		for key in ["enabled","scale","reason","changes"]: point["adaptive_"+key] = adaptation.get(key)
 	if ctx.get("autosave_diagnostics") is Dictionary: point.autosave_diagnostics = ctx.autosave_diagnostics.duplicate()
 	if ctx.get("resource_diagnostics") is Dictionary: point.resource_diagnostics = ctx.resource_diagnostics.duplicate()
 	# Whitelist device details. Never copy full game state, networking or chats.
@@ -451,6 +458,10 @@ func _poll(now: int) -> void:
 		point.draw_calls = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		point.objects = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
 		point.primitives = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		if _device.get("renderer") in ["mobile","forward_plus"]:
+			var viewport_rid := _measured.get_viewport_rid()
+			point.shadow_primitives = RenderingServer.viewport_get_render_info(viewport_rid,RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW,RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+			point.shadow_draw_calls = RenderingServer.viewport_get_render_info(viewport_rid,RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 		point.gpu_bytes = Android.positive_or_null(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
 		var size := Vector2i(_measured.get_visible_rect().size * _measured.scaling_3d_scale)
 		point.resolution = [size.x,size.y]

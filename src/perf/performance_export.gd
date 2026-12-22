@@ -16,7 +16,7 @@ const LAB_ASSETS := ["street","house","cafe","cafe_inner","bus","bus_inner","tax
 const METRIC_KEYS := [
 	"t", "game_minute_of_day", "night_factor", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
 	"p50", "p95", "p99", "p999", "p50_ms", "p95_ms", "p99_ms", "p999_ms", "frames", "samples", "count", "frame_count",
-	"render_cpu_ms", "render_gpu_ms", "process_ms", "physics_ms", "physics_process_ms", "draw_calls", "objects", "primitives",
+	"render_cpu_ms", "render_gpu_ms", "process_ms", "physics_ms", "physics_process_ms", "draw_calls", "objects", "primitives", "shadow_primitives", "shadow_draw_calls", "adaptive_enabled", "adaptive_scale", "adaptive_reason", "adaptive_changes",
 	"npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation",
 	"godot_bytes", "godot_static_bytes", "pss_bytes", "rss_bytes", "gpu_bytes", "gpu_memory_bytes", "available_memory_bytes",
 	"pss_peak_bytes", "rss_peak_bytes", "gpu_peak_bytes", "thermal_status", "thermal", "real_refresh_hz", "refresh_hz", "fps_cap", "vsync",
@@ -44,6 +44,8 @@ const CHARTS := [
 	["gpu_bytes", "Учёт памяти GPU", "МиБ", MIB, "#67e8f9"],
 	["npc_active", "Активные NPC", "шт.", 1.0, "#a3e635"],
 	["draw_calls", "Draw Calls", "шт.", 1.0, "#fed7aa"],
+	["shadow_primitives", "Примитивы теневого прохода (viewport)", "шт.", 1.0, "#fca5a5"],
+	["adaptive_scale", "Адаптивный масштаб 3D", "%", 100.0, "#f0abfc"],
 ]
 const METRIC_NAMES := {
 	"game_minute_of_day":"Игровые минуты суток (0–1439)", "night_factor":"Фактор ночи (0–1)", "fps": "FPS", "fps_now": "Текущий FPS", "mean_fps": "Средний FPS", "min_fps": "Минимальный FPS", "max_fps": "Максимальный FPS", "samples": "Измерено кадров", "max_frame_ms": "Макс. время кадра, мс", "stutters":"Просадки", "low_1": "1% Low", "low_01": "0,1% Low",
