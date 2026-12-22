@@ -37,3 +37,13 @@ manifest, or unrelated main change stops the workflow; inspect the existing
 tag, staged commit, and both public manifests. Never replace or resign a
 published asset to force a retry. Do not start a new release merely to repair
 a partial publication.
+
+## Android file-provider regression (0.4.9.3+)
+Godot 4.7.2 standard export overwrites both FileProvider and AndroidX Startup
+authorities with the same package.fileprovider string. The release build now
+repairs the **unsigned** AXML before signing, changes only Startup authority to
+package.androidx-startup, preserves FileProvider and read grants, rejects signed
+archives, and verifies unique providers and REQUEST_INSTALL_PACKAGES both before
+and after signing. The build tests the actual old public manifest fixture and
+runs installer bridge/report-storage contract tests on code 81+. No key,
+package, save or security policy changes; previous published APKs are immutable.
