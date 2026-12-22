@@ -61,7 +61,7 @@ var catalog_placeholder: ImageTexture
 # SceneTree or change rendering on the interior/cached catalog viewports.
 var apartment_backdrop: ColorRect
 var hidden_city_viewport: Viewport
-var hidden_city_previous_disable_3d := false
+const HiddenCityLease0492=preload("res://viewport_disable_3d_0492.gd")
 
 func _covers_city_viewport() -> bool:
 	if not is_inside_tree() or not is_visible_in_tree() or not is_instance_valid(apartment_backdrop):
@@ -82,7 +82,7 @@ func _covers_city_viewport() -> bool:
 
 func _release_hidden_city() -> void:
 	if is_instance_valid(hidden_city_viewport):
-		hidden_city_viewport.disable_3d=hidden_city_previous_disable_3d
+		HiddenCityLease0492.release(hidden_city_viewport,get_instance_id())
 	hidden_city_viewport=null
 
 func _refresh_hidden_city() -> void:
@@ -93,8 +93,7 @@ func _refresh_hidden_city() -> void:
 	if hidden_city_viewport==viewport:return
 	_release_hidden_city()
 	hidden_city_viewport=viewport
-	hidden_city_previous_disable_3d=viewport.disable_3d
-	viewport.disable_3d=true
+	HiddenCityLease0492.acquire(viewport,get_instance_id())
 
 func _exit_tree() -> void:
 	_release_hidden_city()

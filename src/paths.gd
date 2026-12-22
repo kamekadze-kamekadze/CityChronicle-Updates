@@ -1,12 +1,28 @@
 extends RefCounted
 const City = preload("res://city.gd")
+const BaseMask = preload("res://navigation_base_0492.gd")
 var grid = AStarGrid2D.new()
 var revision := 0
 
-func _init():
+func _init(use_reference_mask := false):
 	grid.region = Rect2i(-240, -148, 617, 405)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
+	# Static initial terrain is identical; all subsequent dynamic AABB
+	# collisions still run through block_bounds and increment revision.
+	# Regenerate and rerun tests/navigation_base_0492.gd when terrain rules
+	# or City geometry constants change. Reference remains executable.
+	if use_reference_mask or BaseMask.RUNS.size() % 4 != 0:
+		_build_reference_mask()
+		return
+	for i in range(0,BaseMask.RUNS.size(),4):
+		var bounds := Rect2i(BaseMask.RUNS[i],BaseMask.RUNS[i+1],BaseMask.RUNS[i+2],BaseMask.RUNS[i+3])
+		if bounds.size.x <= 0 or bounds.size.y <= 0 or not grid.region.encloses(bounds):
+			_build_reference_mask()
+			return
+		grid.fill_solid_region(bounds,true)
+
+func _build_reference_mask():
 	for x in range(-240, 377):
 		for z in range(-148, 257):
 			var cell = Vector2i(x, z)
@@ -78,13 +94,66 @@ func _init():
 			grid.set_point_solid(cell, (absf(ax - 12) < 0.7 and absf(v.y - 5) < 0.7) or (absf(ax - 5) < 0.5 and v.y > 5.25) or appliances or wall or fountain or bench or counter or table or bed or trees)
 
 func nearest(v):
-	var cell = Vector2i((v * 4).round())
+	var cell := Vector2i((v * 4).round())
 	if grid.region.has_point(cell) and not grid.is_point_solid(cell): return cell
-	var best = Vector2i.ZERO
+	# Search expanding square borders around the closest cell in the region.
+	# An unexplored cell can only lie in one of four disjoint exterior strips;
+	# their exact Euclidean distance bound proves when the winner is final.
+	# Strict inequality and x-major/z-min tie handling retain the old route.
+	if absi(cell.x) > 1000000 or absi(cell.y) > 1000000:
+		return _nearest_full_scan(cell)
+	var lo: Vector2i = grid.region.position
+	var hi: Vector2i = grid.region.end - Vector2i.ONE
+	var center := Vector2i(clampi(cell.x,lo.x,hi.x),clampi(cell.y,lo.y,hi.y))
+	if not grid.is_point_solid(center): return center
+	var max_radius := maxi(maxi(center.x-lo.x,hi.x-center.x),maxi(center.y-lo.y,hi.y-center.y))
+	var best := Vector2i.ZERO
+	var dist := INF
+	var dx0 := cell.x-center.x
+	var dz0 := cell.y-center.y
+	for radius in range(1,max_radius+1):
+		for side in 4:
+			var horizontal := side < 2
+			# Corners belong to horizontal edges only.
+			var fixed := (center.y if horizontal else center.x) + (radius if side % 2 == 1 else -radius)
+			var low_fixed := lo.y if horizontal else lo.x
+			var high_fixed := hi.y if horizontal else hi.x
+			if fixed < low_fixed or fixed > high_fixed: continue
+			var middle := center.x if horizontal else center.y
+			var reach := radius if horizontal else radius-1
+			var low := maxi(lo.x if horizontal else lo.y,middle-reach)
+			var high := mini(hi.x if horizontal else hi.y,middle+reach)
+			for varying in range(low,high+1):
+				var candidate := Vector2i(varying,fixed) if horizontal else Vector2i(fixed,varying)
+				if grid.is_point_solid(candidate): continue
+				var diff := candidate.distance_squared_to(cell)
+				if diff < dist or (diff == dist and (candidate.x < best.x or (candidate.x == best.x and candidate.y < best.y))):
+					dist = float(diff)
+					best = candidate
+		var lower := INF
+		if center.x-radius > lo.x:
+			var dx := cell.x-(center.x-radius-1)
+			lower = minf(lower,float(dx*dx+dz0*dz0))
+		if center.x+radius < hi.x:
+			var dx := cell.x-(center.x+radius+1)
+			lower = minf(lower,float(dx*dx+dz0*dz0))
+		if center.y-radius > lo.y:
+			var dz := cell.y-(center.y-radius-1)
+			lower = minf(lower,float(dz*dz+dx0*dx0))
+		if center.y+radius < hi.y:
+			var dz := cell.y-(center.y+radius+1)
+			lower = minf(lower,float(dz*dz+dx0*dx0))
+		if dist < lower: return best
+	return best
+
+# Preserve existing semantics for pathological coordinates outside the
+# integer-safe bounded-distance search; ordinary locations never hit this.
+func _nearest_full_scan(cell: Vector2i) -> Vector2i:
+	var best := Vector2i.ZERO
 	var dist = INF
 	for x in range(-240, 377):
 		for z in range(-148, 257):
-			var d = Vector2i(x, z)
+			var d := Vector2i(x, z)
 			var diff = d.distance_squared_to(cell)
 			if diff < dist and not grid.is_point_solid(d):
 				dist = diff

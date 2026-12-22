@@ -37,7 +37,10 @@ static func configure_exterior(env: Environment, camera: Camera3D) -> MeshInstan
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	return backdrop
 
-static func exterior(sun: DirectionalLight3D, env: Environment, backdrop: MeshInstance3D, state: Dictionary, quality: Dictionary):
+# One shared float32 scratch slot; called only on the main presentation thread.
+static var _professional_fog_scalar:=PackedFloat32Array([0.0])
+
+static func exterior(sun: DirectionalLight3D, env: Environment, backdrop: MeshInstance3D, state: Dictionary, quality: Dictionary, professional:=false):
 	sun.rotation_degrees = Vector3(-maxf(0.0, state.altitude), state.azimuth, 0.0)
 	sun.light_energy = state.direct
 	sun.light_color = state.sun
@@ -55,9 +58,25 @@ static func exterior(sun: DirectionalLight3D, env: Environment, backdrop: MeshIn
 		sky_mat.set_shader_parameter("detail", float(quality.atmosphere - 1))
 	env.fog_enabled = quality.atmosphere > 0
 	env.fog_light_color = state.horizon
-	env.fog_light_energy = lerpf(0.65, 1.0, 1.0 - state.night)
-	env.fog_density = 0.0038 + state.clouds * 0.0032
-	env.fog_sky_affect = 0.0
+	var fog_energy:float=lerpf(0.65, 1.0, 1.0 - state.night)
+	var density:float=0.0038 + state.clouds * 0.0032
+	if professional:
+		# Match the old Environment float32 getter before Lighting.room
+		# scaled it. The old district wrote both unscaled and scaled fog
+		# into the rendering server in the same update.
+		_professional_fog_scalar[0]=fog_energy
+		fog_energy=_professional_fog_scalar[0]*0.88
+		density*=0.52
+		env.background_mode=Environment.BG_COLOR
+		env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
+		env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure=1.02
+		env.glow_bloom=0.0
+		env.glow_intensity=0.21
+		env.glow_hdr_threshold=1.21
+	env.fog_light_energy=fog_energy
+	env.fog_density=density
+	env.fog_sky_affect=0.0
 
 static func interior(sun: DirectionalLight3D, env: Environment, state: Dictionary, light_mix: float):
 	# At night retain cool indirect visibility, not perpetual direct window light.

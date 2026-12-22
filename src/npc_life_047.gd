@@ -289,6 +289,49 @@ static func order_failed(a: Dictionary, minute: int) -> void:
 static func on_calendar(a: Dictionary, minute: int) -> bool:
 	return (int(a.schedule.days) & (1 << (int(minute / 1440)%7))) != 0
 
+# Stable chronotypes stagger leisure and rest without editing employment
+# contracts, wage accounting, persistent schedule fields or resident IDs.
+# Private hires keep their agreed hours and prior sleep rules.
+static func chronotype(a: Dictionary) -> int:
+	if int(a.id)<8 or private_shift(a,str(a.work)): return -1
+	return sample(int(a.id),82)%5
+
+# Returns a post-midnight bedtime only if a full night and commute remain
+# before the next shift; off-duty participants can stay out later.
+static func late_bed(a: Dictionary,m: int) -> int:
+	if chronotype(a)!=0: return -1
+	if a.work=="" or not on_calendar(a,m): return 225+sample(int(a.id),83)%61
+	var latest := int(a.schedule.start)-450-45
+	return mini(latest,120) if latest>=45 else -1
+
+static func early_wake(a: Dictionary) -> int:
+	if chronotype(a)!=1: return -1
+	var wake := 145+sample(int(a.id),84)%46
+	var bed := 1440+wake-450
+	return wake if int(a.schedule.end)+30<=bed else -1
+
+static func night_awake(a: Dictionary,m: int) -> bool:
+	var local := posmod(m,1440)
+	if local<390:
+		var early:=early_wake(a)
+		return (early>=0 and local>=early) or local<late_bed(a,m)
+	return local>=int(a.schedule.bed) and late_bed(a,m+1440)>=0
+
+# A legacy long sleep may release early only inside the eligible waking
+# window after six hours and sufficient rest. The caller chooses the energy
+# threshold before/after need_tick (sleep reduces energy need by six).
+static func legacy_wake_due(a: Dictionary,m: int,energy_limit:int=20) -> bool:
+	return a.phase=="active" and a.task=="sleep" and int(a.until)>m and m-int(a.eta)>=360 and int(a.needs.energy)<energy_limit and night_awake(a,m)
+
+static func sleepy_at(a: Dictionary,m: int) -> bool:
+	var local := posmod(m,1440)
+	var early:=early_wake(a)
+	if early>=0: return local>=1440+early-450 or local<early
+	if local>=int(a.schedule.bed): return late_bed(a,m+1440)<0
+	var late:=late_bed(a,m)
+	if late>=0: return local>=late and local<late+450
+	return local<int(a.schedule.wake)
+
 static func available_work(a: Dictionary, m: int, context: Dictionary) -> bool:
 	var now := posmod(m,1440)
 	return a.work != "" and not work_closed(context,a.work,a) and on_calendar(a,m) and now >= int(a.schedule.start)-45 and now < int(a.schedule.end)-25 and int(a.paid_day) != int(m / 1440) and m >= int(a.get("break_until",0))
@@ -360,6 +403,15 @@ static func activate(a: Dictionary, m: int, context: Dictionary) -> void:
 		"sleep":
 			time = int(a.schedule.wake)-local if local < int(a.schedule.wake) else 1440-local+int(a.schedule.wake)
 			if local >= int(a.schedule.wake) and local < 1120: time = 60
+			# Night-active residents can take an optional nap, but the
+			# planned sleep window leaves 7.5h before commute.
+			var early:=early_wake(a)
+			var late:=late_bed(a,m)
+			if night_awake(a,m): time = 60
+			elif early>=0 and (local>=1440+early-450 or local<early):
+				time = posmod(early-local,1440)
+			elif late>=0 and local>=late and local<late+450:
+				time = late+450-local
 		"hygiene": time = 15
 		"meal_home","eat": time = 15
 		"order":
@@ -419,20 +471,22 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	var n: Dictionary = a.needs
 	var t: Dictionary = a.traits
 	var opts: Array = []
-	var sleepy := local >= int(a.schedule.bed) or local < int(a.schedule.wake)
+	var sleepy := sleepy_at(a,m)
 	opts.append(["sleep",a.home,int(n.energy) + (110 if sleepy else -20)])
 	opts.append(["hygiene",a.home,int(n.hygiene)+int(t.responsible)/8])
 	opts.append(["rest_home",a.home, int(n.comfort)/2 + int(n.rest)/2 + 14])
 	opts.append(["meal_home",a.home,maxi(int(n.hunger),int(n.thirst))-9])
 	opts.append(["leisure",a.favorite, int(n.fun) + int(t.curious)/7 + (13 if not on_calendar(a,m) else 0)])
 	var social_base := int(n.social)+int(t.social)/5
-	if local >= 390 and local < 1370:
+	var night_outing := night_awake(a,m) and int(n.energy) < 80
+	if (local >= 390 and local < 1370) or night_outing:
+		var night_preference := 22 if night_outing else 0
 		for place in Capacity.SocialPlaces:
 			var favored: bool = place == ("square" if int(a.id)%2==0 else "park")
-			opts.append(["social",place,social_base + (5 if favored else -6)])
+			opts.append(["social",place,social_base + (5 if favored else -6) + night_preference])
 		var rest_score := (int(n.rest)+int(n.comfort))/2+20
 		for place in Capacity.RestPlaces:
-			opts.append(["rest",place,rest_score - (0 if place == "park" else 8)])
+			opts.append(["rest",place,rest_score - (0 if place == "park" else 8) + night_preference])
 		# Two local outdoor fallback points and a rotating personal visit.
 		var alternate := str(Capacity.Locations[(sample(int(a.id),69)+int(m/30))%Capacity.Locations.size()])
 		var walk_score := int(n.fun)+int(t.curious)/7
@@ -440,7 +494,7 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 		for i in walk_places.size():
 			var walking_goal: String = walk_places[i]
 			if walking_goal != a.favorite and walk_places.find(walking_goal) == i:
-				opts.append(["leisure",walking_goal,walk_score-10])
+				opts.append(["leisure",walking_goal,walk_score-10+night_preference])
 	var want_food := maxi(int(n.hunger),int(n.thirst))
 	if want_food >= 45:
 		for shop in ["market","bakery"]:
@@ -551,6 +605,11 @@ static func advance(a: Dictionary, m: int, context: Dictionary, excluded: bool) 
 			plan(a,m,context)
 		else: activate(a,m,context)
 	if a.phase == "active":
+		# Existing saves may have a long old-schedule sleep spanning the new
+		# eligible night wake window. Resume the normal planner only after >=6h rest
+		# and enough energy; never fabricate a visual resident or move one.
+		if legacy_wake_due(a,m):
+			a.until = mini(int(a.until),m)
 		if a.task == "work" and private_shift(a,a.place): a.is_inside = true
 		if a.task == "work" and work_closed(context,a.place,a): a.until = m
 		if a.task == "work" and posmod(m,1440) >= int(a.schedule.start) and posmod(m,1440) <= int(a.schedule.end) and not work_closed(context,a.place,a):
@@ -596,7 +655,8 @@ static func step(world: Dictionary, minute: int, context: Dictionary = {}) -> bo
 			var not_external := not excluded.has(key)
 			var can_change: bool = not_external and (
 				m >= int(actor.until if actor.phase == "active" else actor.eta)
-				or actor.task in ["work","order","household"])
+				or actor.task in ["work","order","household"]
+				or legacy_wake_due(actor,m,26))
 			if can_change: Capacity.reserve(book,actor,-1)
 			advance(actor,m,tick_context,not not_external)
 			if can_change: Capacity.reserve(book,actor,1)
