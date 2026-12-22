@@ -17,7 +17,7 @@ const METRIC_KEYS := [
 	"t", "game_minute_of_day", "night_factor", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
 	"p50", "p95", "p99", "p999", "p50_ms", "p95_ms", "p99_ms", "p999_ms", "frames", "samples", "count", "frame_count",
 	"render_cpu_ms", "render_gpu_ms", "process_ms", "physics_ms", "physics_process_ms", "draw_calls", "objects", "primitives", "shadow_primitives", "shadow_draw_calls", "adaptive_enabled", "adaptive_scale", "adaptive_reason", "adaptive_changes",
-	"npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation",
+	"npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_simplified", "npc_animation", "npc_home", "npc_sleep", "npc_work", "npc_outside", "npc_nearby", "npc_pooled", "npc_pending_visual", "npc_prewarm_failed", "npc_in_transport", "npc_named_visible", "npc_batched_visible",
 	"godot_bytes", "godot_static_bytes", "pss_bytes", "rss_bytes", "gpu_bytes", "gpu_memory_bytes", "available_memory_bytes",
 	"pss_peak_bytes", "rss_peak_bytes", "gpu_peak_bytes", "thermal_status", "thermal", "real_refresh_hz", "refresh_hz", "fps_cap", "vsync",
 	"renderer", "renderer_driver", "driver", "profile", "render_width", "render_height", "render_size", "render_scale",
@@ -53,7 +53,11 @@ const METRIC_NAMES := {
 	"render_cpu_ms": "CPU Render Time, мс", "render_gpu_ms": "GPU Render Time, мс", "process_ms": "Process Time, мс",
 	"physics_ms": "Physics Process Time, мс", "draw_calls": "Draw Calls", "objects": "Объекты", "primitives": "Примитивы",
 	"npc_registry": "NPC в реестре", "npc_active": "Активные NPC", "npc_visible": "Видимые NPC", "npc_navigation": "NPC с навигацией",
-	"npc_animated": "NPC с анимацией", "npc_animation": "NPC с анимацией", "npc_simplified": "Упрощённые NPC",
+	"npc_animated": "NPC с анимацией", "npc_animation": "NPC с анимацией", "npc_simplified": "Упрощённые модели на экране",
+	"npc_home":"Дома", "npc_sleep":"Спят", "npc_work":"Работают", "npc_outside":"На улице или в пути",
+	"npc_nearby":"Кандидаты поблизости", "npc_pooled":"Риги в пуле", "npc_pending_visual":"Временные модели",
+	"npc_prewarm_failed":"Неудачные ключи подготовки", "npc_in_transport":"В транспорте (счётчик недоступен)",
+	"npc_named_visible":"Именованные пешеходы", "npc_batched_visible":"Пакетные модели",
 	"pss_bytes": "PSS, байт", "rss_bytes": "RSS, байт", "gpu_bytes": "Учёт GPU, байт", "available_memory_bytes": "Доступная память, байт",
 	"godot_static_bytes": "Godot Memory, байт", "thermal_status": "Термальный статус", "fps_cap": "Лимит FPS",
 	"refresh_hz": "Дисплей, Гц", "vsync": "VSync", "renderer": "Рендерер", "profile": "Графический профиль",
@@ -318,8 +322,8 @@ static func _html_sections(report: Dictionary) -> String:
 		["physics_ms","TIME_PHYSICS_PROCESS","мс",1.0,"#a78bfa"], CHARTS[7], ["primitives","Примитивы","шт.",1.0,"#e2e8f0"], ["objects","Объекты","шт.",1.0,"#93c5fd"]], report)))
 	html.append(_section(6,"Оперативная память","<p class='dim'>PSS и RSS — разные показатели процесса; их не складывают с учётом GPU. На Android память CPU и GPU может быть общей.</p>" +
 		_charts(series, marks, elapsed, [CHARTS[4],["rss_bytes","Память процесса RSS","МиБ",MIB,"#c084fc"],CHARTS[5],["available_memory_bytes","Доступная системная память","МиБ",MIB,"#4ade80"]], report)))
-	html.append(_section(7,"NPC и искусственный интеллект",_details(_select(report.summary,["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_decorative","npc_simplified"])) +
-		_charts(series,marks,elapsed,[CHARTS[6],["npc_visible","Видимые NPC","шт.",1.0,"#bef264"],
+	html.append(_section(7,"NPC и искусственный интеллект",_details(_select(report.summary,["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"])) +
+		_charts(series,marks,elapsed,[CHARTS[6],["npc_visible","Видимые NPC","шт.",1.0,"#bef264"],["npc_outside","На улице или в пути","шт.",1.0,"#4ade80"],["npc_sleep","Спящие NPC","шт.",1.0,"#818cf8"],["npc_home","NPC дома","шт.",1.0,"#60a5fa"],
 			["scope_us.npc_ai","AI NPC (накоплено за интервал)","мс",1000.0,"#eab308"],["scope_us.npc_visual","Визуализация NPC (накоплено за интервал)","мс",1000.0,"#f97316"]],report) +
 		_scope_table(ranked,["npc_ai","npc_visual","npc_visual_create","pathfinding","npc_initialize"])))
 	html.append(_section(8,"Транспорт",_charts(series,marks,elapsed,[["scope_us.transport","Транспорт (накоплено за интервал)","мс",1000.0,"#4ade80"]],report)+_scope_table(ranked,["transport"])))
