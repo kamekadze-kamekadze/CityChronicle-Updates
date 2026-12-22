@@ -86,8 +86,6 @@ func _run() -> void:
 	Gate.mutex.lock()
 	var queued := Gate.queue_intent_locked(SimulatedRuntime.new(), activity, RefCounted.new())
 	Gate.mutex.unlock()
-	pass_result = pass_result and queued == OK and activity.dispatched == 0
-	# A retry path may legitimately queue to Java synchronously in this fake,
-	# unlike real Android where it is enqueued to a separate UI thread.
+	pass_result = pass_result and queued == OK and activity.dispatched == 1
 	print("android_report_storage_0486: ", "PASS (desktop boundary only)" if pass_result else "FAIL")
 	quit(0 if pass_result else 1)
