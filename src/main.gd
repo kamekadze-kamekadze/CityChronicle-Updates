@@ -2735,7 +2735,7 @@ func performance_startup_ready() -> bool:
 	return boot_ready
 
 func performance_feature_state() -> Dictionary:
-	return {"professional_city_active":original_street_049.active,"resource_retirement":original_street_049.retired_permanent_visuals_0494>0,"presentation_cache":true}
+	return {"professional_city_active":original_street_049.active,"resource_retirement":original_street_049.retired_permanent_visuals_0494>0,"presentation_cache":true,"npc_creation_budget":true,"route_catalog_active":bool(host_server!=null and host_server.npc_routes.catalog_matches)}
 
 func performance_context() -> Dictionary:
 	if not boot_ready: return {"location":"Запуск приложения","phase":"startup","profile":graphics_settings.mode,"action":"","scene":"main","npc_registry":176,"resource_diagnostics":boot_resource_job.duplicate()}
@@ -2800,7 +2800,11 @@ func performance_context() -> Dictionary:
 	if host_server or session.active():
 		ctx.scene = "main" if not session.active() and not relay_host else "multiplayer"
 	var crowd = boulevard.crowd
+	ctx.npc_budget_deferred=crowd.deferred_due_to_cost
+	ctx.npc_creation_spent_usec=crowd.create_spent_usec
 	if host_server:
+		ctx.route_catalog_hits=host_server.npc_routes.catalog_hits
+		ctx.route_catalog_active=host_server.npc_routes.catalog_matches
 		var autosave_stats: Variant = host_server.get("autosave_diagnostics")
 		if autosave_stats is Dictionary: ctx.autosave_diagnostics = autosave_stats.duplicate()
 		var agents: Dictionary = host_server.world.get("npc_047",{}).get("agents",{})
