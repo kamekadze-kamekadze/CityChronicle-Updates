@@ -190,16 +190,35 @@ func tower(x, z):
 			add_piece("stone", Vector3(x + dx, y + 1 + 2 * level, z), Vector3(1.03, 1.22, 5.49), "3c5964" if level % 3 else "68808a")
 		add_piece("stone", Vector3(x, y + 1 + 2 * level, z), Vector3(6.06, 1.1, 3.6), "556e76")
 
+# Godot 4.7.2 sky setters always queue material updates and fog setters
+# forward environment updates. Compare actual current properties so a district
+# update is never lost just because the input time/color happens to be unchanged.
+var _fog_energy_float32 := PackedFloat32Array([0.0])
+func apply_atmosphere_if_changed(material: ProceduralSkyMaterial, env: Environment, day: float, horizon: Color) -> int:
+	var writes:=0
+	if material.sky_horizon_color!=horizon:
+		material.sky_horizon_color=horizon;writes+=1
+	if material.ground_horizon_color!=horizon:
+		material.ground_horizon_color=horizon;writes+=1
+	var bottom:=horizon.darkened(0.08)
+	if material.ground_bottom_color!=bottom:
+		material.ground_bottom_color=bottom;writes+=1
+	var top:=Color("111935").lerp(Color("327eae"),day)
+	if material.sky_top_color!=top:
+		material.sky_top_color=top;writes+=1
+	if env.fog_light_color!=horizon:
+		env.fog_light_color=horizon;writes+=1
+	# Environment::set_fog_light_energy takes C++ float (not GDScript double).
+	# Compare the same representable value, not an approximate threshold.
+	_fog_energy_float32[0]=0.47+0.42*day
+	if env.fog_light_energy!=_fog_energy_float32[0]:
+		env.fog_light_energy=_fog_energy_float32[0];writes+=1
+	return writes
+
 func update():
-	var env = game.camera.environment
-	var day = clampf(game.get_node("Sun").light_energy * 2.3, 0, 1)
-	var horizon = env.background_color
-	sky.sky_horizon_color = horizon
-	sky.ground_horizon_color = horizon
-	sky.ground_bottom_color = horizon.darkened(0.08)
-	sky.sky_top_color = Color("111935").lerp(Color("327eae"), day)
-	env.fog_light_color = horizon
-	env.fog_light_energy = 0.47 + 0.42 * day
+	var env=game.camera.environment
+	var day=clampf(game.get_node("Sun").light_energy*2.3,0,1)
+	apply_atmosphere_if_changed(sky,env,day,env.background_color)
 
 func riverside():
 	add_piece("stone", Vector3(0, - 0.5, 46), Vector3(58, 1.18, 4), "d9c6a9")

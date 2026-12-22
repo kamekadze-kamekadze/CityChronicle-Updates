@@ -51,3 +51,6 @@ Luminance SSIM (Gaussian 11×11 sigma=1.5) and exact RGB fraction for restored i
 | candidate | restored_transparent | 100.0000% | 1.000000 |
 
 [Full measured sample arrays](evidence/night_049_ab_core.json).
+
+## Completed exact update optimisation
+See [NIGHT-OPTIMIZATION-049.md](NIGHT-OPTIMIZATION-049.md): guarded redundant atmosphere setters, independent review and measured repeat-update test.
