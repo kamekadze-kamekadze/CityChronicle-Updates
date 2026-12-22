@@ -9,6 +9,8 @@ const APK = "user://CityChronicle-update.apk"
 const APK_PART = APK + ".part"
 const RELEASE_BASE = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/download/v"
 const MAX_APK_BYTES = 2147483647
+const MANIFEST = "update-v2.json"
+const LEGACY_MANIFEST = "update.json"
 var report = Label.new()
 var action = Button.new()
 var manual = Button.new()
@@ -16,7 +18,8 @@ var meta = {}
 var busy = false
 var transfer = HTTPRequest.new()
 var source = BASE
-var fallback = "https://api.github.com/repos/kamekadze-kamekadze/CityChronicle-Updates/contents/update.json?ref=main"
+var fallback = "https://api.github.com/repos/kamekadze-kamekadze/CityChronicle-Updates/contents/update-v2.json?ref=main"
+var legacy_fallback = "https://api.github.com/repos/kamekadze-kamekadze/CityChronicle-Updates/contents/update.json?ref=main"
 var verified_version = false
 
 func _ready():
@@ -107,12 +110,20 @@ func check():
 	transfer.body_size_limit = 8192
 	transfer.download_file = ""
 	var stamp = str(int(Time.get_unix_time_from_system())) + "-" + str(Time.get_ticks_msec())
-	meta = await read_version(source + "update.json?t=" + stamp)
+	meta = await read_version(source + MANIFEST + "?t=" + stamp)
 	if meta.is_empty() or meta.code <= CODE:
 		action.text = "Проверяю второй источник…"
 		var other = await read_version(fallback + "&t=" + stamp)
 		verified_version = not other.is_empty() and other.code >= CODE
 		if not other.is_empty() and (meta.is_empty() or other.code > meta.code): meta = other
+	# Older installations always see the bridge in update.json; the new
+	# channel may advance independently without stranding those users.
+	if meta.is_empty():
+		meta = await read_version(source + LEGACY_MANIFEST + "?t=" + stamp)
+		if meta.is_empty() or meta.code <= CODE:
+			var legacy = await read_version(legacy_fallback + "&t=" + stamp)
+			verified_version = not legacy.is_empty() and legacy.code >= CODE
+			if not legacy.is_empty() and (meta.is_empty() or legacy.code > meta.code): meta = legacy
 	if meta.is_empty():
 		finish(report.text if report.text.contains("подпись") else VERSION + " • Обновления недоступны")
 		return

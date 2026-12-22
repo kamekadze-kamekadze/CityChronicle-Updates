@@ -53,6 +53,9 @@ func verify(path: String, d: Dictionary) -> bool:
 		await get_tree().process_frame
 	return bool(verifier.wait_to_finish())
 
+func pack_url() -> String:
+	return URL
+
 func ensure_ready(progress_label: Label) -> bool:
 	label = progress_label
 	last_error = ""
@@ -76,7 +79,7 @@ func ensure_ready(progress_label: Label) -> bool:
 		transfer.body_size_limit = expected_size
 		transfer.download_file = PART
 		running = true
-		if transfer.request(URL) != OK:
+		if transfer.request(pack_url()) != OK:
 			running = false
 			last_error = "Не удалось начать загрузку. Проверь интернет."
 			return false

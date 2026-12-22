@@ -26,6 +26,8 @@ $Godot   = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_win64
 function Fail([string]$m) { Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
 function Step([string]$m) { Write-Host ""; Write-Host $m -ForegroundColor Cyan }
 
+if ($Code -ge 79) { Fail "Use GitHub Releases delivery workflow in RELEASE.md for code >=79." }
+
 if (-not (Test-Path $Apk))     { Fail "APK not found: $Apk" }
 if (-not (Test-Path $Secrets)) { Fail "missing $Secrets (see release-secrets.example.json)" }
 
