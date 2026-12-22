@@ -94,19 +94,27 @@ func entrance(place: String, roads, id := 0, room := 0, point_slot := -1) -> Var
 	entrances[key] = cell
 	return cell
 
-static func route_record(cells: Array[Vector2i]) -> Dictionary:
-	if cells.is_empty(): return {}
-	var corners := PackedVector2Array([Vector2(cells.front())/4.0])
-	var lengths := PackedFloat32Array([0.0])
-	var total := 0.0
+static func route_record(cells:Array[Vector2i])->Dictionary:
+	if cells.is_empty():return {}
+	var corners:=PackedVector2Array([Vector2(cells[0])/4.0])
+	var lengths:=PackedFloat32Array([0.0])
+	var total:=0.0
+	var previous:Vector2i=cells[0]
+	var direction:=Vector2i.ZERO
 	for i in range(1,cells.size()):
-		if i < cells.size()-1 and cells[i]-cells[i-1] == cells[i+1]-cells[i]: continue
-		var point := Vector2(cells[i])/4.0
-		total += corners[-1].distance_to(point)
-		corners.append(point)
-		lengths.append(total)
+		var cell:Vector2i=cells[i]
+		var next_direction:=cell-previous
+		if i>1 and next_direction!=direction:
+			var point:=Vector2(previous)/4.0
+			total+=corners[-1].distance_to(point)
+			corners.append(point);lengths.append(total)
+		previous=cell
+		direction=next_direction
+	if cells.size()>1:
+		var point:=Vector2(previous)/4.0
+		total+=corners[-1].distance_to(point)
+		corners.append(point);lengths.append(total)
 	return {"cells":cells,"corners":corners,"distance":total,"lengths":lengths}
-
 func route(from: String, target: String, roads, id := 0, from_room := 0, to_room := 0, from_slot := -1, to_slot := -1) -> Dictionary:
 	var perf_started := Telemetry.span_start()
 	var result = _route_profiled(from, target, roads, id, from_room, to_room, from_slot, to_slot)
