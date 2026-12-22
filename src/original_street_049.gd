@@ -896,7 +896,10 @@ static func tick_vehicle(parent:Node3D,dt:float,minute:int):
 	var t:float=parent.get_meta("original_483_animation_time",0.0)
 	if movement>.001 and movement<5.0:t+=dt
 	parent.set_meta("original_483_animation_time",t)
-	Cars.pose(model,t,false,false,minute>1100 or minute<380)
+	# The lab pose resets all doors and steering before the real-world
+	# dwell and turning code below overwrites them. Update the identical
+	# live optics independently and apply each final transform once.
+	_update_vehicle_optics(model,minute>1100 or minute<380)
 	var distance:float=parent.get_meta("original_483_travel",0.0)
 	if movement>.001 and movement<5.0:distance+=movement
 	parent.set_meta("original_483_travel",distance)
@@ -909,12 +912,34 @@ static func tick_vehicle(parent:Node3D,dt:float,minute:int):
 		var opening:=smoothstep(0.0,.6,wait)*smoothstep(0.0,.6,maxf(0.0,3.0-wait))
 		for door in model.get_meta("doors",[]):
 			door[0].position=door[1]+Vector3(.10*opening,0,float(door[2])*opening)
-	elif taxi_dwell(parent):
-		var remaining:float=float(int(parent.get_meta("original_483_taxi_dwell_until"))-Time.get_ticks_msec())/1000.0
-		var opening:=smoothstep(0.0,.28,remaining)*smoothstep(0.0,.28,1.0-remaining)
+	else:
+		var opening:=0.0
+		if taxi_dwell(parent):
+			var remaining:float=float(int(parent.get_meta("original_483_taxi_dwell_until"))-Time.get_ticks_msec())/1000.0
+			opening=smoothstep(0.0,.28,remaining)*smoothstep(0.0,.28,1.0-remaining)
 		var doors:Array=model.get_meta("doors",[])
-		if doors.size()==4:
-			var passenger_door:Array=doors[2]
-			passenger_door[0].rotation.y=float(passenger_door[1])*opening
+		for i in doors.size():
+			var door:Array=doors[i]
+			door[0].rotation.y=float(door[1]) * (opening if doors.size()==4 and i==2 else 0.0)
 	for axle in model.get_meta("front_axles",[]):
 		axle.rotation.y=0.21 if parent.has_meta("turn") else 0.0
+
+# Exactly the optics of Vehicles481/482.pose for moving=false, doors=false.
+# Traffic owns movement and doors; the showroom pose remains untouched.
+static func _update_vehicle_optics(model:Node3D,night:bool)->void:
+	if night!=bool(model.get_meta("night",false)):
+		model.set_meta("night",night)
+		for item:Array in model.get_meta("lenses",[]):
+			item[0].emission_energy_multiplier=float(item[1]) if night else 0.03
+		for lamp:Light3D in model.get_meta("night_lights",[]):
+			lamp.visible=night
+	if model.has_meta("indicators"):
+		if float(model.get_meta("last_signal",0.0))!=0.0:
+			model.set_meta("last_signal",0.0)
+			for lamp:Array in model.get_meta("indicators",[]):
+				lamp[0].emission_energy_multiplier=1.55 if float(lamp[1])==0.0 else 0.18
+		var brake_energy:=0.47 if night else 0.21
+		if not is_equal_approx(brake_energy,float(model.get_meta("brake_energy",0.21))):
+			model.set_meta("brake_energy",brake_energy)
+			for lamp:StandardMaterial3D in model.get_meta("brakes",[]):
+				lamp.emission_energy_multiplier=brake_energy
