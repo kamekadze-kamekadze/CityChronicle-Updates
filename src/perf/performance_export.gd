@@ -10,6 +10,8 @@ const MAX_EVENTS := 600
 const MAX_LOCATIONS := 384
 const MAX_EVENT_CONTEXT := 160
 const MIB := 1048576.0
+const LAB_QUALITY := ["textures","detail","shadow_map","shadow_distance","lights","reflection","aa","ao","post","scale","far","cap"]
+const LAB_ASSETS := ["street","house","cafe","cafe_inner","bus","bus_inner","taxi","taxi_inner","actor","face","apartment","living","kitchen","bedroom","bathroom","setting","hands","hair","actor_front","actor_profile","actor_angle","actor_full","actor_hair","actor_hands","taxi_front","taxi_side","taxi_rear","taxi_wheel","taxi_lights","taxi_driver","taxi_passenger","apartment_overview","apartment_eye","apartment_detail"]
 const METRIC_KEYS := [
 	"t", "fps", "fps_now", "mean_fps", "min_fps", "max_fps", "frame_ms", "instant_frame_ms", "mean_frame_ms", "max_frame_ms", "low_1", "low_01",
 	"p50", "p95", "p99", "p999", "p50_ms", "p95_ms", "p99_ms", "p999_ms", "frames", "samples", "count", "frame_count",
@@ -19,7 +21,7 @@ const METRIC_KEYS := [
 	"pss_peak_bytes", "rss_peak_bytes", "gpu_peak_bytes", "thermal_status", "thermal", "real_refresh_hz", "refresh_hz", "fps_cap", "vsync",
 	"renderer", "renderer_driver", "driver", "profile", "render_width", "render_height", "render_size", "render_scale",
 	"viewport", "resolution", "screen_px", "resources", "low_memory", "loading", "pss_source", "rss_source", "memory_source", "gpu_memory_source", "stutters", "target_fps", "target_budget_ms",
-	"duration_ms", "duration_seconds", "dropped_events", "series_resolution_sec", "frame_id", "sample_frame_id", "sample_usec", "monotonic_usec", "aggregate_id", "sample_age_ms", "physical_memory_bytes", "total_memory_bytes", "npc_decorative", "markers", "sampled_at_usec", "diagnostic_reasons", "diagnostic_unavailable", "autosave_diagnostics", "resource_diagnostics",
+	"duration_ms", "duration_seconds", "dropped_events", "series_resolution_sec", "frame_id", "sample_frame_id", "sample_usec", "monotonic_usec", "aggregate_id", "sample_age_ms", "physical_memory_bytes", "total_memory_bytes", "npc_decorative", "warmup_max_frame_ms", "camera_switch_cpu_ms", "second", "stage", "target", "scale", "model_version", "markers", "sampled_at_usec", "temperature_c", "process_cpu_ms", "gpu_utilization_pct", "vulkan_supported", "critical", "diagnostic_reasons", "diagnostic_unavailable", "autosave_diagnostics", "resource_diagnostics",
 ]
 const CONTEXT_KEYS := ["location", "phase", "scene", "action", "profile", "tag", "label", "kind", "name", "reason",
 	"confidence", "peak_ms", "severity", "start_t", "end_t", "duration_ms", "peak_frames", "observed_frames", "sample_age_ms",
@@ -43,7 +45,7 @@ const CHARTS := [
 	["draw_calls", "Draw Calls", "шт.", 1.0, "#fed7aa"],
 ]
 const METRIC_NAMES := {
-	"fps": "FPS", "fps_now": "Текущий FPS", "mean_fps": "Средний FPS", "low_1": "1% Low", "low_01": "0,1% Low",
+	"fps": "FPS", "fps_now": "Текущий FPS", "mean_fps": "Средний FPS", "min_fps": "Минимальный FPS", "max_fps": "Максимальный FPS", "samples": "Измерено кадров", "max_frame_ms": "Макс. время кадра, мс", "stutters":"Просадки", "low_1": "1% Low", "low_01": "0,1% Low",
 	"p50": "P50, мс", "p95": "P95, мс", "p99": "P99, мс", "p999": "P99.9, мс", "frame_ms": "Время кадра, мс",
 	"render_cpu_ms": "CPU Render Time, мс", "render_gpu_ms": "GPU Render Time, мс", "process_ms": "Process Time, мс",
 	"physics_ms": "Physics Process Time, мс", "draw_calls": "Draw Calls", "objects": "Объекты", "primitives": "Примитивы",
@@ -57,7 +59,7 @@ const METRIC_NAMES := {
 static func safe_report(raw: Dictionary) -> Dictionary:
 	var result := _flat(raw, ["schema", "schema_version", "session_id", "version", "version_code", "started_at", "ended_at",
 		"duration_seconds", "event_count", "dropped_events", "series_resolution_sec", "series_stride", "timeline_offset", "pending_event_windows",
-		"target_fps", "observer_mean_us", "observer_max_us", "checkpoint_snapshot_ms", "physical_android", "background_seconds"])
+		"target_fps", "observer_mean_us", "observer_max_us", "checkpoint_snapshot_ms", "export_snapshot_ms", "physical_android", "background_seconds", "snapshot_at", "finalized"])
 	for key in ["thresholds_ms", "threshold_counts"]:
 		if raw.get(key) is Array:
 			var numbers: Array = []
@@ -66,11 +68,32 @@ static func safe_report(raw: Dictionary) -> Dictionary:
 			result[key] = numbers
 	result["summary"] = _point(raw.get("summary"), METRIC_KEYS + CONTEXT_KEYS)
 	result["steady_summary"] = _point(raw.get("steady_summary"), METRIC_KEYS + CONTEXT_KEYS)
-	result["device"] = _flat(raw.get("device"), DEVICE_KEYS + METRIC_KEYS)
+	result["device"] = _point(raw.get("device"), DEVICE_KEYS + METRIC_KEYS)
 	result["sources"] = _scrub_map(raw.sources, METRIC_KEYS + DEVICE_KEYS + ["scope_us", "shader_compile", "texture_load"]) if raw.get("sources") is Dictionary else {}
 	result["series"] = _rows(raw.get("series"), METRIC_KEYS + CONTEXT_KEYS, MAX_POINTS)
 	result["events"] = _rows(raw.get("events"), METRIC_KEYS + CONTEXT_KEYS, MAX_EVENTS, true)
 	result["locations"] = _rows(raw.get("locations"), METRIC_KEYS + CONTEXT_KEYS, MAX_LOCATIONS)
+	if raw.get("benchmark") is Dictionary:
+		var lab: Dictionary = raw.benchmark
+		result["benchmark"] = _flat(lab, ["duration_seconds","state","warmup_s","warmup_seconds","camera_switches","profile","sample_limit","route","plan","route_id","plan_id","measured_seconds","scenario","camera","scene_count","device_scope","stepped_gpu"])
+		result.benchmark["device"] = _point(lab.get("device"), DEVICE_KEYS + METRIC_KEYS)
+		result.benchmark["summary"] = _point(lab.get("summary"), METRIC_KEYS + CONTEXT_KEYS)
+		result.benchmark["locations"] = _rows(lab.get("locations"), METRIC_KEYS + CONTEXT_KEYS, MAX_LOCATIONS)
+		result.benchmark["series"] = _rows(lab.get("series"), METRIC_KEYS + CONTEXT_KEYS, MAX_POINTS)
+		if lab.get("route") is Array or lab.get("route") is PackedStringArray:
+			result.benchmark["route"] = []
+			for id in lab.route.slice(0, 200):
+				if id is String and id in LAB_ASSETS: result.benchmark.route.append(id)
+		if lab.get("plan") is Dictionary:
+			var plan: Dictionary = lab.plan
+			result.benchmark["plan"] = _flat(plan, ["version","start_scene","start_time","lamp","preset","duration_seconds","scenario","camera","warmup_seconds"])
+			for pair in [["quality",LAB_QUALITY],["load",["house","bus","actor"]]]:
+				if plan.get(pair[0]) is Dictionary: result.benchmark.plan[pair[0]] = _flat(plan[pair[0]],pair[1])
+			var timing_keys := LAB_ASSETS.duplicate()
+			for asset in LAB_ASSETS:
+				for gen in [481,482,483]: timing_keys.append("%d_%s"%[gen,asset])
+			if plan.get("asset_load_ms") is Dictionary:
+				result.benchmark.plan.asset_load_ms = _flat(plan.asset_load_ms,timing_keys)
 	return result
 
 static func json_text(report: Dictionary) -> String:
@@ -124,51 +147,340 @@ static func _append_csv(lines: PackedStringArray, fields: Array, type: String, i
 static func build_html(report: Dictionary) -> String:
 	return html_text(report)
 
+# The full sanitized snapshot is embedded independently of SVG downsampling.
+# Only the explicit telemetry allowlist enters this document, not game state.
+const JSON_OPEN := "<script type='application/json' id='citychronicle-session'>"
+const JSON_CLOSE := "</script></section></main></body></html>"
+const MOBILE_COMPRESS_BYTES := 4 * 1024 * 1024
+const DENSE_ENCODING := "gzip+base64"
+const SUMMARY_FIELDS := ["mean_fps", "min_fps", "max_fps", "low_1", "low_01", "p50", "p95", "p99", "p999", "max_frame_ms", "samples", "stutters"]
+
 static func html_text(raw: Dictionary) -> String:
 	var report := safe_report(raw)
+	var prefix := _html_sections(report)
+	var plain := _json_for_html(report)
+	if plain.length() + prefix.length() < (MOBILE_COMPRESS_BYTES >> 2):
+		return prefix + plain + JSON_CLOSE
+	var bytes := plain.to_utf8_buffer()
+	if prefix.to_utf8_buffer().size() + bytes.size() >= MOBILE_COMPRESS_BYTES:
+		var packed := _pack_dense(bytes)
+		if not packed.is_empty() and packed.length() < bytes.size(): return prefix + packed + JSON_CLOSE
+	return prefix + plain + JSON_CLOSE
+
+static func write_html(raw: Dictionary, path: String) -> Error:
+	# Safe on a single worker with an immutable detached snapshot. The caller
+	# owns the temporary file and its atomic promotion/cleanup.
+	var report := safe_report(raw)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null: return FileAccess.get_open_error()
+	var prefix := _html_sections(report)
+	var ok := file.store_string(prefix)
+	var payload_start := file.get_position()
+	var first := true
+	if ok: ok = file.store_string("{")
+	for key in report:
+		if not ok: break
+		ok = file.store_string(("" if first else ",") + _json_for_html(key) + ":")
+		first = false
+		if not ok: break
+		var value: Variant = report[key]
+		if value is Array:
+			ok = file.store_string("[")
+			for index in value.size():
+				if not ok: break
+				ok = file.store_string(("" if index == 0 else ",") + _json_for_html(value[index]))
+			if ok: ok = file.store_string("]")
+		else:
+			ok = file.store_string(_json_for_html(value))
+	if ok: ok = file.store_string("}")
+	var payload_end := file.get_position()
+	if ok: ok = file.store_string(JSON_CLOSE)
+	file.flush()
+	var err := file.get_error()
+	file.close()
+	if not ok and err == OK: return ERR_FILE_CANT_WRITE
+	if err != OK or payload_end < MOBILE_COMPRESS_BYTES: return err
+	var raw_size := payload_end-payload_start
+	if raw_size <= 0 or raw_size > MAX_EXPORT_BYTES: return ERR_OUT_OF_MEMORY
+	# Read and repack only for unusually large sessions. The temporary file is
+	# still private and not promoted until the caller verifies the result.
+	var read := FileAccess.open(path,FileAccess.READ)
+	if read == null: return FileAccess.get_open_error()
+	read.seek(payload_start)
+	var bytes := read.get_buffer(raw_size)
+	read.close()
+	if bytes.size() != raw_size: return ERR_FILE_CORRUPT
+	var packed := _pack_dense(bytes)
+	if packed.is_empty(): return ERR_CANT_CREATE
+	# Keep the original if an abnormal incompressible report would grow.
+	if packed.length() >= raw_size: return OK
+	var packed_file := FileAccess.open(path,FileAccess.WRITE)
+	if packed_file == null: return FileAccess.get_open_error()
+	ok = packed_file.store_string(prefix) and packed_file.store_string(packed) and packed_file.store_string(JSON_CLOSE)
+	packed_file.flush()
+	err = packed_file.get_error()
+	packed_file.close()
+	return ERR_FILE_CANT_WRITE if not ok and err == OK else err
+
+static func _pack_dense(bytes: PackedByteArray) -> String:
+	var zipped := bytes.compress(FileAccess.COMPRESSION_GZIP)
+	if zipped.is_empty(): return ""
+	return _json_for_html({"encoding":DENSE_ENCODING,"raw_size":bytes.size(),"data":Marshalls.raw_to_base64(zipped)})
+
+static func extract_payload(html: String) -> Dictionary:
+	var start := html.find(JSON_OPEN)
+	if start < 0: return {}
+	start += JSON_OPEN.length()
+	var ending := html.find("</script>",start)
+	if ending <= start or ending-start > MAX_EXPORT_BYTES: return {}
+	var parsed: Variant = JSON.parse_string(html.substr(start,ending-start))
+	if not parsed is Dictionary: return {}
+	if parsed.get("encoding") != DENSE_ENCODING: return parsed
+	var size := _number(parsed.get("raw_size"),0.0)
+	var data: Variant = parsed.get("data")
+	if size < 1 or size > MAX_EXPORT_BYTES or size != floorf(size) or not data is String or data.length() > MAX_EXPORT_BYTES:
+		return {}
+	var bytes := Marshalls.base64_to_raw(data)
+	if bytes.is_empty(): return {}
+	var unpacked := bytes.decompress(int(size),FileAccess.COMPRESSION_GZIP)
+	if unpacked.size() != int(size): return {}
+	var decoded: Variant = JSON.parse_string(unpacked.get_string_from_utf8())
+	return decoded if decoded is Dictionary else {}
+
+static func _json_for_html(value: Variant) -> String:
+	# Script data is raw text in HTML, so character entities would corrupt the
+	# data. JSON Unicode escapes preserve exact strings and neutralize all
+	# script end tags (including mixed case), comments and CDATA sequences.
+	return JSON.stringify(value, "", false, true).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+static func _html_sections(report: Dictionary) -> String:
 	var elapsed := maxf(0, _number(report.get("duration_seconds"), 0.0))
 	var series: Array = report.series
 	if not series.is_empty():
 		elapsed = maxf(elapsed, _number(series[-1].get("t"), 0.0))
 	var html := PackedStringArray([
-		"<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
-		"<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>CityChronicle: производительность</title>",
-		"<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:auto;max-width:1150px;padding:1rem;font:16px system-ui;color:#e2e8f0;background:#0b1425}h1,h2{line-height:1.2}small,.dim{color:#a8b8d3}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:.8rem}section,article{background:#142036;border-radius:10px;padding:1rem;margin:.6rem 0}article h3{margin:0 0 .6rem}svg{display:block;width:100%;height:auto}svg text{fill:#a8b8d3;font:13px system-ui}.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%}th,td{text-align:left;padding:.45em .75em;border-bottom:1px solid #304261;vertical-align:top}td.wrap{white-space:normal;min-width:180px}dl{display:grid;grid-template-columns:minmax(120px,1fr) 1fr;gap:.35em;padding:0;margin:.5em 0}dd{margin:0;overflow-wrap:anywhere}summary{cursor:pointer}</style>",
-		"<h1>CityChronicle: производительность</h1><p class='dim'>Версия %s · %s · %.1f с активной сессии</p>" % [
+		"<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
+		"<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>CityChronicle: отчёт производительности</title>",
+		"<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:auto;max-width:1050px;padding:clamp(.7rem,3vw,2rem);font:16px/1.45 system-ui;color:#e2e8f0;background:#0b1425}h1,h2{line-height:1.2}small,.dim{color:#b6c5de}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:.65rem}header,section,article{background:#142036;border-radius:10px;padding:.85rem;margin:.65rem 0}article{background:#0b1425;min-width:0}article h3{margin:0 0 .45rem;font-size:1rem}svg{display:block;width:100%;height:auto}svg text{fill:#b6c5de;font:13px system-ui}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.45em .65em;border-bottom:1px solid #304261;vertical-align:top}td.wrap{min-width:78px;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35em;padding:0;margin:.5em 0}dt,dd{overflow-wrap:anywhere}dd{margin:0}summary{cursor:pointer;padding:.3em 0}a{color:#93c5fd}.hot{color:#fda4af}nav{display:flex;gap:.7em;flex-wrap:wrap;margin:1em 0}</style></head><body><main>",
+		"<header><h1>CityChronicle: отчёт производительности</h1><p class='dim'>Версия %s · %s · %.1f с активной сессии</p><h3>Краткое резюме</h3>" % [
 			_esc(report.get("version")), _esc(report.get("started_at")), elapsed],
-		"<section><h2>Сводка</h2>", _details(report.summary), "<h3>Стабильный игровой процесс</h3>", _details(report.steady_summary), "</section>",
-		"<h2>Графики сессии</h2><p class='dim'>Красные отметки показывают интервалы, в которых обнаружена просадка. Графики отражают выборки; пропуски означают недоступность измерения. CPU/GPU Render Time не равны полной загрузке процессоров. Учёт GPU движком не равен выделенной видеопамяти на устройствах с общей памятью.</p><div class='grid'>",
 	])
-	for chart in CHARTS:
-		html.append(_chart(series, report.events, elapsed, chart))
-	html.append("</div><section><h2>Просадки</h2><p class='dim'>Причина и уверенность — предположение по сопутствующим измерениям, а не доказательство.</p>")
-	var chronology: Array = report.events
-	html.append(_table(chronology, ["event_id", "t", "end_t", "location", "phase", "action", "peak_ms", "duration_ms", "reason", "confidence", "window_state"],
-		["ID", "Начало, с", "Окончание, с", "Локация", "Режим", "Действие", "Пик, мс", "Длительность, мс", "Предполагаемая причина", "Уверенность", "Окно"]))
-	for event in chronology:
-		if not event.has("evidence") and not event.has("stamps") and not event.has("metrics"):
-			continue
-		html.append("<details><summary>%.1f с: %s · контекст события</summary><p>Окно: %d выборок%s.</p>%s<p>События: %s</p><p>Замеры подсистем (мкс): %s</p></details>" % [
-			_number(event.get("t"), 0.0), _esc(event.get("location")), event.get("window", []).size(),
-			" (неполное)" if event.get("window_complete") != true else "", _details(event.get("metrics", {})),
-			_esc(event.get("stamps")), _esc(event.get("evidence"))])
-	var ranked: Array = report.locations
+	var ranked: Array = report.locations.duplicate()
 	ranked.sort_custom(func(a, b): return _number(a.get("p99"), -1.0) > _number(b.get("p99"), -1.0))
-	html.append("</section><section><h2>Проблемные локации</h2><p class='dim'>Сортировка по P99, недоступные значения в конце. Загрузка, пауза и переходы отмечены отдельно.</p>")
-	html.append(_table(ranked, ["location", "phase", "duration_seconds", "mean_fps", "low_1", "p95", "p99", "stutters", "max_frame_ms", "pss_peak_bytes", "subsystems"],
-		["Локация", "Режим", "Время, с", "Средний FPS", "1% Low", "P95, мс", "P99, мс", "Просадки", "Макс., мс", "Пик PSS, байт", "Подсистемы"]))
-	var npc_only := {}
-	for k in ["npc_registry", "npc_active", "npc_visible", "npc_navigation", "npc_animated", "npc_animation", "npc_simplified"]:
-		if report.summary.has(k):
-			npc_only[k] = report.summary[k]
-	html.append("</section><section><h2>NPC</h2>" + _details(npc_only) + "</section>")
-	var settings: Dictionary = report.device.duplicate()
-	for key in ["renderer", "profile", "resolution", "fps_cap", "vsync", "refresh_hz", "pss_source", "rss_source", "memory_source"]:
-		if report.summary.has(key):
-			settings[key] = report.summary[key]
-	html.append("<section><h2>Устройство и настройки</h2>" + _details(settings) + "</section>")
-	html.append("<section><h2>Источники измерений</h2>" + _details(report.sources) + "</section></html>")
+	var trouble: Dictionary = {}
+	for l in ranked:
+		if l.get("phase") in ["play", "interior", "street", "benchmark"] and l.get("p99") != null:
+			trouble = l
+			break
+	var heaviest: Dictionary = {}
+	for e in report.events:
+		if _number(e.get("peak_ms"), -1.0) > _number(heaviest.get("peak_ms"), -1.0): heaviest = e
+	html.append(_details({
+		"Средний FPS (весь сеанс)": report.summary.get("mean_fps"),
+		"1% Low": report.summary.get("low_1"), "P95, мс":report.summary.get("p95"), "P99, мс":report.summary.get("p99"),
+		"События нестабильности":report.get("event_count"), "Локация с наибольшим P99 среди игровых": trouble.get("location"),
+		"Максимальный кадр события, мс": heaviest.get("peak_ms"), "Длительность этого события, мс":heaviest.get("duration_ms"),
+		"Вероятный источник / гипотеза для этого события":heaviest.get("reason"),
+		"Пиковый PSS, МиБ":_mib(report.summary.get("pss_peak_bytes")), "Пиковый RSS, МиБ":_mib(report.summary.get("rss_peak_bytes")),
+		"Макс. зарегистрированная блокировка сохранения, мс":_peak_save_wait(ranked,series)
+	}))
+	html.append("</header><nav aria-label='Навигация'><a href='#s3'>Игровой процесс</a><a href='#s4'>Локации</a><a href='#s12'>События</a><a href='#s14'>Выводы</a><a href='#s15'>Исходные данные</a></nav>")
+	var settings: Dictionary = {
+		"Версия игры":report.get("version"), "Version Code":report.get("version_code"),
+		"Идентификатор сеанса":report.get("session_id"), "Начало сеанса":report.get("started_at"),
+		"Окончание сеанса":report.get("ended_at"), "Активное время, с":report.get("duration_seconds"),
+		"В фоне, с":report.get("background_seconds"), "Платформа":report.device.get("platform"),
+		"Модель устройства":report.device.get("model"), "Версия ОС":report.device.get("version"),
+		"CPU":report.device.get("cpu"), "Логические ядра":report.device.get("cpu_count"), "GPU":report.device.get("gpu"),
+		"Физическая память, МиБ":_mib(report.summary.get("total_memory_bytes") if report.summary.get("total_memory_bytes") != null else report.device.get("physical_memory_bytes")),
+		"Рендерер":report.summary.get("renderer",report.device.get("renderer")), "Драйвер":report.device.get("driver"),
+		"Графический профиль":report.summary.get("profile"), "Разрешение дисплея, px":report.device.get("screen_px"),
+		"Разрешение рендеринга, px":report.summary.get("resolution"),
+		"Частота дисплея, Гц":report.summary.get("refresh_hz",report.device.get("refresh_hz")),
+		"Лимит FPS (0 — нет)":report.summary.get("fps_cap"), "VSync (режим)":report.summary.get("vsync")
+	}
+	html.append(_section(1,"Общая информация",_details(settings)))
+	var stats := _select(report.summary,SUMMARY_FIELDS)
+	stats["События нестабильности"] = report.get("event_count")
+	html.append(_section(2,"Общая производительность", "<p class='dim'>Включены запуск, загрузка и переходы; фон не считается просадкой.</p>"+_details(stats)))
+	html.append(_section(3,"Стабильный игровой процесс","<p class='dim'>Отдельная сводка только по игровому процессу, без смешивания с загрузочными фазами. Длинные кадры в пределах игрового процесса сохранены.</p>" + _details(_select(report.steady_summary,SUMMARY_FIELDS))))
+	html.append(_section(4,"Производительность по локациям","<p class='dim'>Сортировка по P99; недоступные значения в конце. Эта таблица не определяет причины просадок.</p>" +
+		_location_bars(ranked) + _table(ranked, ["location","phase","duration_seconds","mean_fps","low_1","p95","p99","stutters","max_frame_ms","pss_peak_bytes"],
+			["Локация","Фаза","Время, с","Средний FPS","1% Low","P95, мс","P99, мс","Просадки","Макс., мс","Пик PSS, байт"])))
+	var marks := _chart_markers(series, report.events)
+	html.append(_section(5,"Производительность CPU и GPU","<p class='dim'>CPU/GPU Render Time не равны проценту загрузки. Измерения движка могут относиться к соседним кадрам; значения не складываются с TIME_PROCESS. Время кадра на графике — максимум в сохранённом интервале, а не каждый измеренный кадр.</p>" + _charts(series, marks, elapsed, [
+		CHARTS[0], CHARTS[1], CHARTS[2], CHARTS[3], ["process_ms","TIME_PROCESS","мс",1.0,"#60a5fa"],
+		["physics_ms","TIME_PHYSICS_PROCESS","мс",1.0,"#a78bfa"], CHARTS[7], ["primitives","Примитивы","шт.",1.0,"#e2e8f0"], ["objects","Объекты","шт.",1.0,"#93c5fd"]], report)))
+	html.append(_section(6,"Оперативная память","<p class='dim'>PSS и RSS — разные показатели процесса; их не складывают с учётом GPU. На Android память CPU и GPU может быть общей.</p>" +
+		_charts(series, marks, elapsed, [CHARTS[4],["rss_bytes","Память процесса RSS","МиБ",MIB,"#c084fc"],CHARTS[5],["available_memory_bytes","Доступная системная память","МиБ",MIB,"#4ade80"]], report)))
+	html.append(_section(7,"NPC и искусственный интеллект",_details(_select(report.summary,["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_decorative","npc_simplified"])) +
+		_charts(series,marks,elapsed,[CHARTS[6],["npc_visible","Видимые NPC","шт.",1.0,"#bef264"],
+			["scope_us.npc_ai","AI NPC (накоплено за интервал)","мс",1000.0,"#eab308"],["scope_us.npc_visual","Визуализация NPC (накоплено за интервал)","мс",1000.0,"#f97316"]],report) +
+		_scope_table(ranked,["npc_ai","npc_visual","npc_visual_create","pathfinding","npc_initialize"])))
+	html.append(_section(8,"Транспорт",_charts(series,marks,elapsed,[["scope_us.transport","Транспорт (накоплено за интервал)","мс",1000.0,"#4ade80"]],report)+_scope_table(ranked,["transport"])))
+	html.append(_section(9,"Сохранения и автосохранения", "<p class='dim'>Операции могут быть вложенными или фоновыми. Обычное время сохранения и блокировка основного потока показаны раздельно; точной покадровой привязки фоновой операции нет.</p>" +
+		_charts(series,marks,elapsed,[["scope_us.save","Сохранение (накоплено за интервал)","мс",1000.0,"#67e8f9"],
+			["autosave_diagnostics.save_main_thread_wait","Последняя известная блокировка автосохранения","мс",1000.0,"#7dd3fc"]],report) +
+		_scope_table(ranked,["save","autosave","save_total","save_main_thread_wait","save_snapshot","save_serialize","save_write","save_flush","save_atomic_replace","save_validation","save_backup","save_checksum","save_compress"]) +
+		_details(report.summary.get("autosave_diagnostics",{}))))
+	html.append(_section(10,"Загрузка ресурсов и переходы",_charts(series,marks,elapsed,[["scope_us.resource_load","Загрузка ресурсов (накоплено за интервал)","мс",1000.0,"#67e8f9"]],report)+
+		_scope_table(ranked,["resource_load","resource_wait","resource_ready","resource_request","world_load","scene_instantiate","scene_attach","world_restore","transition","scene_cleanup","shader_warmup"]) +
+		_details(report.summary.get("resource_diagnostics",{}))))
+	html.append(_section(11,"Термальное состояние Android","<p class='dim'>Шкала Android 0–6: норма, лёгкая, умеренная, серьёзная, критическая, аварийная, отключение. Это не температура в градусах.</p>"+
+		_charts(series,marks,elapsed,[["thermal_status","Термальный статус","статус",1.0,"#fb7185"]],report)))
+	html.append(_section(12,"Просадки и события нестабильности",_events_section(report,heaviest)))
+	html.append(_section(13,"Нагрузка мониторинга",_observer_chart(report)+_details({
+		"Среднее время наблюдателя, мкс":report.get("observer_mean_us"), "Максимум, мкс":report.get("observer_max_us"),
+		"Контрольный снимок, мс":report.get("checkpoint_snapshot_ms"), "Создание снимка при экспорте, мс":report.get("export_snapshot_ms")})))
+	var lab_html := ""
+	if report.get("benchmark") is Dictionary:
+		var lab: Dictionary = report.benchmark
+		lab_html = "<details><summary>Отдельный тест экспериментальной площадки</summary><p>Эти показатели не смешиваются с глобальным игровым сеансом.</p>" + _details({
+			"Время сценария, с":lab.get("duration_seconds"), "Статус":lab.get("state"), "Устройство":lab.device.get("model")})
+		lab_html += _details(_select(lab.summary,SUMMARY_FIELDS))
+		lab_html += _charts(lab.series,[],_number(lab.get("duration_seconds"),0.0),[CHARTS[0],CHARTS[1],CHARTS[2],CHARTS[3]],lab)
+		lab_html += _table(lab.locations,["location","duration_seconds","mean_fps","p95","p99","model_version","warmup_max_frame_ms","camera_switch_cpu_ms"],["Этап","Длительность, с","Средний FPS","P95, мс","P99, мс","Модель","Прогрев: макс. кадр, мс","Камера: CPU, мс"])+"</details>"
+	html.append(_section(14,"Диагностические выводы","<p>События — зарегистрированные отклонения, а причины — классификация по имеющимся измерениям. Корреляция не доказывает причинность. Вложенные операции не суммируются; накопленная длительность не равна одному кадру. По одному снимку нельзя подтвердить утечку памяти или троттлинг.</p>" +
+		"<details><summary>Источники и единицы измерений</summary>" + _details(report.sources) + "</details>" +
+		"<details><summary>Причины отсутствия измерений</summary>" + _details(report.summary.get("diagnostic_unavailable", report.summary.get("diagnostic_reasons",{}))) + "</details>"+lab_html))
+	html.append("<section id='s15'><h2>15. Полные исходные данные JSON</h2><p>Структурированный снимок телеметрии встроен в этот файл в элемент <code>script[type=application/json]#citychronicle-session</code>. Он читается автоматическим анализатором и включает сохранённые выборки и незавершённые события. Для крупных отчётов используется упаковка без потерь: если у JSON есть <code>encoding: gzip+base64</code>, декодируйте Base64 из поля <code>data</code>, распакуйте gzip и разберите UTF-8 JSON. <code>raw_size</code> содержит исходный размер в байтах. Приватные поля не включаются.</p>")
+	html.append(_details({"Версия схемы":report.get("schema",report.get("schema_version")), "Выборок в ряду":series.size(),
+		"Разрешение временного ряда, с":report.get("series_resolution_sec"), "Коэффициент агрегации":report.get("series_stride")}))
+	html.append("<p class='dim'>Данные сохранены в том объёме, в котором их удерживает мониторинг, а не как журнал всех кадров. Прореживание SVG не изменяет встроенный JSON. Если файл превышает ограничение мобильного чата на размер вложения, передайте его через ChatGPT в браузере или на компьютере.</p>" + JSON_OPEN)
 	return "".join(html)
+
+static func _section(i: int, title: String, content: String) -> String:
+	return "<section id='s%d'><h2>%d. %s</h2>%s</section>" % [i,i,_esc(title),content]
+
+static func _select(from: Dictionary, keys: Array) -> Dictionary:
+	var result := {}
+	for key in keys: result[key] = from.get(key)
+	return result
+
+static func _mib(value: Variant) -> Variant:
+	var f := _number(value,NAN)
+	return null if is_nan(f) else f / MIB
+
+static func _scope_peak_ms(locations: Array, key: String) -> Variant:
+	var peak := -1.0
+	for row in locations:
+		var scopes: Dictionary = row.get("subsystems", {})
+		var scope: Variant = scopes.get(key)
+		if scope is Dictionary: peak = maxf(peak,_number(scope.get("max_usec"),-1.0))
+	return peak / 1000.0 if peak >= 0 else null
+
+static func _scope_table(locations: Array, keys: Array) -> String:
+	var rows := []
+	for l in locations:
+		var scopes: Dictionary = l.get("subsystems",{})
+		for key in keys:
+			var scope: Variant = scopes.get(key)
+			if not scope is Dictionary: continue
+			rows.append({"location":l.get("location"),"phase":l.get("phase"),"scope":key,"calls":scope.get("calls"),
+				"total": _usec_to_ms(scope.get("usec")), "peak":_usec_to_ms(scope.get("max_usec"))})
+	return _table(rows,["location","phase","scope","calls","total","peak"],["Локация","Фаза","Подсистема","Вызовы","Суммарно, мс","Макс. вызов, мс"])
+
+static func _peak_save_wait(locations: Array, points: Array) -> Variant:
+	var peak := _number(_scope_peak_ms(locations,"save_main_thread_wait"), -1.0)
+	for point in points:
+		var us := _number(_chart_value(point,"autosave_diagnostics.save_main_thread_wait"), -1.0)
+		# Initial zero is a placeholder until the first completed sample.
+		if us > 0: peak = maxf(peak,us/1000.0)
+	return peak if peak >= 0.0 else null
+
+static func _usec_to_ms(value: Variant) -> Variant:
+	var f := _number(value,NAN)
+	return null if is_nan(f) else f / 1000.0
+
+static func _events_section(report: Dictionary, worst: Dictionary) -> String:
+	var out := PackedStringArray([_details({
+		"Зарегистрировано":report.get("event_count"), "В отчёте":report.events.size(),
+		"Утрачено при ротации":report.get("dropped_events"), "Активные / незавершённые окна":report.get("pending_event_windows")})])
+	var recorded := _number(report.get("event_count"),NAN)
+	var lost := _number(report.get("dropped_events"),NAN)
+	if not is_nan(recorded) and not is_nan(lost) and int(recorded-lost) != report.events.size():
+		out.append("<p class='hot'>Счётчики и сохранённые записи не сходятся. Возможно, это более старый снимок с неполными окнами.</p>")
+	out.append(_threshold_bars(report))
+	out.append("<p class='dim'>Максимальный кадр выделен. CPU/GPU — последнее доступное измерение; его возраст может не совпадать с кадром просадки.</p>")
+	for e in report.events:
+		var m: Dictionary = e.get("metrics",{})
+		var heading := "№%s · %s с · %s мс · %s" % [_esc(e.get("event_id")),_esc(e.get("t")),_esc(e.get("peak_ms")),_esc(e.get("location"))]
+		out.append("<details><summary%s>%s</summary>" % [" class='hot'" if e == worst else "", heading])
+		out.append(_details({
+			"ID":e.get("event_id"), "Начало, с":e.get("t"), "Время UTC":e.get("utc"), "Последний проблемный кадр, с":e.get("end_t"),
+			"Длительность события, мс":e.get("duration_ms"), "Макс. кадр, мс":e.get("peak_ms"), "Локация":e.get("location"),
+			"Фаза":e.get("phase"), "Действие":e.get("action"), "Тип":e.get("event_kind"), "CPU Render Time, мс":m.get("render_cpu_ms"),
+			"GPU Render Time, мс":m.get("render_gpu_ms"), "TIME_PROCESS, мс":m.get("process_ms"), "TIME_PHYSICS_PROCESS, мс":m.get("physics_ms"),
+			"Возраст сэмпла, мс":e.get("sample_age_ms"), "Оценка причины":e.get("reason"), "Статус классификации":e.get("cause_status"),
+			"Уверенность":e.get("confidence"), "Состояние окна":e.get("window_state"), "Окно завершено":e.get("window_complete"),
+			"Сохранённые отсчёты окна":e.get("window",[]).size()
+		}))
+		out.append("<h3>Измерения подсистем, мкс (не суммировать)</h3>"+_details(e.get("evidence",e.get("subsystems",{}))))
+		if m.get("diagnostic_unavailable") is Dictionary: out.append(_details(m.diagnostic_unavailable))
+		out.append("</details>")
+	if report.events.is_empty(): out.append("<p>Нет сохранённых записей о событиях.</p>")
+	return "".join(out)
+
+static func _charts(series: Array, marks: Array, elapsed: float, specs: Array, report: Dictionary) -> String:
+	var out := PackedStringArray(["<div class='grid'>"])
+	for spec in specs:
+		var reasons: Variant = report.summary.get("diagnostic_unavailable", report.summary.get("diagnostic_reasons"))
+		var reason: Variant = null
+		if reasons is Dictionary:
+			reason = reasons.get(spec[0])
+			if reason == null and spec[0] in ["thermal_status","pss_bytes","rss_bytes","available_memory_bytes"]: reason = reasons.get("android")
+		out.append(_chart(series,marks,elapsed,spec,str(reason) if reason != null else "Мониторинг не записал этот показатель для выбранного сеанса."))
+	out.append("</div><p class='dim'>Метки: <span class='hot'>фриз</span> · синий — загрузка/переход · зелёный — сохранение/автосохранение · фиолетовый — изменение термального статуса.</p>")
+	return "".join(out)
+
+static func _chart_markers(series: Array, events: Array) -> Array:
+	var marks := []
+	for event in events:
+		marks.append({"t":event.get("t"),"kind":"freeze"})
+		for stamp in event.get("stamps", []):
+			if stamp.get("type") in ["save","autosave","load_world","load_resources","switch_location","thermal_change"]:
+				marks.append({"t":stamp.get("t"),"kind":stamp.get("type")})
+	for point in series:
+		for marker in point.get("markers", []):
+			if marker in ["save","autosave","load_world","load_resources","switch_location","thermal_change"]:
+				marks.append({"t":point.get("t"),"kind":marker})
+	return marks
+
+static func _location_bars(locations: Array) -> String:
+	var bars := []
+	for l in locations:
+		if l.get("p99") != null: bars.append([l.get("location"),l.p99])
+		if bars.size() >= 10: break
+	return _bars("Локации: P99, мс",bars,"мс")
+
+static func _threshold_bars(report: Dictionary) -> String:
+	var bars := []
+	var thresholds: Array = report.get("thresholds_ms",[])
+	var counts: Array = report.get("threshold_counts",[])
+	for i in mini(thresholds.size(),counts.size()):
+		bars.append(["> %s мс" % thresholds[i],counts[i]])
+	return _bars("Длинные кадры по порогам (пороги вложены)",bars,"кадров")
+
+static func _observer_chart(report: Dictionary) -> String:
+	var bars := []
+	for pair in [["observer_mean_us","Среднее"],["observer_max_us","Максимум"]]:
+		if report.get(pair[0]) != null: bars.append([pair[1],report[pair[0]]])
+	return _bars("Время выполнения наблюдателя",bars,"мкс")
+
+static func _bars(title: String, rows: Array, unit: String) -> String:
+	var out := PackedStringArray(["<article><h3>%s</h3>" % _esc(title)])
+	if rows.is_empty(): return out[0]+"<p class='dim'>Нет измерений для этого графика.</p></article>"
+	var peak := 0.0
+	for row in rows: peak = maxf(peak,_number(row[1],0.0))
+	out.append("<svg viewBox='0 0 480 %d' role='img' aria-label='%s'>" % [rows.size()*24+10,_esc(title)])
+	for i in rows.size():
+		var row: Array = rows[i]
+		var y := i*24+5
+		var value := _number(row[1],0.0)
+		out.append("<text x='0' y='%d'>%s</text><rect x='155' y='%d' width='%.1f' height='15' rx='3' fill='#60a5fa'><title>%s: %s %s</title></rect><text x='376' y='%d'>%s %s</text>" %
+			[y+12,_esc(str(row[0]).left(22)),y,clampf(value/maxf(peak,1.0),0.0,1.0)*210.0,_esc(row[0]),_esc(row[1]),_esc(unit),y+12,_esc(row[1]),_esc(unit)])
+	return "".join(out)+"</svg></article>"
+
 
 static func save_report(report: Dictionary, format: String) -> String:
 	if not MIME.has(format):
@@ -185,6 +497,8 @@ static func save_report(report: Dictionary, format: String) -> String:
 	var err: Error
 	if format == "zip":
 		err = _make_zip(report, tmp)
+	elif format == "html":
+		err = write_html(report,tmp)
 	else:
 		var file := FileAccess.open(tmp, FileAccess.WRITE)
 		if file == null:
@@ -322,6 +636,7 @@ static func _rows(value: Variant, keys: Array, limit: int, chronological: bool =
 						row[field] = safe_context
 				elif raw.get(field) is Dictionary:
 					row[field] = _point(raw[field], METRIC_KEYS + CONTEXT_KEYS + SUBSYSTEM_KEYS)
+					if field == "evidence": row[field] = _scrub_map(raw[field], SUBSYSTEM_KEYS)
 		if not row.is_empty():
 			rows.append(row)
 	return rows
@@ -342,7 +657,7 @@ static func _point(raw: Variant, keys: Array) -> Dictionary:
 	if raw is Dictionary and raw.get("diagnostic_reasons") is Dictionary:
 		result["diagnostic_reasons"] = _scrub_map(raw.diagnostic_reasons, METRIC_KEYS + DEVICE_KEYS)
 	if raw is Dictionary and raw.get("diagnostic_unavailable") is Dictionary:
-		result["diagnostic_unavailable"] = _scrub_map(raw.diagnostic_unavailable, METRIC_KEYS + DEVICE_KEYS)
+		result["diagnostic_unavailable"] = _scrub_map(raw.diagnostic_unavailable, METRIC_KEYS + DEVICE_KEYS + ["scope_us"])
 	if raw is Dictionary and raw.get("autosave_diagnostics") is Dictionary:
 		result["autosave_diagnostics"] = _numeric_diagnostics(raw.autosave_diagnostics)
 	if raw is Dictionary and raw.get("resource_diagnostics") is Dictionary:
@@ -364,13 +679,17 @@ static func _flat(raw: Variant, keys: Array) -> Dictionary:
 	for key in keys:
 		if raw.has(key):
 			var value: Variant = raw[key]
-			if key in ["resolution", "screen_px"] and value is Array and value.size() == 2 and value[0] is int and value[1] is int:
-				result[key] = value.duplicate()
+			if key in ["resolution", "screen_px"] and value is Array and value.size() == 2 and _pixel_dimension(value[0]) and _pixel_dimension(value[1]):
+				result[key] = [int(value[0]), int(value[1])]
 			elif value is Vector2i or value is Vector2:
 				result[key] = "%s×%s" % [value.x, value.y]
 			else:
 				result[key] = _scalar(value)
 	return result
+
+static func _pixel_dimension(value: Variant) -> bool:
+	var n := _number(value, NAN)
+	return not is_nan(n) and n >= 0 and n <= 1048576 and n == floorf(n)
 
 static func _scalar(value: Variant) -> Variant:
 	if value == null or value is bool or value is int:
@@ -391,8 +710,8 @@ static func _csv_line(values: Array) -> String:
 		cells.append('"' + item.replace('"', '""') + '"')
 	return ",".join(cells)
 
-static func _details(values: Dictionary) -> String:
-	if values.is_empty():
+static func _details(values: Variant) -> String:
+	if not values is Dictionary or values.is_empty():
 		return "<p class='dim'>Нет данных.</p>"
 	var result := PackedStringArray(["<dl>"])
 	for k in values:
@@ -415,13 +734,22 @@ static func _table(rows: Array, keys: Array, headers: Array) -> String:
 	result.append("</tbody></table></div>")
 	return "".join(result)
 
-static func _chart(series: Array, events: Array, elapsed: float, spec: Array) -> String:
+static func _chart_value(point: Dictionary, key: String) -> Variant:
+	var i := key.find(".")
+	if i < 0: return point.get(key)
+	var parent: Variant = point.get(key.left(i))
+	if not parent is Dictionary: return null
+	var value: Variant = parent.get(key.substr(i+1))
+	if key == "autosave_diagnostics.save_main_thread_wait" and _number(value,0.0) <= 0.0: return null
+	return value
+
+static func _chart(series: Array, events: Array, elapsed: float, spec: Array, missing: String) -> String:
 	var key: String = spec[0]
 	var points := PackedVector2Array()
 	var peak := 0.0
 	var found := false
-	# Bound SVG to approximately 1440 points per chart. Preserve troughs and peaks.
-	var stride := maxi(1, ceili(float(series.size()) / 720.0))
+	# Bound SVG to approximately 480 points per chart. Preserve troughs and peaks.
+	var stride := maxi(1, ceili(float(series.size()) / 240.0))
 	for offset in range(0, series.size(), stride):
 		var vmin := INF
 		var vmax := -INF
@@ -429,7 +757,7 @@ static func _chart(series: Array, events: Array, elapsed: float, spec: Array) ->
 		var tmax := 0.0
 		for i in range(offset, mini(series.size(), offset + stride)):
 			var point: Dictionary = series[i]
-			var value := _number(point.get(key), NAN) / float(spec[3])
+			var value := _number(_chart_value(point,key), NAN) / float(spec[3])
 			var t := _number(point.get("t"), NAN)
 			if is_nan(value) or is_nan(t):
 				continue
@@ -452,17 +780,23 @@ static func _chart(series: Array, events: Array, elapsed: float, spec: Array) ->
 			points.append(Vector2(tmax, vmax))
 			points.append(Vector2(tmin, vmin))
 	if not found:
-		return "<article><h3>%s</h3><p class='dim'>Недостаточно данных.</p></article>" % _esc(spec[1])
+		return "<article><h3>%s</h3><p class='dim'>Нет данных. %s</p></article>" % [_esc(spec[1]),_esc(missing)]
 	var scale := maxf(elapsed, 1.0)
 	var poly := PackedStringArray()
 	var picture := PackedStringArray(["<article><h3>%s</h3>" % _esc(spec[1]),
 		"<svg viewBox='0 0 440 160' role='img' aria-label='%s'><path d='M38 18V130H426' fill='none' stroke='#4d6281'/>" % _esc(spec[1]),
 		"<text x='3' y='18'>%.1f</text><text x='12' y='132'>0</text><text x='38' y='153'>0 с</text><text x='335' y='153'>%.1f с · %s</text>" % [peak, elapsed, _esc(spec[2])]])
+	var drawn := {}
 	for event in events:
 		var stamp := _number(event.get("t"), NAN)
-		if not is_nan(stamp):
+		if not is_nan(stamp) and stamp >= 0.0 and stamp <= scale:
 			var x := 38.0 + clampf(stamp / scale, 0.0, 1.0) * 388.0
-			picture.append("<path d='M%.1f 18V130' fill='none' stroke='#fb7185' stroke-opacity='.48'/>" % x)
+			var kind: String = event.get("kind","freeze")
+			var color := "#fb7185" if kind == "freeze" else ("#4ade80" if kind in ["save","autosave"] else ("#a78bfa" if kind == "thermal_change" else "#60a5fa"))
+			var dedup := str(roundi(x/4.0)) + color
+			if drawn.has(dedup): continue
+			drawn[dedup] = true
+			picture.append("<path d='M%.1f 18V130' fill='none' stroke='%s' stroke-opacity='.48'><title>%s: %.1f с</title></path>" % [x,color,_esc(kind),stamp])
 	for p in points:
 		if is_nan(p.x):
 			if not poly.is_empty():
