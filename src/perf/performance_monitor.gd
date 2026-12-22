@@ -9,7 +9,9 @@ const DISPLAY_USEC := 2000000
 const HISTORY_SIZE := 1802
 const MAX_EVENTS := 128
 const MAX_CONTEXTS := 40
-const VERSION := "0.4.8.6"
+const ReleaseVersion := preload("res://updates.gd")
+const VERSION := ReleaseVersion.VERSION
+const VERSION_CODE := ReleaseVersion.CODE
 const SOURCES := {
 	"fps": "frames / monotonic elapsed, 1 s sliding interval (FPS)",
 	"mean_fps": "frames / monotonic elapsed by scope (FPS); min/max use individual intervals",
@@ -602,7 +604,7 @@ func report() -> Dictionary:
 		locations.append(row)
 	locations.sort_custom(func(a: Dictionary,b: Dictionary): return a.stutters > b.stutters)
 	var output := {"schema":1,"session_id":_session_id,"started_at":_started_at,"version":VERSION,
-		"version_code":77,"finalized":false,"ended_at":Time.get_datetime_string_from_system(true)+"Z","duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
+		"version_code":VERSION_CODE,"finalized":false,"ended_at":Time.get_datetime_string_from_system(true)+"Z","duration_seconds":elapsed,"summary":snapshot(),"locations":locations,"series":graph_points(0),"events":_report_events(),"steady_summary":_steady_frames.summary(),"background_seconds":_background_seconds+((Time.get_ticks_usec()-_background_at)/1000000.0 if _background_at>0 else 0.0),
 		"sources":SOURCES,"device":_device.duplicate(),"event_count":_stutters,"dropped_events":_dropped_events,
 		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
