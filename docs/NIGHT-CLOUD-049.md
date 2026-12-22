@@ -46,3 +46,6 @@ Raw synthetic measurements in [night_049_cloud.json](evidence/night_049_cloud.js
 | trial-gl_compatibility-medium-night-long | 180 | 73.75 | 13.56 | 6.39 | 99.21 | 154.93 | 295 | 372384 |
 | trial-mobile-medium-night-warm | 60 | 85.12 | 11.75 | n/a | 106.10 | 129.35 | 219 | 374688 |
 | trial-mobile-ultra-night-ultra | 36 | 236.65 | 4.23 | n/a | 251.82 | 261.26 | 226 | 389010 |
+
+## Follow-up
+See [MOBILE-ULTRA-FOLLOWUP-049.md](MOBILE-ULTRA-FOLLOWUP-049.md) for 120-frame matched Mobile Ultra measurements, rejected alternatives, and actual-renderer transform/color readback that supersedes the dummy headless hash. The verified Compatibility production path is unchanged; Mobile Ultra remains blocked.

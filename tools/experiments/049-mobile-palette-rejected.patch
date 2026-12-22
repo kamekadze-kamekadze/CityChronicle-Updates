@@ -1,0 +1,106 @@
+--- a/src/city_art_049.gd
++++ b/src/city_art_049.gd
+@@ -119,11 +119,84 @@
+ static func house(parent: Node3D) -> Node3D:
+ 	var model := fitted(parent,"house",Vector3(6,3.10,-1.90),Vector3(8.40,12.38,7.52))
+ 	if model==null: return null
++	if RenderingServer.get_current_rendering_method()=="mobile": _house_palette(model)
+ 	# Existing ground floor, sign, front door and cutaway remain untouched.
+ 	for node in parent.get_children():
+ 		if node!=model and node is MeshInstance3D and node.position.y>3.25:
+ 			node.hide()
+ 	return model
++
++# Experimental Mobile-only palette: a tiny nearest-sampled color/metal/
++# roughness map replaces identical untextured StandardMaterial shader variants.
++static func _palette_ok(mat: StandardMaterial3D) -> bool:
++	return mat != null and mat.albedo_texture==null and mat.roughness_texture==null and mat.metallic_texture==null and not mat.normal_enabled and not mat.emission_enabled and not mat.vertex_color_use_as_albedo and not mat.clearcoat_enabled and not mat.rim_enabled and not mat.ao_enabled and not mat.anisotropy_enabled and mat.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and is_equal_approx(mat.albedo_color.a,1.0) and mat.cull_mode==BaseMaterial3D.CULL_DISABLED and is_equal_approx(mat.metallic_specular,0.5)
++
++static func _palette_mesh(parts: Array) -> ArrayMesh:
++	if parts.size()<2: return null
++	var pos:=PackedVector3Array()
++	var normals:=PackedVector3Array()
++	var uv:=PackedVector2Array()
++	var indices:=PackedInt32Array()
++	var albedo:=Image.create(parts.size(),1,false,Image.FORMAT_RGBA8)
++	var pbr:=Image.create(parts.size(),1,false,Image.FORMAT_RGBA8)
++	for i in parts.size():
++		var mesh:Mesh=parts[i][0]
++		var t:Transform3D=parts[i][1]
++		var mat:StandardMaterial3D=parts[i][2]
++		if mesh.get_surface_count()!=1 or not _palette_ok(mat): return null
++		var a:=mesh.surface_get_arrays(0)
++		var verts:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
++		var ns:PackedVector3Array=a[Mesh.ARRAY_NORMAL]
++		var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
++		if verts.size()!=ns.size() or ix.is_empty(): return null
++		albedo.set_pixel(i,0,mat.albedo_color)
++		pbr.set_pixel(i,0,Color(mat.roughness,mat.metallic,0.0,1.0))
++		var offset:=pos.size()
++		var normal_transform:=t.basis.inverse().transposed()
++		var sample:=Vector2((float(i)+0.5)/float(parts.size()),0.5)
++		for j in verts.size():
++			pos.append(t*verts[j])
++			normals.append((normal_transform*ns[j]).normalized())
++			uv.append(sample)
++		for index in ix: indices.append(offset+index)
++	var data:Array=[]
++	data.resize(Mesh.ARRAY_MAX)
++	data[Mesh.ARRAY_VERTEX]=pos
++	data[Mesh.ARRAY_NORMAL]=normals
++	data[Mesh.ARRAY_TEX_UV]=uv
++	data[Mesh.ARRAY_INDEX]=indices
++	var result:=ArrayMesh.new()
++	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
++	var mat:=StandardMaterial3D.new()
++	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
++	mat.albedo_texture=ImageTexture.create_from_image(albedo)
++	var packed:=ImageTexture.create_from_image(pbr)
++	mat.roughness=1.0
++	mat.roughness_texture=packed
++	mat.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
++	mat.metallic=1.0
++	mat.metallic_texture=packed
++	mat.metallic_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
++	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
++	result.surface_set_material(0,mat)
++	return result
++
++static func _house_palette(model: Node3D) -> void:
++	var nodes:Array=[]
++	var parts:Array=[]
++	for node in model.get_children():
++		if not node is MeshInstance3D or node.mesh.get_surface_count()!=1: continue
++		var mat:=node.get_surface_override_material(0) as StandardMaterial3D
++		if not _palette_ok(mat) or str(mat.resource_name)=="lightglass": continue
++		nodes.append(node)
++		parts.append([node.mesh,node.transform,mat])
++	var merged:=_palette_mesh(parts)
++	if merged==null: return
++	var visual:=MeshInstance3D.new()
++	visual.name="MobilePaletteHouse"
++	visual.mesh=merged
++	model.add_child(visual)
++	for node in nodes: node.free()
+ 
+ static func trees(parent: Node3D,positions: Array) -> void:
+ 	var cells := {}
+@@ -140,6 +213,18 @@
+ 	if pieces.is_empty(): return
+ 	var aabb := bounds(pieces)
+ 	var origin:=Vector3(aabb.get_center().x,aabb.position.y,aabb.get_center().z)
++	if RenderingServer.get_current_rendering_method()=="mobile":
++		var leaf_parts:Array=[]
++		var remaining:Array=[]
++		for piece in pieces:
++			if str(piece[2]).begins_with("TreeLeaves") and piece[0].get_surface_count()==1 and _palette_ok(piece[0].surface_get_material(0) as StandardMaterial3D):
++				var mat:=piece[0].surface_get_material(0) as StandardMaterial3D
++				leaf_parts.append([piece[0],piece[1],mat])
++			else: remaining.append(piece)
++		var merged:=_palette_mesh(leaf_parts)
++		if merged!=null:
++			remaining.append([merged,Transform3D.IDENTITY,"TreeLeaves_MobilePalette"])
++			pieces=remaining
+ 	for piece in pieces:
+ 		# Near foliage from source, not the extra fine layer of the lab.
+ 		if str(piece[2]).begins_with("DetailFine"): continue
