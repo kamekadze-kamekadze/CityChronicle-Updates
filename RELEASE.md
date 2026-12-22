@@ -68,3 +68,8 @@ python tools/sign_release_manifest_049.py --apk CityChronicle.apk --version VERS
 подписанный манифест и резервный GitHub Contents endpoint; старый канал —
 резерв на случай отсутствия нового манифеста.
 Не передавать ключи в GitHub; не использовать старый release.ps1 для code >=79.
+
+
+## Основной способ после 0.4.9.1 — GitHub Actions
+
+Использовать [автоматический регламент](docs/AUTOMATED-ANDROID-RELEASE.md): после проверки кандидата изменить `.github/citychronicle-release-request.json` в main через GitHub-коннектор. `mode: release` требует точный проверенный commit SHA и новый code. `mode: verify` не публикует. CI собирает, подписывает исходным сертификатом, проверяет Release и старый загрузчик, обновляет только `update-v2.json` и main после контрольной доставки. Старый `update.json` и `CityChronicle.apk` остаются мостом code 78. Не запрашивать повторный GitHub device code для обычной публикации. Старые ручные инструкции ниже сохранены как исторический резерв; использовать их только при подтверждённом сбое автоматического процесса.
