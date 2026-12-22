@@ -104,7 +104,7 @@ func _join() -> void:
 func finish() -> void:
 	if _thread != null:
 		_join()
-	
+
 func clear() -> Error:
 	if _thread != null: return ERR_BUSY
 	if _dir.is_empty(): return ERR_UNCONFIGURED
