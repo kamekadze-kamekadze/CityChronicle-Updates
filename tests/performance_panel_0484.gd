@@ -33,8 +33,9 @@ class Fixture extends Node:
 	func share_html_report() -> bool:
 		shared_path = str(status.path)
 		return true
-	func clear_history():
+	func clear_history() -> bool:
 		cleared = true
+		return true
 	func start_duration(minutes: int) -> bool:
 		run_minutes = minutes
 		return true

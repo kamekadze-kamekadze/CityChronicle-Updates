@@ -122,6 +122,7 @@ var report_history_button: Button
 var _report_revision := ""
 var _report_message := ""
 var _report_duration_result := ""
+const ANDROID_CHAT_FILE_LIMIT := 5 * 1024 * 1024
 var timing_label := Label.new()
 var source_label := Label.new()
 var stop_button: Button
@@ -551,7 +552,7 @@ func _refresh_sessions():
 			if not row is Dictionary: continue
 			var id := str(row.get("session_id", ""))
 			if id.is_empty() or id in _report_session_ids: continue
-			var title := "Последний замер по таймеру" if id == "timed" else ("Последний завершённый сеанс" if completed == 0 else "Сеанс из истории")
+			var title := "Последний замер по таймеру" if id == "timed" else ("Последний завершённый/восстановленный сеанс" if completed == 0 else "Сеанс из истории")
 			if id != "timed": completed += 1
 			var date := str(row.get("started_at", "")).replace("T", " ").trim_suffix("Z")
 			session_picker.add_item("%s · %s" % [title, date] if not date.is_empty() else title)
@@ -589,7 +590,7 @@ func _refresh_report_status():
 	elif not path.is_empty():
 		text = "Внутренняя копия отчёта больше недоступна."
 	if report_meta.text != text: report_meta.text = text
-	var revision := "%s|%s|%s|%s" % [path, saved, location, ready]
+	var revision := "%s|%s|%s|%s|%s" % [path, saved, location, ready, busy]
 	if revision != _report_revision:
 		_report_revision = revision
 		if history_box.visible: _refresh_history()
@@ -597,6 +598,8 @@ func _refresh_report_status():
 func _refresh_history():
 	if not is_instance_valid(monitor): return
 	var rows: Array = monitor.report_history() if monitor.has_method("report_history") else []
+	var state: Dictionary = monitor.report_status() if monitor.has_method("report_status") else {}
+	var busy := bool(state.get("busy", false))
 	for child in history_box.get_children():
 		if child == history_label: continue
 		history_box.remove_child(child)
@@ -614,7 +617,7 @@ func _refresh_history():
 		var button := _button(history_box, label, _select_html.bind(path))
 		button.add_theme_font_size_override("font_size", 12)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.disabled = not available
+		button.disabled = busy or not available
 
 func _toggle_report_history():
 	history_box.visible = not history_box.visible
@@ -631,20 +634,21 @@ func _select_html(path: String):
 
 func _generate_html():
 	if session_picker.selected < 0 or session_picker.selected >= _report_session_ids.size(): return
-	if monitor.has_method("request_html_report") and monitor.request_html_report(_report_session_ids[session_picker.selected]):
-		_refresh_report_status()
-		if _report_message.is_empty(): status_label.text = "Формируется HTML-отчёт…"
-	else:
-		_refresh_report_status()
-		if _report_message.is_empty(): status_label.text = "Не удалось начать формирование отчёта."
+	var previous := _report_message
+	var accepted: bool = monitor.has_method("request_html_report") and monitor.request_html_report(_report_session_ids[session_picker.selected])
+	_refresh_report_status()
+	if _report_message.is_empty() or _report_message == previous:
+		status_label.text = "Формируется HTML-отчёт…" if accepted else "Не удалось начать формирование. Проверьте доступность выбранного сеанса."
 
 func _save_html():
-	if monitor.has_method("request_save_report") and monitor.request_save_report():
-		_refresh_report_status()
-		if _report_message.is_empty(): status_label.text = "Сохранение отчёта…"
-	else:
-		_refresh_report_status()
-		if _report_message.is_empty(): status_label.text = "Не удалось начать сохранение отчёта."
+	var previous := _report_message
+	var accepted: bool = monitor.has_method("request_save_report") and monitor.request_save_report()
+	_refresh_report_status()
+	var state: Dictionary = monitor.report_status() if monitor.has_method("report_status") else {}
+	if accepted and bool(state.get("saved", false)) and not bool(state.get("busy", false)):
+		status_label.text = "Отчёт уже сохранён: " + str(state.get("location", ""))
+	elif _report_message.is_empty() or _report_message == previous:
+		status_label.text = "Сохранение отчёта…" if accepted else "Не удалось начать сохранение отчёта."
 
 func _open_html():
 	if monitor.has_method("open_html_report") and monitor.open_html_report():
@@ -664,11 +668,14 @@ func _clear():
 	if not pending_clear:
 		pending_clear = true
 		clear_button.text = "Подтвердить очистку"
-		status_label.text = "Удалится только история производительности. Мир и сохранения останутся."
+		status_label.text = "Удалится только внутренняя история диагностики. Мир, игровые сохранения и файлы в «Загрузках» останутся."
 		return
-	monitor.clear_history()
+	var cleared: bool = monitor.clear_history()
 	pending_clear = false
 	clear_button.text = "Очистить статистику"
+	if not cleared:
+		status_label.text = "Не удалось очистить историю диагностики. Повторите позже."
+		return
 	_refresh_sessions()
 	_refresh_report_status()
 	if history_box.visible: _refresh_history()
