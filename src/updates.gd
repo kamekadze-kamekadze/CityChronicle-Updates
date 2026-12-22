@@ -6,6 +6,9 @@ const BASE = "https://raw.githubusercontent.com/kamekadze-kamekadze/CityChronicl
 const CODE = 78
 const VERSION = "0.4.9"
 const APK = "user://CityChronicle-update.apk"
+const APK_PART = APK + ".part"
+const RELEASE_BASE = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/releases/download/v"
+const MAX_APK_BYTES = 2147483647
 var report = Label.new()
 var action = Button.new()
 var manual = Button.new()
@@ -37,7 +40,15 @@ func pressed():
 	else: install()
 
 func valid_file():
-	return FileAccess.file_exists(APK) and FileAccess.get_sha256(APK) == meta.sha256
+	return valid_download(APK)
+
+func valid_download(path: String) -> bool:
+	if meta.is_empty() or not FileAccess.file_exists(path): return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null: return false
+	var length := file.get_length()
+	file.close()
+	return length == int(meta.size) and FileAccess.get_sha256(path) == meta.sha256
 
 func parse_release(body):
 	var outer = JSON.parse_string(body.get_string_from_utf8())
@@ -47,7 +58,21 @@ func parse_release(body):
 	if not Crypto.new().verify(HashingContext.HASH_SHA256, outer.message.sha256_buffer(), Marshalls.base64_to_raw(outer.signature), public_key): return {}
 	var d = JSON.parse_string(outer.message)
 	if not d is Dictionary or not d.has_all(["version", "code", "size", "sha256"]): return {}
-	if d.size <= 0 or d.size > 268435456 or d.sha256.length() != 64: return {}
+	return validate_manifest(d)
+
+func validate_manifest(d: Dictionary) -> Dictionary:
+	if not d.has_all(["version", "code", "size", "sha256"]): return {}
+	if not d.version is String or not d.sha256 is String: return {}
+	if not (d.code is int or d.code is float) or not (d.size is int or d.size is float): return {}
+	if d.code <= 0 or d.code != floor(d.code) or d.size != floor(d.size): return {}
+	var route = d.get("delivery", "raw")
+	if route not in ["raw", "github_release"]: return {}
+	if d.size <= 0 or d.size > (MAX_APK_BYTES if route == "github_release" else 104857600): return {}
+	var version_pattern := RegEx.new()
+	version_pattern.compile("^[0-9]+(\\.[0-9]+){2,3}$")
+	var hash_pattern := RegEx.new()
+	hash_pattern.compile("^[a-f0-9]{64}$")
+	if version_pattern.search(d.version) == null or hash_pattern.search(d.sha256) == null: return {}
 	return d
 
 func finish(note, caption = "Проверить обновления"):
@@ -57,6 +82,8 @@ func finish(note, caption = "Проверить обновления"):
 	busy = false
 
 func download_url():
+	if meta.get("delivery", "raw") == "github_release":
+		return RELEASE_BASE + str(meta.version) + "/CityChronicle.apk"
 	return source + "CityChronicle.apk?sha256=" + str(meta.get("sha256", ""))
 
 func read_version(url):
@@ -96,16 +123,20 @@ func check():
 	report.text = "Доступна версия " + meta.version
 	if not valid_file():
 		transfer.body_size_limit = int(meta.size)
-		transfer.timeout = 240
-		transfer.download_file = APK
+		transfer.timeout = maxf(240.0, float(meta.size) / 131072.0)
+		transfer.download_file = APK_PART
 		var downloaded = false
-		for url in [download_url(), source + "CityChronicle.apk?t=" + stamp]:
+		var alternate: String = download_url() + ("?t=" + stamp if meta.get("delivery", "raw") == "github_release" else "&t=" + stamp)
+		for url in [download_url(), alternate]:
+			if FileAccess.file_exists(APK_PART): DirAccess.remove_absolute(APK_PART)
 			if transfer.request(url) != OK: continue
 			var result = await transfer.request_completed
-			if result[0] == HTTPRequest.RESULT_SUCCESS and result[1] == 200 and valid_file():
-				downloaded = true
-				break
+			if result[0] == HTTPRequest.RESULT_SUCCESS and result[1] == 200 and valid_download(APK_PART):
+				if DirAccess.rename_absolute(APK_PART, APK) == OK and valid_file():
+					downloaded = true
+					break
 		if not downloaded:
+			if FileAccess.file_exists(APK_PART): DirAccess.remove_absolute(APK_PART)
 			manual.show()
 			finish("Доступна " + meta.version + " • Ошибка загрузки APK", "Повторить загрузку")
 			return
@@ -113,7 +144,7 @@ func check():
 	finish("Обновление " + meta.version + " загружено", "Установить обновление")
 
 func _process(_dt):
-	if busy and transfer.download_file == APK and not meta.is_empty():
+	if busy and transfer.download_file == APK_PART and not meta.is_empty():
 		action.text = "Загрузка • %d %%" % int(100 * transfer.get_downloaded_bytes() / meta.size)
 
 func install():

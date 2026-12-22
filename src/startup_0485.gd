@@ -2,8 +2,11 @@ extends Control
 ## Does not preload the world or reference any of its classes. Keep the launch UI
 ## alive while the engine reads and compiles reachable resources on its loader.
 const Telemetry = preload("res://perf/performance_monitor.gd")
+const GraphicsPack = preload("res://graphics_pack_049.gd")
 const WORLD := "res://main.tscn"
 var label: Label
+var pack: Node
+var retry: Button
 var progress: Array = []
 var shown := -1
 var requested := false
@@ -23,6 +26,25 @@ func _ready() -> void:
 	label.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	label.text = "Загрузка города…"
 	await get_tree().process_frame
+	pack = GraphicsPack.new()
+	add_child(pack)
+	await _prepare_graphics()
+
+func _prepare_graphics() -> void:
+	if is_instance_valid(retry): retry.hide()
+	if not await pack.ensure_ready(label):
+		label.text = pack.last_error + "\n\n"
+		if not is_instance_valid(retry):
+			retry = Button.new()
+			retry.text = "Повторить загрузку"
+			add_child(retry)
+			retry.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+			retry.position -= Vector2(100, 90)
+			retry.custom_minimum_size = Vector2(200, 54)
+			retry.pressed.connect(_prepare_graphics)
+		retry.show()
+		return
+	label.text = "Загрузка города…"
 	Telemetry.marker(&"load_resources")
 	started_usec = Time.get_ticks_usec()
 	resource_job.requests += 1
