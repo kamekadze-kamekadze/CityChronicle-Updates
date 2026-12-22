@@ -158,6 +158,8 @@ var _manual_histogram
 var _manual_points: Array[Dictionary] = []
 var _manual_started_at := ""
 var _manual_interval := 0.0
+var _build_identity: Dictionary = {}
+var _production_features: Dictionary = {}
 
 func _ready() -> void:
 	disabled = "--performance-off" in OS.get_cmdline_user_args()
@@ -179,6 +181,11 @@ func _ready() -> void:
 	_recent.resize(HISTORY_SIZE)
 	_apply_context(_context)
 	_device = Bench.device()
+	if FileAccess.file_exists("res://build_identity.json"):
+		var identity = JSON.parse_string(FileAccess.get_file_as_string("res://build_identity.json"))
+		if identity is Dictionary and identity.get("version") == VERSION and int(identity.get("version_code",-1)) == VERSION_CODE:
+			_build_identity = identity
+	_production_features = {"engine":str(Engine.get_version_info().get("string","")), "production_graphics":OS.has_feature("city_graphics_049_candidate"),"graphics_cli": "--city-graphics-candidate-049" in OS.get_cmdline_user_args(), "android_runtime":OS.get_name() == "Android", "hardware_attested":false}
 	_device.erase("thermal")
 	_set_viewport(_root_view)
 	_report_service = load("res://perf/report_service_0486.gd").new()
@@ -454,7 +461,7 @@ func _poll(now: int) -> void:
 		"physics_ms":Android.positive_or_null(1000.0 * Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)),
 		"scope_us":scopes,"markers":markers}
 	_frame_interval_peak = 0.0
-	for k in ["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
+	for k in ["presentation_goal_hits","presentation_goal_misses","presentation_goal_entries","legacy_models_retired","legacy_glow_retired","npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"]:
 		point[k] = ctx.get(k)
 	if ctx.get("adaptive_render") is Dictionary:
 		var adaptation: Dictionary = ctx.adaptive_render
@@ -672,8 +679,12 @@ func report() -> Dictionary:
 		"thresholds_ms":Detector.THRESHOLDS,"threshold_counts":Array(_thresholds),
 		"series_stride":_series_stride,"series_resolution_sec":_series_stride*float(POLL_USEC)/1000000.0,"pending_event_windows":_pending_events.size() + (0 if _event.is_empty() else 1),
 		"observer_mean_us":float(_observer_total)/maxi(1,_observer_samples),"observer_max_us":_observer_max,
-		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":OS.get_name() == "Android" and not _headless}
+		"checkpoint_snapshot_ms":_last_checkpoint_ms,"physical_android":null if OS.get_name() == "Android" and not _headless else false}
 	var scene: Node = get_tree().current_scene if is_inside_tree() else null
+	output.build_identity = _build_identity.duplicate()
+	output.production_features = _production_features.duplicate()
+	if is_instance_valid(scene) and scene.has_method("performance_feature_state"):
+		output.production_features.merge(scene.performance_feature_state(),true)
 	if is_instance_valid(scene) and scene.has_method("performance_benchmark_report"):
 		var result: Dictionary = scene.performance_benchmark_report()
 		if not result.is_empty(): output.benchmark = result
