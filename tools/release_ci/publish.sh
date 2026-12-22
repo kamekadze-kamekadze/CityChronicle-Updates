@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Separate trusted main-only job, no signing secrets. Never execute new candidate code.
 set -euo pipefail
+export ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
 trusted="$(realpath "$1")"; signed="$(realpath "$2")"
 cd "$trusted"; repo="kamekadze-kamekadze/CityChronicle-Updates"
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == "$repo" ]]

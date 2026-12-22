@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # This job runs only trusted main scripts, never candidate executables.
 set -euo pipefail
+export ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
 umask 077
 trusted="$(realpath "$1")"; unsigned="$(realpath "$2")"; out="$(realpath -m "$3")"; mkdir -p "$out"
 req="$(python "$trusted/tools/release_ci/request.py" "$trusted/.github/citychronicle-release-request.json")"
