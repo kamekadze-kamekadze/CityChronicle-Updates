@@ -169,6 +169,8 @@ var time = 0.0
 func box(parent, x, y, z, w, h, d, c, round_shape = false):
 	return game.block(parent, Vector3(x, y, z), Vector3(w, h, d), c, round_shape)
 
+const CityArt = preload("res://city_art_049.gd")
+const Surfaces = preload("res://surface_library_048.gd")
 const StaticVisuals = preload("res://static_visual_batch.gd")
 var street_decor := []
 
@@ -178,8 +180,8 @@ func build(g):
 		var citizen = g.person(R.CAST[i][0], R.look(i), R.style(i), R.age(i))
 		walkers.append(citizen)
 	var start: int = g.get_child_count()
-	box(g, 0, - 0.045, 18.5, 60, 0.08, 15, "b8b29f")
-	box(g, 0, - 0.035, 13, 60, 0.09, 3.3, "eddbb8")
+	g.block(g, Vector3(0,-0.045,18.5),Vector3(60,.08,15),"b8b29f",false,Surfaces.surface("stone",Color("b7b0a4"),"concrete"))
+	g.block(g,Vector3(0,-.035,13),Vector3(60,.09,3.3),"eddbb8",false,Surfaces.surface("concrete",Color("c7bcaa"),"concrete"))
 	box(g, 0, 0.018, 11.25, 60, 0.065, 0.4, "ffebd8")
 	for side in [-1, 1]:
 		box(g, side * 20, - 0.06, 1, 17, 0.1, 10.5, "cdbfa9")
@@ -194,7 +196,7 @@ func build(g):
 		for i in range(3):
 			var x = side * (14.5 + i * 6)
 			var height = 5 + (i % 2) * 3
-			box(g, x, height / 2, -7.75, 5.75, height, 5, ["976453", "a99484", "748c93"][i])
+			g.block(g,Vector3(x,height/2,-7.75),Vector3(5.75,height,5),"a99484",false,Surfaces.surface("brick",Color(["ab8e7b","b3a798","9aaba7"][i])))
 			box(g, x, height, -7.75, 6, 0.36, 5.2, "494955")
 			for j in range(3):
 				for level in range(2):
@@ -263,6 +265,7 @@ func build(g):
 				box(car, - 0.93, 1.32, 0, 0.73, 0.1, 1.22, c)
 		for x in [ - 0.89, 0.89]:
 			box(car, x, 0.33, 0, 0.33, 1.49, 0.33, "b9c5c4", true).rotation.x = PI / 2
+		CityArt.vehicle(car,bus,car.has_meta("taxi"),Color(c))
 		car.rotation.y = PI if i % 2 else 0
 		car.position = Vector3(i * 18 - 83, 0, 7.65 if i % 2 else 9.8)
 		cars.append(car)
@@ -290,18 +293,22 @@ func park():
 		var x = sin(i * 2.4) * 2.8
 		water.append(box(game, x, 0.165, 19 + cos(i * 2.4) * 1.75, 0.51, 0.012, 0.073, "a8dbde"))
 	for x in [-5.6, 5.6]:
-		box(game, x, 0.53, 16, 0.78, 0.15, 2.25, "aa5b35")
-		box(game, x + sign(x) * 0.32, 0.87, 16, 0.13, 0.66, 2.25, "af6743")
-		for z in [15.25, 16.75]: box(game, x, 0.26, z, 0.65, 0.49, 0.16, "323e40")
+		box(game, x, 0.53, 16, 0.78, 0.15, 2.25, "aa5b35").set_meta("city_bench_legacy",true)
+		game.city_benches.append([Vector3(x,0,16), -sign(x)*PI/2])
+		box(game, x + sign(x) * 0.32, 0.87, 16, 0.13, 0.66, 2.25, "af6743").set_meta("city_bench_legacy",true)
+		for z in [15.25, 16.75]: box(game, x, 0.26, z, 0.65, 0.49, 0.16, "323e40").set_meta("city_bench_legacy",true)
 	var park_leaves := SphereMesh.new()
 	park_leaves.radial_segments = 10
 	park_leaves.rings = 5
 	for v in City.TREES:
-		box(game, v.x, 1, v.y, 0.32, 2, 0.32, "704d3c", true)
+		var trunk = box(game, v.x, 1, v.y, 0.32, 2, 0.32, "704d3c", true)
+		trunk.set_meta("city_tree_legacy",true)
+		game.city_trees.append(Vector3(v.x,0,v.y))
 		for i in range(3):
 			var leaf = box(game, v.x + sin(i * 2.1) * 0.54, 2.25 + i * 0.47, v.y + cos(i * 2.1) * 0.42, 1.9, 1.9, 1.9, ["376950", "548546", "84ad4e"][i])
 			leaf.mesh = park_leaves
 			leaf.set_meta("distant_decor", true)
+			leaf.set_meta("city_tree_legacy",true)
 			leaf.scale.y = 1.02
 	for i in range(14):
 		var x = -3.3 + i * 0.5
@@ -330,7 +337,7 @@ func shop(id):
 	box(root, 0, 1.24, 1.62, 5.6, 0.12, 0.85, "fff5e2")
 	for s in [-1, 1]:
 		box(root, s * 4, 1.3, 0, 0.21, 2.6, 6, "e5d6bf")
-		box(facade, s * 2.55, 1.55, -3, 3, 3, 0.26, "ebdcc9")
+		game.block(facade,Vector3(s*2.55,1.55,-3),Vector3(3,3,.26),"ebdcc9",false,Surfaces.surface("plaster",Color("dfd4c5"),"plaster"))
 		box(facade, s * 2.55, 1.6, -3.02, 2.32, 1.87, 0.35, "5e8ca6")
 		box(facade, s * 2.55, 1.6, -3, 0.12, 1.87, 0.42, "f3e9ca")
 		box(root, s * 3.33, 0.93, 0.72, 0.77, 1.68, 3.5, "b18962")

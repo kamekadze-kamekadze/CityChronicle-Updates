@@ -18,6 +18,7 @@ var sign_label
 
 var clock = -1
 var street_decor := []
+const CityArt = preload("res://city_art_049.gd")
 const SkyLight = preload("res://visual_lighting_048.gd")
 const Surfaces = preload("res://surface_library_048.gd")
 const StaticVisuals = preload("res://static_visual_batch.gd")
@@ -60,7 +61,7 @@ func build(g):
 		if x > 0:
 			for level in range(1, 5):
 				var y = 3.1 + level * 3 - 1.5
-				b.call(roof, Vector3(x, y, -2), Vector3(8, 2.99, 6), ["68959c", "76a3a4"][level % 2])
+				b.call(roof, Vector3(x, y, -2), Vector3(8, 2.99, 6), ["68959c", "76a3a4"][level % 2], false, Surfaces.surface("plaster",Color("b3a698"),"plaster"))
 				b.call(roof, Vector3(x, y + 1.49, -2), Vector3(8.28, 0.16, 6.28), "f8e8cf")
 				for face in [-1, 1]:
 					for dx in [-2.6, 0, 2.6]:
@@ -170,6 +171,16 @@ func build(g):
 	rain.color = Color("b4d5ed")
 	rain.emitting = false
 	g.add_child(rain)
+
+func add_city_art():
+	if roofs.has("home"):
+		var model := CityArt.house(roofs.home)
+		if model:
+			for node in model.get_children():
+				if node is MeshInstance3D:
+					for i in node.mesh.get_surface_count():
+						var mat = node.get_surface_override_material(i)
+						if mat and str(mat.resource_name)=="lightglass": glow.append(mat)
 
 func bake_scenery(g):
 	StaticVisuals.bake(g, street_decor, glow, 16.0)

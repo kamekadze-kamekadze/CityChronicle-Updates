@@ -703,6 +703,9 @@ static func basic_use(p, key, prices):
 	return ITEMS[key][2] + " • готово"
 
 static func model(f, k, x, z, lit):
+	if style(k) == 0 and base(k) in ["bed","sofa"]:
+		var dims := Vector3(3.0,1.58,2.75) if base(k)=="bed" else Vector3(3.3,1.47,1.48)
+		if preload("res://city_art_049.gd").furniture(f.stage,base(k),dims): return
 	if base(k) in Dream.KEYS:
 		Dream.draw(f, base(k), style(k), SIZES[base(k)], lit)
 		return

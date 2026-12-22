@@ -1,6 +1,6 @@
 extends VBoxContainer
 const Graphics = preload("res://graphics_settings.gd")
-const MODES = ["minimum", "low", "medium", "high", "ultra", "custom"]
+const MODES = ["minimum", "low", "medium", "high", "ultra", "extreme", "custom"]
 var settings: Graphics
 var preset := OptionButton.new()
 var details := VBoxContainer.new()
@@ -12,7 +12,7 @@ var measurement := Button.new()
 
 func build(profile: Graphics):
 	settings = profile
-	for title in ["Минимальный", "Низкий", "Средний", "Высокий", "Ультра", "Пользовательский"]: preset.add_item(title)
+	for title in ["Минимальный", "Низкий", "Средний", "Высокий", "Ультра", "Экстремальный", "Пользовательский"]: preset.add_item(title)
 	preset.custom_minimum_size.y = 46
 	add_child(preset)
 	preset.item_selected.connect(func(i): settings.choose(MODES[i]))
@@ -66,7 +66,7 @@ func sync():
 	scroll.visible = settings.mode == "custom"
 	for key in fields:
 		fields[key].select(options[key].find(settings.effective_fps() if key == "fps" else settings.values[key]))
-	feedback.text = "Не удалось записать настройки." if settings.last_error != OK else ""
+	feedback.text = "Не удалось записать настройки." if settings.last_error != OK else ("Экстремальный: повышенная нагрузка на память и GPU." if settings.mode == "extreme" else "")
 
 func estimate():
 	measurement.disabled = true

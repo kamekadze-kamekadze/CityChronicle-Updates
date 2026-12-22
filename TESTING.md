@@ -202,3 +202,6 @@ Godot 4.7.2 / Linux: `bash tests/run_044.sh /path/to/godot`, 32 набора PAS
 
 ## 0.4.8.6
 Использовать изолированный XDG_DATA_HOME и точный Godot 4.7.2: universal_report_0486.gd, report_service_0486.gd, report_workflow_0486.gd, android_report_storage_0486.gd, performance_panel_0484.gd, telemetry_events_0485.gd, performance_reports_0484.gd, perf_core_0484.gd, save_compat_0486.gd. Генератор тестируется на синтетических рядах 10–3600 с, стрессовый worker — 128 окон по 42 записи; сохранение/чтение Android остаётся физической проверкой. Подробности в docs/PERFORMANCE-UNIVERSAL-0486.md.
+
+### 0.4.9
+Изолированные тесты: `tests/city_art_049.gd`, `tests/capture_city_049.gd`, обновлённый `tests/performance_panel_0484.gd`. Использовать отдельный XDG_DATA_HOME (никогда реальный мир владельца), физическую приёмку отличать от программных кадров. Независимое ревью: проверка старых маршрутов, внешних материалов, колёс, высот мебели, прозрачности, Android-хранилища.

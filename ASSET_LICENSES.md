@@ -27,3 +27,7 @@ GLB в src/assets/characters созданы для CityChronicle оригина�
 - Архитектура, новая мягкая мебель, оборудование кафе и растительность: оригинальные производные CityChronicle, генераторы Blender в `tools/`; [реестр архитектуры](docs/BENCHMARK-ARCHITECTURE-0483.md).
 - Новые кузова и салоны такси и автобуса: оригинальная геометрия CityChronicle из Blender, не сканы и не коммерческий импорт. [Реестр транспорта](docs/VEHICLES-0483.md).
 - Персонаж: производная базовых данных MakeHuman CC0, оригинальная геометрия волос, кистей, одежды и материалов проекта. Ссылки и пункты воспроизведения — в документации к модели.
+
+## 0.4.9 main-world derivatives
+- `src/assets/city_049/{house_upper,tree,bed,sofa,bench,espresso,taxi,bus}.glb`: original project-owned lab geometry/tools, adapted with Blender 4.3.2 by `tools/city_assets_049.py`. Same rights for modification and distribution as original `src/benchmark/architecture_assets/README.md` and the 0.4.8.3 vehicle assets. No third-party models or paid tools.
+- Material maps reused from `src/benchmark/architecture_assets` and `architecture482_assets`: original generated maps; no new downloaded external textures. Inventory in `src/assets/city_049/geometry.json`.

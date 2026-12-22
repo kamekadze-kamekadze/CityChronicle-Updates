@@ -2,6 +2,7 @@ extends RefCounted
 ## Street-scale shell from public building silhouettes only. Private
 ## partitions, furniture and stair coordinates are not drawn outdoors.
 const Lots = preload("res://lots.gd")
+const Surfaces049 = preload("res://surface_library_048.gd")
 const SX := 0.53
 const SZ := 0.64
 const HEIGHT := 2.65
@@ -177,7 +178,10 @@ static func material(key: String) -> StandardMaterial3D:
 	return palette[key]
 
 static func facade_material(style: String, house_color: String) -> StandardMaterial3D:
-	return material(house_color if not FACADE_TINT.has(style) else str(FACADE_TINT[style]) + ":" + style)
+	if style == "facade_mixed": return material(str(FACADE_TINT[style]) + ":" + style)
+	var key: String = {"facade_brick":"brick","facade_wood":"wood","facade_plaster":"plaster","facade_stone":"concrete","facade_mixed":"plaster"}.get(style,"")
+	if key.is_empty(): return material(house_color)
+	return Surfaces049.surface(key,Color(FACADE_TINT[style]),key)
 
 static func update_facade(shell: Node3D, style: String, house_color: String) -> bool:
 	if shell.get_meta("facade_style", "") == style: return false

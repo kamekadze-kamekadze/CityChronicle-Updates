@@ -113,6 +113,9 @@ var domestic = preload("res://domestic.gd").new()
 var apartment = []
 var tutorial = true
 const StaticVisuals = preload("res://static_visual_batch.gd")
+const CityArt = preload("res://city_art_049.gd")
+var city_trees: Array = []
+var city_benches: Array = []
 const SkyLight = preload("res://visual_lighting_048.gd")
 const Surfaces = preload("res://surface_library_048.gd")
 const RenderScale = preload("res://render_scale_048.gd")
@@ -299,11 +302,14 @@ func street():
 	street_leaves.radial_segments = 9
 	street_leaves.rings = 5
 	for x in [-12, -9, -3, 3, 9, 12]:
-		block(self, Vector3(x, 1, 5), Vector3(0.3, 2, 0.3), "795539")
+		var trunk = block(self, Vector3(x, 1, 5), Vector3(0.3, 2, 0.3), "795539")
+		trunk.set_meta("city_tree_legacy",true)
+		city_trees.append(Vector3(x,0,5))
 		for off in [Vector3( - 0.46, 2.3, 0.15), Vector3(0.5, 2.42, 0), Vector3(0, 3.06, 0)]:
 			var canopy = block(self, Vector3(x, 0, 5) + off, Vector3(1.82, 1.93, 1.72), "498252" if off.y < 3 else "6a994d")
 			canopy.mesh = street_leaves
 			canopy.set_meta("distant_decor", true)
+			canopy.set_meta("city_tree_legacy",true)
 			canopy.scale.y = 0.98
 	block(self, Vector3(0, 0.45, -2), Vector3(3, 0.9, 3), "fff5df", true)
 	block(self, Vector3(0, 0.91, -2), Vector3(2.7, 0.08, 2.7), "49aebd", true)
@@ -425,6 +431,12 @@ func _ready_profiled(staged := false):
 		await _boot_frame()
 	stage = Telemetry.span_start()
 	roads.index_scene(self)
+	for node in get_children():
+		if node.has_meta("city_tree_legacy") or node.has_meta("city_bench_legacy"): node.hide()
+	CityArt.trees(self,city_trees)
+	for bench in city_benches: CityArt.fitted(self,"bench",bench[0],Vector3(2.25,1.15,.78),bench[1])
+	district.add_city_art()
+	CityArt.fitted(self,"espresso",Vector3(-6.0,1.21,-2.70),Vector3(1.04,.63,.70))
 	Telemetry.span_end(&"navigation_initialize", stage)
 	if staged:
 		boot_progress.text = "Готовим отрисовку…  6/7"
@@ -967,7 +979,7 @@ func _process(dt):
 		for id in district.roofs:
 			var x = City.PLACES[id][1].x
 			var inside = actor.position.z >= -5.3 and actor.position.z < 1.85 and absf(actor.position.x - x) < 4.5
-			var cover = AABB(Vector3(x - 4.3, 2.92, -5.3), Vector3(8.6, 12.7 if id == "home" else 0.5, 6.8))
+			var cover = AABB(Vector3(x - 4.3, 2.92, -5.7 if id == "home" else -5.3), Vector3(8.6, 12.7 if id == "home" else 0.5, 7.6 if id == "home" else 6.8))
 			var obstructed = not cover.has_point(focus) and cover.intersects_segment(focus, camera.position)
 			district.roofs[id].visible = not inside and not obstructed
 		for id in boulevard.fronts:

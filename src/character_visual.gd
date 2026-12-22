@@ -78,6 +78,10 @@ static func tint(base: Material, color: Color, source_name: String) -> StandardM
 		if tinted_materials.size() >= MATERIAL_LIMIT: tinted_materials.erase(tinted_materials.keys().front())
 		var result := base.duplicate() as StandardMaterial3D
 		result.albedo_color = color
+		if source_name in ["CC_Skin","CC_Hair"]:
+			result.roughness = .78 if source_name=="CC_Skin" else .72
+			result.metallic_specular = .34 if source_name=="CC_Skin" else .42
+		if source_name in ["CC_Top","CC_Pants"]: result.roughness = .92
 		tinted_materials[key] = result
 	return tinted_materials[key] as StandardMaterial3D
 
