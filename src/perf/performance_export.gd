@@ -32,7 +32,7 @@ const DEVICE_KEYS := ["model", "device_model", "manufacturer", "os", "android", 
 const SUBSYSTEM_KEYS := ["npc_ai", "npc", "ai", "pathfinding", "npc_routes", "npc_animation", "economy", "needs", "physics", "animation",
 	"animations", "transport", "lighting", "resources", "resource_load", "loading", "spawn", "despawn", "object_create", "object_delete", "save",
 	"autosave", "ui", "network", "transition", "textures", "texture_load", "shader_compile", "shader", "telemetry_memory", "npc_visual", "world_load", "save_snapshot", "save_serialize", "save_compress", "save_checksum", "save_write", "save_flush", "save_atomic_replace", "save_backup", "save_validation", "save_main_thread_wait", "save_total", "resource_request", "resource_wait", "resource_ready", "scene_instantiate", "scene_attach", "world_restore", "npc_initialize", "npc_visual_create", "animation_initialize", "navigation_initialize", "shader_warmup", "scene_cleanup"]
-const JOB_KEYS := ["active", "queued", "coalesced", "errors", "completed", "cancelled", "job_elapsed_us", "wait_us", "main_thread_wait_us", "active_tasks", "queue_size", "loaded_bytes", "objects_created", "requests", "ready", "waiting", "loaded", "load_count", "budget_usec", "resource_count", "wait_usec", "elapsed_usec", "load_usec"]
+const JOB_KEYS := ["location_submitted", "location_completed", "location_errors", "location_prepare_us", "location_worker_us", "active", "queued", "coalesced", "errors", "completed", "cancelled", "job_elapsed_us", "wait_us", "main_thread_wait_us", "active_tasks", "queue_size", "loaded_bytes", "objects_created", "requests", "ready", "waiting", "loaded", "load_count", "budget_usec", "resource_count", "wait_usec", "elapsed_usec", "load_usec"]
 const MARKERS := ["save", "autosave", "load_world", "load_resources", "switch_location", "npc_visual_create", "thermal_change", "heavy_operation"]
 const MIME := {"json": "application/json", "csv": "text/csv", "html": "text/html", "txt": "text/plain", "zip": "application/zip"}
 const CHARTS := [
@@ -52,8 +52,8 @@ const METRIC_NAMES := {
 	"p50": "P50, мс", "p95": "P95, мс", "p99": "P99, мс", "p999": "P99.9, мс", "frame_ms": "Время кадра, мс",
 	"render_cpu_ms": "CPU Render Time, мс", "render_gpu_ms": "GPU Render Time, мс", "process_ms": "Process Time, мс",
 	"physics_ms": "Physics Process Time, мс", "draw_calls": "Draw Calls", "objects": "Объекты", "primitives": "Примитивы",
-	"npc_registry": "NPC в реестре", "npc_active": "Активные NPC", "npc_visible": "Видимые NPC", "npc_navigation": "NPC с навигацией",
-	"npc_animated": "NPC с анимацией", "npc_animation": "NPC с анимацией", "npc_simplified": "Упрощённые модели на экране",
+	"npc_registry": "NPC в реестре", "npc_active": "Активные NPC", "npc_visible": "Отображаемые NPC (до отсечения)", "npc_navigation": "NPC с навигацией",
+	"npc_animated": "NPC с анимацией", "npc_animation": "NPC с анимацией", "npc_simplified": "Упрощённые NPC (см. источник)",
 	"npc_home":"Дома", "npc_sleep":"Спят", "npc_work":"Работают", "npc_outside":"На улице или в пути",
 	"npc_nearby":"Кандидаты поблизости", "npc_pooled":"Риги в пуле", "npc_pending_visual":"Временные модели",
 	"npc_prewarm_failed":"Неудачные ключи подготовки", "npc_in_transport":"В транспорте (счётчик недоступен)",
@@ -322,8 +322,8 @@ static func _html_sections(report: Dictionary) -> String:
 		["physics_ms","TIME_PHYSICS_PROCESS","мс",1.0,"#a78bfa"], CHARTS[7], ["primitives","Примитивы","шт.",1.0,"#e2e8f0"], ["objects","Объекты","шт.",1.0,"#93c5fd"]], report)))
 	html.append(_section(6,"Оперативная память","<p class='dim'>PSS и RSS — разные показатели процесса; их не складывают с учётом GPU. На Android память CPU и GPU может быть общей.</p>" +
 		_charts(series, marks, elapsed, [CHARTS[4],["rss_bytes","Память процесса RSS","МиБ",MIB,"#c084fc"],CHARTS[5],["available_memory_bytes","Доступная системная память","МиБ",MIB,"#4ade80"]], report)))
-	html.append(_section(7,"NPC и искусственный интеллект",_details(_select(report.summary,["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"])) +
-		_charts(series,marks,elapsed,[CHARTS[6],["npc_visible","Видимые NPC","шт.",1.0,"#bef264"],["npc_outside","На улице или в пути","шт.",1.0,"#4ade80"],["npc_sleep","Спящие NPC","шт.",1.0,"#818cf8"],["npc_home","NPC дома","шт.",1.0,"#60a5fa"],
+	html.append(_section(7,"NPC и искусственный интеллект","<p class='dim'>До 0.4.9.2 упрощённые NPC считались как разность логического населения и детализированных ригов. С 0.4.9.2 это число фактически отправленных пакетных моделей, не включая спящих и невидимых жителей. Сравнивать эти два показателя напрямую нельзя.</p>" + _details(_select(report.summary,["npc_registry","npc_active","npc_visible","npc_navigation","npc_animated","npc_simplified","npc_home","npc_sleep","npc_work","npc_outside","npc_nearby","npc_pooled","npc_pending_visual","npc_prewarm_failed","npc_in_transport","npc_named_visible","npc_batched_visible"])) +
+		_charts(series,marks,elapsed,[CHARTS[6],["npc_visible","Отображаемые NPC (до отсечения)","шт.",1.0,"#bef264"],["npc_outside","На улице или в пути","шт.",1.0,"#4ade80"],["npc_sleep","Спящие NPC","шт.",1.0,"#818cf8"],["npc_home","NPC дома","шт.",1.0,"#60a5fa"],
 			["scope_us.npc_ai","AI NPC (накоплено за интервал)","мс",1000.0,"#eab308"],["scope_us.npc_visual","Визуализация NPC (накоплено за интервал)","мс",1000.0,"#f97316"]],report) +
 		_scope_table(ranked,["npc_ai","npc_visual","npc_visual_create","pathfinding","npc_initialize"])))
 	html.append(_section(8,"Транспорт",_charts(series,marks,elapsed,[["scope_us.transport","Транспорт (накоплено за интервал)","мс",1000.0,"#4ade80"]],report)+_scope_table(ranked,["transport"])))
