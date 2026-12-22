@@ -95,7 +95,6 @@ class Plot extends Control:
 			valid = true
 
 var config_path := "user://performance_ui.cfg"
-var last_export_path := ""
 var mode := "compact"
 var corner := 4
 var opacity := 0.9
@@ -112,6 +111,17 @@ var scrim := ColorRect.new()
 var status_label := Label.new()
 var history_label: Label
 var history_box := VBoxContainer.new()
+var session_picker := OptionButton.new()
+var _report_session_ids: Array[String] = []
+var report_meta := Label.new()
+var generate_button: Button
+var report_open_button: Button
+var report_save_button: Button
+var report_share_button: Button
+var report_history_button: Button
+var _report_revision := ""
+var _report_message := ""
+var _report_duration_result := ""
 var timing_label := Label.new()
 var source_label := Label.new()
 var stop_button: Button
@@ -406,6 +416,7 @@ func _build_settings():
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
+	_build_report_section(body)
 	body.add_child(_label("Сбор продолжается, даже если счётчик скрыт. Данные остаются на устройстве, пока вы сами не поделитесь отчётом."))
 	_picker(body,mode_picker,"Вид счётчика",["Скрытый","Компактный","Расширенный","Полная диагностика"],func(i): set_mode(MODES[i]))
 	_picker(body,corner_picker,"Положение",["Слева сверху","Справа сверху","Слева снизу","Справа снизу","По центру сверху"],set_corner)
@@ -437,23 +448,36 @@ func _build_settings():
 	source_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	source_label.add_theme_font_size_override("font_size",13)
 	body.add_child(source_label)
-	body.add_child(_label("Статистика производительности"))
-	history_label = _label("")
-	history_label.add_theme_font_size_override("font_size", 13)
-	body.add_child(history_label)
-	body.add_child(history_box)
-	_button(body,"Экспортировать отчёт (ZIP)",func(): export_format("zip"))
-	_button(body,"Экспортировать последний сеанс",_export_last)
-	_button(body,"Экспортировать все события",_export_events)
-	_button(body,"Краткий отчёт TXT",func(): export_format("txt"))
-	_button(body,"Копировать JSON",_copy_json)
-	_button(body,"Экспорт JSON",func(): export_format("json"))
-	_button(body,"Экспорт CSV",func(): export_format("csv"))
-	_button(body,"Создать HTML-отчёт",func(): export_format("html"))
-	_button(body,"Поделиться отчётом",_share)
 	clear_button = _button(body,"Очистить статистику",_clear)
+
+func _build_report_section(body: Container):
+	var title := _label("Отчёт о производительности")
+	title.add_theme_font_size_override("font_size", 19)
+	body.add_child(title)
+	body.add_child(_label("Один сеанс, один HTML. Графики и исходные данные открываются без интернета."))
+	session_picker.name = "PerformanceReportSession"
+	session_picker.fit_to_longest_item = false
+	session_picker.custom_minimum_size.y = 44
+	body.add_child(session_picker)
+	generate_button = _button(body,"Сформировать отчёт",_generate_html)
+	var actions := HFlowContainer.new()
+	body.add_child(actions)
+	report_open_button = _button(actions,"Открыть отчёт",_open_html)
+	report_save_button = _button(actions,"Сохранить на телефон",_save_html)
+	report_share_button = _button(actions,"Поделиться отчётом",_share_html)
+	report_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	report_meta.add_theme_font_size_override("font_size", 14)
+	body.add_child(report_meta)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(status_label)
+	report_history_button = _button(body,"История отчётов",_toggle_report_history)
+	history_label = _label("")
+	history_label.add_theme_font_size_override("font_size", 13)
+	history_box.add_child(history_label)
+	history_box.hide()
+	body.add_child(history_box)
+	if OS.get_name() == "Android":
+		body.add_child(_label("Ищите сохранённый HTML в «Загрузки» → CityChronicle → Reports. Если ChatGPT нет в меню отправки, прикрепите этот файл в чате."))
 
 func settings_open() -> bool:
 	return is_instance_valid(settings) and settings.visible
@@ -476,6 +500,7 @@ func _stop_duration():
 func _refresh_run():
 	if not is_instance_valid(monitor):
 		return
+	_refresh_report_status()
 	if monitor.has_method("duration_state"):
 		var state: Dictionary = monitor.duration_state()
 		var running := bool(state.get("running",false))
@@ -485,6 +510,9 @@ func _refresh_run():
 			timing_label.text = "Замер идёт: осталось %d:%02d." % [floori(seconds / 60.0), seconds % 60]
 		elif not str(state.get("result","")).is_empty():
 			timing_label.text = str(state.result)
+			if timing_label.text != _report_duration_result:
+				_report_duration_result = timing_label.text
+				_refresh_sessions()
 	var memory_sources := "PSS: %s · RSS: %s. GPU — учёт памяти рендерером, не отдельный объём VRAM." % [
 		str(last_data.get("pss_source")) if last_data.get("pss_source") != null else "н/д",
 		str(last_data.get("rss_source")) if last_data.get("rss_source") != null else "н/д",
@@ -495,7 +523,8 @@ func _refresh_run():
 func open_settings():
 	if not setup_done or photo_suppressed:
 		return
-	_refresh_history()
+	_refresh_sessions()
+	if history_box.visible: _refresh_history()
 	scrim.show()
 	settings.show()
 	_refresh_run()
@@ -508,56 +537,126 @@ func close_settings():
 	clear_button.text = "Очистить статистику"
 	status_label.text = ""
 
+func _refresh_sessions():
+	var previous := "current"
+	if session_picker.selected >= 0 and session_picker.selected < _report_session_ids.size():
+		previous = _report_session_ids[session_picker.selected]
+	session_picker.clear()
+	_report_session_ids.clear()
+	session_picker.add_item("Текущий сеанс")
+	_report_session_ids.append("current")
+	if is_instance_valid(monitor) and monitor.has_method("report_sessions"):
+		var completed := 0
+		for row in monitor.report_sessions():
+			if not row is Dictionary: continue
+			var id := str(row.get("session_id", ""))
+			if id.is_empty() or id in _report_session_ids: continue
+			var title := "Последний замер по таймеру" if id == "timed" else ("Последний завершённый сеанс" if completed == 0 else "Сеанс из истории")
+			if id != "timed": completed += 1
+			var date := str(row.get("started_at", "")).replace("T", " ").trim_suffix("Z")
+			session_picker.add_item("%s · %s" % [title, date] if not date.is_empty() else title)
+			_report_session_ids.append(id)
+	session_picker.select(maxi(0, _report_session_ids.find(previous)))
+
+func _refresh_report_status():
+	var state: Dictionary = monitor.report_status() if monitor.has_method("report_status") else {}
+	var busy := bool(state.get("busy", false))
+	var path := str(state.get("path", ""))
+	var ready := not path.is_empty() and bool(state.get("available", true))
+	generate_button.disabled = busy or not monitor.has_method("request_html_report")
+	generate_button.text = "Подождите…" if busy else "Сформировать отчёт"
+	report_open_button.disabled = busy or not ready
+	report_save_button.disabled = busy or not ready
+	report_share_button.disabled = busy or not ready
+	session_picker.disabled = busy
+	clear_button.disabled = busy
+	var message := str(state.get("message", ""))
+	if message != _report_message:
+		_report_message = message
+		status_label.text = message
+	var location := str(state.get("location", ""))
+	var saved := bool(state.get("saved", false))
+	var text := "Отчёт ещё не сформирован."
+	if ready:
+		text = "%s · %.1f КиБ
+Создан: %s · %.1f с · кадров: %s · событий: %s" % [
+			str(state.get("name", path.get_file())), float(state.get("bytes", 0)) / 1024.0,
+			str(state.get("created_at", "—")), float(state.get("duration_seconds", 0)),
+			_value(state, "frames", 0), _value(state, "events", 0)]
+		text += "
+Сохранён: " + location if saved and not location.is_empty() else "
+Готов в игре, но ещё не сохранён в «Загрузки»."
+	elif not path.is_empty():
+		text = "Внутренняя копия отчёта больше недоступна."
+	if report_meta.text != text: report_meta.text = text
+	var revision := "%s|%s|%s|%s" % [path, saved, location, ready]
+	if revision != _report_revision:
+		_report_revision = revision
+		if history_box.visible: _refresh_history()
+
 func _refresh_history():
-	var sessions: Array = monitor.history() if is_instance_valid(monitor) and monitor.has_method("history") else []
-	history_label.text = "Журнал пока пуст." if sessions.is_empty() else "Локальная история: %d сессий" % sessions.size()
+	if not is_instance_valid(monitor): return
+	var rows: Array = monitor.report_history() if monitor.has_method("report_history") else []
 	for child in history_box.get_children():
+		if child == history_label: continue
 		history_box.remove_child(child)
 		child.queue_free()
-	for entry in sessions:
-		if not entry is Dictionary:
-			continue
-		var summary_data: Dictionary = entry.get("summary",entry.get("stats",entry))
-		var title := "%s · %s · ср. %s FPS · 1%% Low %s · P95/P99 %s/%s мс" % [
-			str(entry.get("date",entry.get("started_at","—"))), str(entry.get("version","—")),
-			_value(summary_data,"mean_fps"),_value(summary_data,"low_1"),_value(summary_data,"p95"),_value(summary_data,"p99"),
-		]
-		title += "\n%.0f с · %s · просадок: %s · пик PSS: %s МиБ" % [float(entry.get("duration_seconds",0)),str(summary_data.get("profile","—")),str(entry.get("stutters","—")),_value(summary_data,"pss_peak_bytes",1,MIB)]
-		var row := _label(title)
-		row.add_theme_font_size_override("font_size", 12)
-		history_box.add_child(row)
+	history_label.text = "Сформированных отчётов пока нет." if rows.is_empty() else "Выберите отчёт, чтобы открыть его или отправить снова."
+	for row in rows:
+		if not row is Dictionary: continue
+		var path := str(row.get("path", ""))
+		var available := not path.is_empty() and bool(row.get("available", true))
+		var label := "%s · %s · %.0f с · %s FPS
+Фризов: %s · %.1f КиБ · %s" % [
+			str(row.get("version", "—")), str(row.get("created_at", "—")), float(row.get("duration_seconds", 0)),
+			_value(row, "mean_fps"), _value(row, "events", 0), float(row.get("bytes", 0)) / 1024.0,
+			"доступен" if available else "недоступен"]
+		var button := _button(history_box, label, _select_html.bind(path))
+		button.add_theme_font_size_override("font_size", 12)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.disabled = not available
 
-func _copy_json():
-	if not is_instance_valid(monitor) or not monitor.has_method("report_json"):
-		return
-	var payload: String = monitor.report_json()
-	if payload.is_empty() or not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
-		status_label.text = "Буфер обмена недоступен. Выберите экспорт JSON."
-		return
-	DisplayServer.clipboard_set(payload)
-	status_label.text = "JSON скопирован."
+func _toggle_report_history():
+	history_box.visible = not history_box.visible
+	report_history_button.text = "Скрыть историю отчётов" if history_box.visible else "История отчётов"
+	if history_box.visible: _refresh_history()
 
-func export_format(format: String):
-	if not is_instance_valid(monitor) or not monitor.has_method("export_report"):
-		return
-	_set_export(monitor.export_report(format))
+func _select_html(path: String):
+	if monitor.has_method("select_html_report") and monitor.select_html_report(path):
+		_refresh_report_status()
+		status_label.text = "Отчёт выбран. Его можно открыть, сохранить или отправить."
+	else:
+		status_label.text = "Этот отчёт недоступен."
+		_refresh_history()
 
-func _export_last():
-	if is_instance_valid(monitor) and monitor.has_method("export_last_report"):
-		_set_export(monitor.export_last_report("zip"))
+func _generate_html():
+	if session_picker.selected < 0 or session_picker.selected >= _report_session_ids.size(): return
+	if monitor.has_method("request_html_report") and monitor.request_html_report(_report_session_ids[session_picker.selected]):
+		_refresh_report_status()
+		if _report_message.is_empty(): status_label.text = "Формируется HTML-отчёт…"
+	else:
+		_refresh_report_status()
+		if _report_message.is_empty(): status_label.text = "Не удалось начать формирование отчёта."
 
-func _export_events():
-	if is_instance_valid(monitor) and monitor.has_method("export_event_report"):
-		_set_export(monitor.export_event_report())
+func _save_html():
+	if monitor.has_method("request_save_report") and monitor.request_save_report():
+		_refresh_report_status()
+		if _report_message.is_empty(): status_label.text = "Сохранение отчёта…"
+	else:
+		_refresh_report_status()
+		if _report_message.is_empty(): status_label.text = "Не удалось начать сохранение отчёта."
 
-func _set_export(path: String):
-	if not path.is_empty(): last_export_path = path
-	status_label.text = "Файл сохранён: " + path.get_file() + ". Отправить можно через «Поделиться отчётом»." if not path.is_empty() else "Файл не создан. Проверьте свободное место."
+func _open_html():
+	if monitor.has_method("open_html_report") and monitor.open_html_report():
+		status_label.text = "Отчёт передан приложению для просмотра."
+	else:
+		status_label.text = "Не удалось открыть отчёт. Попробуйте открыть сохранённый файл в «Загрузках»."
 
-func _share():
-	if not is_instance_valid(monitor) or not monitor.has_method("share_report"):
-		return
-	status_label.text = "Выберите приложение для отправки." if monitor.share_report(last_export_path) else "Меню отправки недоступно. Можно скопировать JSON."
+func _share_html():
+	if monitor.has_method("share_html_report") and monitor.share_html_report():
+		status_label.text = "Выберите приложение для отправки. Если ChatGPT нет в списке, прикрепите сохранённый HTML прямо в чате."
+	else:
+		status_label.text = "Меню отправки недоступно. Сохраните HTML и прикрепите файл вручную."
 
 func _clear():
 	if not is_instance_valid(monitor) or not monitor.has_method("clear_history"):
@@ -570,7 +669,9 @@ func _clear():
 	monitor.clear_history()
 	pending_clear = false
 	clear_button.text = "Очистить статистику"
-	_refresh_history()
+	_refresh_sessions()
+	_refresh_report_status()
+	if history_box.visible: _refresh_history()
 	status_label.text = "История производительности очищена."
 
 func _unhandled_input(event: InputEvent):

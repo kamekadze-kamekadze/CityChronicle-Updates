@@ -2,29 +2,39 @@ extends SceneTree
 
 class Fixture extends Node:
 	var cleared := false
-	var exported := ""
+	var requested := ""
+	var status := {}
+	var saved := false
+	var opened := false
 	var run_minutes := 0
 	var shared_path := ""
 	func graph_points(_seconds: int) -> Array:
 		return [{"t":1.0,"fps":60.0}, {"t":2.0,"fps":24.0,"stutter":true}]
 	func snapshot() -> Dictionary:
 		return {"fps":24, "target_fps":60, "p99":null, "location":"Город", "stutters":1}
-	func report_json() -> String:
-		return "{}"
-	func export_report(format: String) -> String:
-		exported = format
-		return "user://fixture." + format
-	func history() -> Array:
-		return [{"version":"0.4.8.4","mean_fps":58}]
+	func report_sessions() -> Array:
+		return [{"session_id":"current"},{"session_id":"previous","started_at":"2026-12-22T09:00:00","version":"0.4.8.5"},{"session_id":"older","started_at":"2026-12-21T09:00:00","version":"0.4.8.5"}]
+	func request_html_report(id: String) -> bool:
+		requested = id
+		status = {"busy":true}
+		return true
+	func report_status() -> Dictionary:
+		return status
+	func report_history() -> Array:
+		return [status] if status.has("path") else []
+	func select_html_report(path: String) -> bool:
+		return path == status.get("path")
+	func request_save_report() -> bool:
+		saved = true
+		return true
+	func open_html_report() -> bool:
+		opened = true
+		return true
+	func share_html_report() -> bool:
+		shared_path = str(status.path)
+		return true
 	func clear_history():
 		cleared = true
-	func share_report(path: String = "") -> bool:
-		shared_path = path
-		return true
-	func export_last_report(format: String) -> String:
-		return "user://previous." + format
-	func export_event_report() -> String:
-		return "user://events.json"
 	func start_duration(minutes: int) -> bool:
 		run_minutes = minutes
 		return true
@@ -97,14 +107,30 @@ func run():
 	root.add_child(restored)
 	restored.setup(fixture)
 	check(restored.mode == "hidden" and restored.corner == 2 and is_equal_approx(restored.opacity, 0.6), "configuration persisted")
-	restored.export_format("csv")
-	check(fixture.exported == "csv", "export delegates only to performance service")
-	restored._share()
-	check(fixture.shared_path == "user://fixture.csv", "shares exact file selected by owner")
-	restored._export_last()
-	check(restored.last_export_path == "user://previous.zip", "previous session exports ZIP")
-	restored._export_events()
-	check(restored.last_export_path == "user://events.json", "all events exports JSON")
+	restored.open_settings()
+	check(restored.session_picker.item_count == 3, "current, most recent complete and selected history are accessible")
+	restored.session_picker.select(2)
+	restored._generate_html()
+	check(fixture.requested == "older", "generate delegates selected session ID")
+	check(restored.generate_button.disabled and restored.report_save_button.disabled, "busy disables repeat generation and invalid save")
+	fixture.status = {"path":"user://fixture.html","name":"fixture.html","bytes":2048,"frames":387,"events":7,"created_at":"2026-12-22","duration_seconds":9.34,"version":"0.4.8.6","mean_fps":41.43,"saved":false}
+	restored._refresh_run()
+	check("fixture.html" in restored.report_meta.text and "387" in restored.report_meta.text and "7" in restored.report_meta.text, "filename, frames and events presented")
+	check(not restored.report_open_button.disabled and not restored.report_save_button.disabled, "ready HTML can be opened and saved")
+	check("не сохранён" in restored.report_meta.text, "private HTML isn't claimed as publicly saved")
+	restored._save_html()
+	check(fixture.saved, "public save is explicitly dispatched")
+	fixture.status.saved = true
+	fixture.status.location = "Загрузки → CityChronicle → Reports"
+	restored._refresh_run()
+	check("Reports" in restored.report_meta.text, "only confirmed public location shown")
+	restored._open_html()
+	restored._share_html()
+	check(fixture.opened and fixture.shared_path == "user://fixture.html", "opens and shares exact selected HTML")
+	restored._toggle_report_history()
+	check(restored.history_box.visible and restored.history_box.get_child_count() > 0, "history shows available report")
+	for node in restored.find_children("*","Button",true,false):
+		check(not ("JSON" in node.text or "ZIP" in node.text or "CSV" in node.text or "TXT" in node.text), "no old format action: " + node.text)
 	restored.set_photo_suppressed(true)
 	restored.set_mode("expanded")
 	check(not restored.details.visible, "clean photo hides all telemetry")
