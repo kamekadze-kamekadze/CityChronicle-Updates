@@ -1,0 +1,39 @@
+name: Android installer emulator QA
+on:
+  push:
+    branches: [codex/0495-installer-android-qa]
+permissions:
+  contents: read
+jobs:
+  real-android-installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare isolated Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          echo "EMULATOR_SDK=$sdk" >> "$GITHUB_ENV"
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n CityChronicleQA -k "system-images;android-35;google_apis;x86_64" --force
+          "$sdk/emulator/emulator" -avd CityChronicleQA -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$sdk/platform-tools/adb" wait-for-device
+          for i in {1..180}; do
+            if [[ "$("$sdk/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 2
+          done
+          tail -80 "$RUNNER_TEMP/emulator.log"; exit 1
+      - name: Actual Android update-button regression
+        run: bash tools/android_installer_qa/run.sh
+      - name: Diagnostics from disposable emulator
+        if: always()
+        run: |
+          test ! -f "$RUNNER_TEMP/installer-qa/logcat.txt" || grep -E 'INSTALL_QA|Godot|FATAL EXCEPTION|PackageInstaller|ActivityNotFoundException|SecurityException|FileProvider' "$RUNNER_TEMP/installer-qa/logcat.txt" | tail -150 || true
+          test ! -f "$RUNNER_TEMP/installer-qa/install.xml" || cat "$RUNNER_TEMP/installer-qa/install.xml"
