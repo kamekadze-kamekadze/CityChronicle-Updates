@@ -75,7 +75,7 @@ static func build_residential(floors: int) -> Node3D:
 			_omni(lamps,"EntryLight",Vector3(x,1.99,side*3.77),3.65,.96)
 	return n
 
-static func _instantiate(id: String, path: String = "") -> Node3D:
+static func _instantiate(id: String, path: String = "", texture_tier: int = 2, requested_size: int = 0) -> Node3D:
 	# The four architectural scenes are loaded only after entering the lab.
 	var packed := load(ASSETS + id + ".glb" if path.is_empty() else path) as PackedScene
 	if packed == null:
@@ -98,7 +98,7 @@ static func _instantiate(id: String, path: String = "") -> Node3D:
 			own.set_meta("initial_color", own.albedo_color)
 			if own.resource_name == "warm": emitter_surfaces.append(own)
 	stage.set_meta("fixture_materials", emitter_surfaces)
-	set_material_quality(stage, 2)
+	set_material_quality(stage, texture_tier, requested_size)
 	return stage
 
 static func set_material_quality(stage: Node3D, tier: int, requested_size: int = 0):
