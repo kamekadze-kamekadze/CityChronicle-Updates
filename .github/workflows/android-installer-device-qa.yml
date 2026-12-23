@@ -20,20 +20,33 @@ jobs:
           echo "EMULATOR_SDK=$sdk" >> "$GITHUB_ENV"
           test -c /dev/kvm
           sudo chmod 666 /dev/kvm
-          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
+          df -h
+          free -m
+          "$sdk/emulator/emulator" -accel-check || true
+          timeout 120 bash -c 'yes | "$1" --licenses' _ "$sdk/cmdline-tools/latest/bin/sdkmanager" >/dev/null || true
+          timeout 600 "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
           echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n CityChronicleQA -k "system-images;android-35;google_apis;x86_64" --force
-          "$sdk/emulator/emulator" -avd CityChronicleQA -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          "$sdk/platform-tools/adb" wait-for-device
+          "$sdk/emulator/emulator" -accel-check
+          "$sdk/emulator/emulator" -version
+          "$sdk/platform-tools/adb" start-server
+          nohup "$sdk/emulator/emulator" -avd CityChronicleQA -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -memory 3072 -cores 2 -accel on -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 < /dev/null &
+          emu_pid=$!
           for i in {1..180}; do
-            if [[ "$("$sdk/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              echo "Emulator exited before boot"; cat "$RUNNER_TEMP/emulator.log"; exit 1
+            fi
+            if [[ "$(timeout 5 "$sdk/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              echo "Android boot complete"; "$sdk/platform-tools/adb" devices -l; exit 0
+            fi
+            if ((i % 15 == 0)); then tail -30 "$RUNNER_TEMP/emulator.log"; "$sdk/platform-tools/adb" devices -l; fi
             sleep 2
           done
-          tail -80 "$RUNNER_TEMP/emulator.log"; exit 1
+          echo "Boot timeout"; tail -160 "$RUNNER_TEMP/emulator.log"; exit 1
       - name: Actual Android update-button regression
         run: bash tools/android_installer_qa/run.sh
       - name: Diagnostics from disposable emulator
         if: always()
         run: |
+          test ! -f "$RUNNER_TEMP/emulator.log" || tail -100 "$RUNNER_TEMP/emulator.log"
           test ! -f "$RUNNER_TEMP/installer-qa/logcat.txt" || grep -E 'INSTALL_QA|Godot|FATAL EXCEPTION|PackageInstaller|ActivityNotFoundException|SecurityException|FileProvider' "$RUNNER_TEMP/installer-qa/logcat.txt" | tail -150 || true
           test ! -f "$RUNNER_TEMP/installer-qa/install.xml" || cat "$RUNNER_TEMP/installer-qa/install.xml"
