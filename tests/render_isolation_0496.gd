@@ -13,6 +13,7 @@ var pass_names := ["visible","shadow","canvas"]
 var repeat_sky:=false
 var deterministic:=false
 var ready_population:Dictionary={}
+var camera_case:="center"
 func _initialize():
 	dest=OS.get_environment("CC049_CAPTURE")
 	if DisplayServer.get_name()=="headless" or not dest.is_absolute_path() or FileAccess.file_exists("user://quarter.json"):
@@ -22,6 +23,7 @@ func _initialize():
 	if not OS.get_environment("CC049_WARMUP").is_empty(): warm=clampi(int(OS.get_environment("CC049_WARMUP")),2,600)
 	if not OS.get_environment("CC049_MINUTE").is_empty(): minute=int(OS.get_environment("CC049_MINUTE"))
 	selected=OS.get_environment("CC049_AB_CASES").split(",",false)
+	if OS.get_environment("CC496_CAMERA")=="forest":camera_case="forest"
 	repeat_sky=OS.get_environment("CC049_REPEAT_SKY")=="1"
 	deterministic=OS.get_environment("CC049_DETERMINISTIC")=="1"
 	run.call_deferred()
@@ -69,7 +71,7 @@ func capture(key:String,count:int):
 	if img==null or img.save_png(dest.path_join(key+".png"))!=OK: printerr("FAIL screenshot ",key);quit(6);return
 	var out:=FileAccess.open(dest.path_join(key+".json"),FileAccess.WRITE)
 	if out==null: quit(7);return
-	out.store_string(JSON.stringify({"case":key,"changed_count":count,"frame_ms":frames,"render_cpu_ms_latest":cpu,"render_gpu_ms_latest":gpu,"pass_metrics":metrics,"host_memory":rss(),"engine_gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"resolution":str(root.size),"minute":minute,"camera":str(game.camera.global_transform),"fov":game.camera.fov,"weather":game.district.weather,"population":ready_population,"game_process_disabled":true,"repeat_sky_update":repeat_sky,"deterministic_owner_and_seed":deterministic,"monitor_active":true,"monitor_panel_hidden":true,"warm":warm,"samples":samples,"fps_cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode()}))
+	out.store_string(JSON.stringify({"case":key,"changed_count":count,"frame_ms":frames,"render_cpu_ms_latest":cpu,"render_gpu_ms_latest":gpu,"pass_metrics":metrics,"host_memory":rss(),"engine_gpu_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),"renderer":RenderingServer.get_current_rendering_method(),"adapter":RenderingServer.get_video_adapter_name(),"profile":profile,"settings":game.graphics_settings.values.duplicate(),"resolution":str(root.size),"minute":minute,"camera":str(game.camera.global_transform),"fov":game.camera.fov,"weather":game.district.weather,"population":ready_population,"camera_case":camera_case,"game_process_disabled":true,"repeat_sky_update":repeat_sky,"deterministic_owner_and_seed":deterministic,"monitor_active":true,"monitor_panel_hidden":true,"warm":warm,"samples":samples,"fps_cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode()}))
 	out.close()
 	print("AUDIT ",key," changes=",count)
 
@@ -96,6 +98,10 @@ func changes(key:String,materials:Dictionary,geometry:Array)->Array:
 		"shadows":
 			for n in game.find_children("*","Light3D",true,false):
 				if n.is_visible_in_tree() and n.shadow_enabled:rows.append([n,"shadow_enabled",true,false])
+		"pine_shadows":
+			for n in geometry:
+				if n.has_meta("original_049_pine_lod") and n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+					rows.append([n,"cast_shadow",n.cast_shadow,GeometryInstance3D.SHADOW_CASTING_SETTING_OFF])
 		"emission":
 			for mat in game.district.glow:
 				if mat is StandardMaterial3D and mat.emission_enabled:rows.append([mat,"emission_enabled",true,false])
@@ -174,6 +180,9 @@ func run():
 	var monitor:=root.get_node_or_null("PerformanceMonitor")
 	if monitor and "_panel" in monitor and is_instance_valid(monitor._panel):monitor._panel.set_mode("hidden")
 	game.camera.position=Vector3(10,9,13);game.camera.look_at(Vector3(0,1,0))
+	if camera_case=="forest":
+		game.camera.position=Vector3(-33,23,-48);game.camera.look_at(Vector3(-45,12,-58))
+	game.original_street_049.skyline_lod.update(game.camera.global_position)
 	game.district.update(game,minute,"")
 	if deterministic:game.landscape.update()
 	var geometry:Array=[]
@@ -204,6 +213,9 @@ func run():
 		quit();return
 	await capture("intact_start",0)
 	for key in selected:
+		if key=="pine_shadow_proxy":
+			await pine_shadow_proxy(geometry)
+			continue
 		var rows:=changes(key,materials,geometry)
 		if rows.is_empty():print("AUDIT SKIP ",key," no active target");continue
 		for row in rows:row[0].set(row[1],row[3])
@@ -211,3 +223,36 @@ func run():
 		for row in rows:row[0].set(row[1],row[2])
 		await capture("restored_"+key,0)
 	quit()
+
+# A rendering-only experiment: reuse the identical MultiMesh and its AABB
+# for shadow-only instances, selecting an earlier imported LOD. All colour
+# geometry and quality remain unchanged. Never exported as a production flag.
+func pine_shadow_proxy(geometry:Array):
+	var proxies:Array=[]
+	var sources:Array=[]
+	for n in geometry:
+		if not n is MultiMeshInstance3D or not n.has_meta("original_049_pine_lod") or n.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_ON:continue
+		var proxy:=MultiMeshInstance3D.new()
+		proxy.multimesh=n.multimesh
+		proxy.material_override=n.material_override
+		proxy.transform=n.transform
+		proxy.layers=n.layers
+		proxy.custom_aabb=n.custom_aabb
+		proxy.extra_cull_margin=n.extra_cull_margin
+		proxy.visibility_range_begin=n.visibility_range_begin
+		proxy.visibility_range_end=n.visibility_range_end
+		proxy.visibility_range_begin_margin=n.visibility_range_begin_margin
+		proxy.visibility_range_end_margin=n.visibility_range_end_margin
+		proxy.visibility_range_fade_mode=n.visibility_range_fade_mode
+		proxy.lod_bias=n.lod_bias*.25
+		proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		proxy.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		n.get_parent().add_child(proxy)
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		proxies.append(proxy);sources.append(n)
+	if not proxies.is_empty():
+		await capture("pine_shadow_proxy",proxies.size())
+		for i in proxies.size():
+			proxies[i].queue_free()
+			sources[i].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		await capture("restored_pine_shadow_proxy",0)
