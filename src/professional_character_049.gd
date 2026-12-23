@@ -85,9 +85,48 @@ static func _relative_transform(n:Node3D,base:Node3D)->Transform3D:
 		n=n.get_parent() as Node3D
 	return t
 
+# The offline asset is validated against the actual imported source in tests.
+# The runtime no longer instantiates a temporary GLB and scans every weight on
+# the first appearance. The original validated path remains a fail-closed fallback.
+const HAIR_PREPARED_PATH := "res://assets/city_original_049/characters/prepared_hair_0496.res"
+static var prepared_hair_catalog:Resource
+
 static func _hair_template(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
 	var key:=variant_key(look)+":"+str(look.hair_shape)+":"+str(0 if lod==0 else 1)
 	if hair_templates.has(key):return hair_templates[key]
+	var template:=_load_prepared_hair(rig,lod,look)
+	if template.is_empty():template=_build_hair_template(rig,lod,look)
+	if not template.is_empty():hair_templates[key]=template
+	return template
+
+static func _load_prepared_hair(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
+	var key:=variant_key(look)+"_"+str(look.hair_shape)+"_"+str(0 if lod==0 else 1)
+	if prepared_hair_catalog==null:
+		if not ResourceLoader.exists(HAIR_PREPARED_PATH):return {}
+		prepared_hair_catalog=ResourceLoader.load(HAIR_PREPARED_PATH)
+	if prepared_hair_catalog==null or not prepared_hair_catalog.get("template") is Dictionary:return {}
+	var value:Dictionary=prepared_hair_catalog.get("template").get(key,{})
+	var head:=rig.find_bone("Head")
+	if head<0 or not value.get("rest") is Transform3D or not rig.get_bone_global_rest(head).is_equal_approx(value.rest) or not value.get("meshes") is Array or value.meshes.is_empty():return {}
+	var packed:=_hair_pack(lod,look)
+	if packed==null:return {}
+	var state:=packed.get_state()
+	var rows:Array[Dictionary]=[]
+	for row in value.meshes:
+		if not row is Dictionary or not row.get("skin") is Skin or not row.get("transform") is Transform3D:return {}
+		var mesh:Mesh
+		for i in state.get_node_count():
+			if str(state.get_node_path(i))!=row.get("path",""):continue
+			for j in state.get_node_property_count(i):
+				if state.get_node_property_name(i,j)==&"mesh":
+					mesh=state.get_node_property_value(i,j) as Mesh
+					break
+			break
+		if mesh==null or mesh.resource_name!=row.get("mesh_name","") or mesh.get_surface_count()!=row.get("surface_count",0):return {}
+		rows.append({"mesh":mesh,"skin":row.skin,"transform":row.transform,"name":row.name})
+	return {"rest":value.rest,"meshes":rows}
+
+static func _build_hair_template(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
 	var resource:=_hair_pack(lod,look)
 	if resource==null:return {}
 	var source:=resource.instantiate() as Node3D
@@ -133,9 +172,7 @@ static func _hair_template(rig:Skeleton3D,lod:int,look:Dictionary)->Dictionary:
 	var rest:=source_rig.get_bone_global_rest(source_head)
 	source.free()
 	if descriptors.is_empty():return {}
-	var template:Dictionary={"rest":rest,"meshes":descriptors}
-	hair_templates[key]=template
-	return template
+	return {"rest":rest,"meshes":descriptors}
 
 static func replace_hair(model:Node3D,rig:Skeleton3D,lod:int,look:Dictionary)->bool:
 	if int(look.get("hair_shape",0))==0 or int(look.get("hat",0))!=0:return true
