@@ -34,23 +34,22 @@ class IntentRequest extends RefCounted:
 	var done := false
 
 	func queue_locked() -> Error:
-		print("INSTALL_QA GATE valid=",is_instance_valid(runtime),"/",is_instance_valid(activity),"/",is_instance_valid(intent)," runtime=",runtime)
 		if not is_instance_valid(runtime) or not is_instance_valid(activity) or not is_instance_valid(intent):
 			return ERR_UNAVAILABLE
-		print("INSTALL_QA GATE runtime.has_method=",runtime.has_method("createRunnableFromGodotCallable")," methods=",runtime.get_method_list())
-		if not runtime.has_method("createRunnableFromGodotCallable"):
+		var runnable_available := runtime.has_method("createRunnableFromGodotCallable")
+		# AndroidRuntime is a JNISingleton. Its Java methods are dynamic and
+		# are not listed by Object.has_method() on real Android (Godot 4.7.2).
+		if not runnable_available and runtime.has_method("has_java_method"):
+			runnable_available = bool(runtime.has_java_method("createRunnableFromGodotCallable"))
+		if not runnable_available:
 			return ERR_UNAVAILABLE
 		# Capture the request so its lifetime covers Java's queued callback.
 		var request := self
 		var runnable = runtime.createRunnableFromGodotCallable(func(): request._dispatch_ui())
-		print("INSTALL_QA GATE runnable=",runnable)
 		if runnable == null:
 			return ERR_UNAVAILABLE
 		activity.runOnUiThread(runnable)
-		var queue_exception = java.get_exception() if is_instance_valid(java) else null
-		print("INSTALL_QA GATE queue exception=",queue_exception)
-		if queue_exception != null:
-			print("INSTALL_QA GATE exception detail=",queue_exception.toString())
+		if is_instance_valid(java) and java.get_exception() != null:
 			return ERR_CANT_OPEN
 		return OK
 
