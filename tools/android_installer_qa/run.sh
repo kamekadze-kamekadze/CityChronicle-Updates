@@ -140,23 +140,47 @@ sleep 6
 "$adb" logcat -d > "$dir/logcat.txt"
 grep 'INSTALL_QA REPORT' "$dir/logcat.txt" | tail -10 || true
 grep -E 'mResumedActivity|topResumedActivity' "$dir/installer-activity.txt" | tail -5 || true
-"$adb" shell uiautomator dump /sdcard/cc-install.xml
-"$adb" pull /sdcard/cc-install.xml "$dir/install.xml"
 # Do not treat dispatch callback alone as success: require Android installer UI.
 if ! grep -E 'mResumedActivity|topResumedActivity' "$dir/installer-activity.txt" | grep -Eqi 'packageinstaller|permissioncontroller'; then
  echo "FAIL actual Package Installer is not foreground"; exit 13
 fi
-python - "$dir/install.xml" > "$dir/tap.txt" <<'PY'
+# A fresh emulator can overlay its first-use immersive-mode tutorial over the
+# installer. Dismiss only that exact Android system tutorial, then require the
+# actual package install/update confirmation from the Package Installer.
+confirmed=0
+for n in {1..10}; do
+ "$adb" shell uiautomator dump /sdcard/cc-install.xml
+ "$adb" pull /sdcard/cc-install.xml "$dir/install.xml"
+ python - "$dir/install.xml" > "$dir/tap.txt" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
-for node in ET.parse(sys.argv[1]).iter("node"):
-    if node.get("text","").strip().lower() in ("install","update"):
+nodes=list(ET.parse(sys.argv[1]).iter("node"))
+for node in nodes:
+    text=node.get("text","").strip().lower()
+    pkg=node.get("package","")
+    kind=None
+    if pkg=="android" and text=="got it" and any(n.get("resource-id")=="android:id/immersive_cling_title" for n in nodes):
+        kind="tutorial"
+    elif ("packageinstaller" in pkg or "permissioncontroller" in pkg) and text in ("install","update") and node.get("enabled")=="true":
+        kind="install"
+    if kind:
         x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
-        print((x1+x2)//2,(y1+y2)//2)
+        print(kind,(x1+x2)//2,(y1+y2)//2)
         break
-else: raise SystemExit("Install confirmation button missing")
+else: print("wait 0 0")
 PY
-read -r ix iy < "$dir/tap.txt"
-"$adb" shell input tap "$ix" "$iy"
+ read -r kind ix iy < "$dir/tap.txt"
+ if [[ "$kind" == tutorial ]]; then
+  echo "Dismiss first-run Android immersive tutorial"
+  "$adb" shell input tap "$ix" "$iy"
+ elif [[ "$kind" == install ]]; then
+  echo "Confirmed actual Android Package Installer update button"
+  "$adb" shell input tap "$ix" "$iy"
+  confirmed=1
+  break
+ fi
+ sleep 2
+done
+if [[ "$confirmed" != 1 ]]; then echo "FAIL Install confirmation button missing"; cat "$dir/install.xml"; exit 13; fi
 for i in {1..60}; do
  if "$adb" shell dumpsys package "$package" | grep -q 'versionCode=101 '; then
   echo "PASS actual Android installer UI and same-certificate upgrade 100 -> 101"; exit 0
