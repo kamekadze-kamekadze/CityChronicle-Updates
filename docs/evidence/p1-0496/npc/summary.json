@@ -1,0 +1,1521 @@
+{
+  "200": {
+    "samples": 36,
+    "control_ms": [
+      14.729,
+      34.531,
+      37.036,
+      37.036
+    ],
+    "probe_wall_median_ms": 13.467,
+    "paired_median_overhead_pct": 11.2,
+    "linux_peak_observed_mib": {
+      "Pss": 328.77,
+      "Rss": 329.64
+    },
+    "static_memory_peak_observed_mib": 224.2,
+    "projection_count": 9,
+    "projection_median_ms": 1.334,
+    "scope_exclusive_coverage_pct": 99.93,
+    "scopes": {
+      "npc_routes_047._route_cells": {
+        "calls": 483,
+        "inclusive_us": 135854,
+        "exclusive_us": 135854,
+        "exclusive_median_us_per_step": 2785.5,
+        "inclusive_median_us_per_step": 2785.5
+      },
+      "plan.score_and_sort": {
+        "calls": 1014,
+        "inclusive_us": 121957,
+        "exclusive_us": 99844,
+        "exclusive_median_us_per_step": 1796.5,
+        "inclusive_median_us_per_step": 2241.5
+      },
+      "npc_life_047.advance": {
+        "calls": 7200,
+        "inclusive_us": 461453,
+        "exclusive_us": 57231,
+        "exclusive_median_us_per_step": 1567.0,
+        "inclusive_median_us_per_step": 10358.5
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 13956,
+        "inclusive_us": 38447,
+        "exclusive_us": 38447,
+        "exclusive_median_us_per_step": 1097.5,
+        "inclusive_median_us_per_step": 1097.5
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 551247,
+        "exclusive_us": 32962,
+        "exclusive_median_us_per_step": 874.5,
+        "inclusive_median_us_per_step": 12879.0
+      },
+      "npc_life_047.need_tick": {
+        "calls": 7200,
+        "inclusive_us": 32431,
+        "exclusive_us": 32431,
+        "exclusive_median_us_per_step": 895.0,
+        "inclusive_median_us_per_step": 895.0
+      },
+      "npc_life_047.mood": {
+        "calls": 14508,
+        "inclusive_us": 29168,
+        "exclusive_us": 29168,
+        "exclusive_median_us_per_step": 799.5,
+        "inclusive_median_us_per_step": 799.5
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 15537,
+        "inclusive_us": 22986,
+        "exclusive_us": 22986,
+        "exclusive_median_us_per_step": 441.5,
+        "inclusive_median_us_per_step": 441.5
+      },
+      "npc_life_047.duration": {
+        "calls": 1785,
+        "inclusive_us": 157051,
+        "exclusive_us": 21197,
+        "exclusive_median_us_per_step": 443.5,
+        "inclusive_median_us_per_step": 3446.5
+      },
+      "plan.build_options": {
+        "calls": 1014,
+        "inclusive_us": 28149,
+        "exclusive_us": 20117,
+        "exclusive_median_us_per_step": 375.0,
+        "inclusive_median_us_per_step": 526.0
+      },
+      "npc_life_047.plan": {
+        "calls": 1014,
+        "inclusive_us": 326597,
+        "exclusive_us": 17010,
+        "exclusive_median_us_per_step": 321.5,
+        "inclusive_median_us_per_step": 6415.5
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 34023,
+        "exclusive_us": 14206,
+        "exclusive_median_us_per_step": 310.0,
+        "inclusive_median_us_per_step": 883.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 11205,
+        "exclusive_us": 11205,
+        "exclusive_median_us_per_step": 263.5,
+        "inclusive_median_us_per_step": 263.5
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 7741,
+        "exclusive_us": 7741,
+        "exclusive_median_us_per_step": 5.0,
+        "inclusive_median_us_per_step": 5.0
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 8562,
+        "inclusive_us": 6947,
+        "exclusive_us": 6947,
+        "exclusive_median_us_per_step": 181.5,
+        "inclusive_median_us_per_step": 181.5
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 1119,
+        "inclusive_us": 6269,
+        "exclusive_us": 5396,
+        "exclusive_median_us_per_step": 82.0,
+        "inclusive_median_us_per_step": 97.5
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 5043,
+        "exclusive_us": 4716,
+        "exclusive_median_us_per_step": 7.0,
+        "inclusive_median_us_per_step": 7.0
+      },
+      "npc_life_047.activate": {
+        "calls": 825,
+        "inclusive_us": 5184,
+        "exclusive_us": 4699,
+        "exclusive_median_us_per_step": 135.0,
+        "inclusive_median_us_per_step": 153.0
+      },
+      "npc_life_047.available_work": {
+        "calls": 1014,
+        "inclusive_us": 6705,
+        "exclusive_us": 4152,
+        "exclusive_median_us_per_step": 66.5,
+        "inclusive_median_us_per_step": 114.5
+      },
+      "npc_life_047.work_closed": {
+        "calls": 2490,
+        "inclusive_us": 4043,
+        "exclusive_us": 4043,
+        "exclusive_median_us_per_step": 115.0,
+        "inclusive_median_us_per_step": 115.0
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 2289,
+        "inclusive_us": 2198,
+        "exclusive_us": 2198,
+        "exclusive_median_us_per_step": 38.5,
+        "inclusive_median_us_per_step": 38.5
+      },
+      "npc_life_047.finish": {
+        "calls": 1014,
+        "inclusive_us": 1699,
+        "exclusive_us": 1623,
+        "exclusive_median_us_per_step": 33.0,
+        "inclusive_median_us_per_step": 36.0
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 577337,
+        "exclusive_us": 1613,
+        "exclusive_median_us_per_step": 42.5,
+        "inclusive_median_us_per_step": 13460.5
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 938,
+        "exclusive_us": 938,
+        "exclusive_median_us_per_step": 12.5,
+        "inclusive_median_us_per_step": 12.5
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 391,
+        "exclusive_us": 391,
+        "exclusive_median_us_per_step": 9.0,
+        "inclusive_median_us_per_step": 9.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 97,
+        "exclusive_us": 97,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 85,
+        "exclusive_us": 85,
+        "exclusive_median_us_per_step": 2.0,
+        "inclusive_median_us_per_step": 2.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 18,
+        "inclusive_us": 40,
+        "exclusive_us": 40,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "352": {
+    "samples": 36,
+    "control_ms": [
+      21.694,
+      106.759,
+      111.956,
+      111.956
+    ],
+    "probe_wall_median_ms": 26.828,
+    "paired_median_overhead_pct": 16.8,
+    "linux_peak_observed_mib": {
+      "Pss": 328.77,
+      "Rss": 329.64
+    },
+    "static_memory_peak_observed_mib": 225.73,
+    "projection_count": 9,
+    "projection_median_ms": 2.538,
+    "scope_exclusive_coverage_pct": 99.97,
+    "scopes": {
+      "npc_routes_047._route_cells": {
+        "calls": 591,
+        "inclusive_us": 397653,
+        "exclusive_us": 397653,
+        "exclusive_median_us_per_step": 6192.5,
+        "inclusive_median_us_per_step": 6192.5
+      },
+      "plan.score_and_sort": {
+        "calls": 1893,
+        "inclusive_us": 232204,
+        "exclusive_us": 187880,
+        "exclusive_median_us_per_step": 3332.5,
+        "inclusive_median_us_per_step": 4302.0
+      },
+      "npc_life_047.advance": {
+        "calls": 12672,
+        "inclusive_us": 1016178,
+        "exclusive_us": 102746,
+        "exclusive_median_us_per_step": 2802.5,
+        "inclusive_median_us_per_step": 20647.0
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 24936,
+        "inclusive_us": 75094,
+        "exclusive_us": 75094,
+        "exclusive_median_us_per_step": 2016.5,
+        "inclusive_median_us_per_step": 2016.5
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 1187759,
+        "exclusive_us": 68937,
+        "exclusive_median_us_per_step": 1763.5,
+        "inclusive_median_us_per_step": 25117.5
+      },
+      "npc_life_047.need_tick": {
+        "calls": 12672,
+        "inclusive_us": 66834,
+        "exclusive_us": 66834,
+        "exclusive_median_us_per_step": 1781.5,
+        "inclusive_median_us_per_step": 1781.5
+      },
+      "npc_life_047.mood": {
+        "calls": 25485,
+        "inclusive_us": 57028,
+        "exclusive_us": 57028,
+        "exclusive_median_us_per_step": 1456.0,
+        "inclusive_median_us_per_step": 1456.0
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 28860,
+        "inclusive_us": 46184,
+        "exclusive_us": 46184,
+        "exclusive_median_us_per_step": 813.0,
+        "inclusive_median_us_per_step": 813.0
+      },
+      "plan.build_options": {
+        "calls": 1893,
+        "inclusive_us": 54901,
+        "exclusive_us": 39746,
+        "exclusive_median_us_per_step": 745.0,
+        "inclusive_median_us_per_step": 1019.0
+      },
+      "npc_life_047.duration": {
+        "calls": 3252,
+        "inclusive_us": 432781,
+        "exclusive_us": 35128,
+        "exclusive_median_us_per_step": 720.5,
+        "inclusive_median_us_per_step": 6935.5
+      },
+      "npc_life_047.plan": {
+        "calls": 1893,
+        "inclusive_us": 761594,
+        "exclusive_us": 34620,
+        "exclusive_median_us_per_step": 708.5,
+        "inclusive_median_us_per_step": 12816.0
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 22840,
+        "exclusive_us": 22840,
+        "exclusive_median_us_per_step": 6.0,
+        "inclusive_median_us_per_step": 6.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 58555,
+        "exclusive_us": 20427,
+        "exclusive_median_us_per_step": 535.5,
+        "inclusive_median_us_per_step": 1610.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 19861,
+        "exclusive_us": 19861,
+        "exclusive_median_us_per_step": 532.5,
+        "inclusive_median_us_per_step": 532.5
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 15015,
+        "inclusive_us": 12834,
+        "exclusive_us": 12834,
+        "exclusive_median_us_per_step": 347.0,
+        "inclusive_median_us_per_step": 347.0
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 11343,
+        "exclusive_us": 11184,
+        "exclusive_median_us_per_step": 8.0,
+        "inclusive_median_us_per_step": 8.0
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 2136,
+        "inclusive_us": 11577,
+        "exclusive_us": 9717,
+        "exclusive_median_us_per_step": 152.5,
+        "inclusive_median_us_per_step": 183.5
+      },
+      "npc_life_047.activate": {
+        "calls": 1587,
+        "inclusive_us": 10210,
+        "exclusive_us": 9460,
+        "exclusive_median_us_per_step": 226.5,
+        "inclusive_median_us_per_step": 249.5
+      },
+      "npc_life_047.available_work": {
+        "calls": 1893,
+        "inclusive_us": 12788,
+        "exclusive_us": 7777,
+        "exclusive_median_us_per_step": 136.5,
+        "inclusive_median_us_per_step": 224.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 4425,
+        "inclusive_us": 7123,
+        "exclusive_us": 7123,
+        "exclusive_median_us_per_step": 183.5,
+        "inclusive_median_us_per_step": 183.5
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 4236,
+        "inclusive_us": 4155,
+        "exclusive_us": 4155,
+        "exclusive_median_us_per_step": 67.0,
+        "inclusive_median_us_per_step": 67.0
+      },
+      "npc_life_047.finish": {
+        "calls": 1893,
+        "inclusive_us": 3433,
+        "exclusive_us": 3290,
+        "exclusive_median_us_per_step": 72.0,
+        "inclusive_median_us_per_step": 75.0
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 1244190,
+        "exclusive_us": 1880,
+        "exclusive_median_us_per_step": 49.0,
+        "inclusive_median_us_per_step": 26818.5
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 1129,
+        "exclusive_us": 1129,
+        "exclusive_median_us_per_step": 17.5,
+        "inclusive_median_us_per_step": 17.5
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 399,
+        "exclusive_us": 399,
+        "exclusive_median_us_per_step": 11.0,
+        "inclusive_median_us_per_step": 11.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 108,
+        "exclusive_us": 108,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 94,
+        "exclusive_us": 94,
+        "exclusive_median_us_per_step": 3.0,
+        "inclusive_median_us_per_step": 3.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 24,
+        "inclusive_us": 62,
+        "exclusive_us": 62,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "880": {
+    "samples": 36,
+    "control_ms": [
+      55.38,
+      180.184,
+      193.147,
+      193.147
+    ],
+    "probe_wall_median_ms": 69.379,
+    "paired_median_overhead_pct": 28.6,
+    "linux_peak_observed_mib": {
+      "Pss": 332.35,
+      "Rss": 333.22
+    },
+    "static_memory_peak_observed_mib": 230.61,
+    "projection_count": 9,
+    "projection_median_ms": 3.752,
+    "scope_exclusive_coverage_pct": 99.98,
+    "scopes": {
+      "npc_routes_047._route_cells": {
+        "calls": 717,
+        "inclusive_us": 630310,
+        "exclusive_us": 630310,
+        "exclusive_median_us_per_step": 12574.5,
+        "inclusive_median_us_per_step": 12574.5
+      },
+      "plan.score_and_sort": {
+        "calls": 5274,
+        "inclusive_us": 643837,
+        "exclusive_us": 498094,
+        "exclusive_median_us_per_step": 10002.0,
+        "inclusive_median_us_per_step": 12358.5
+      },
+      "npc_life_047.advance": {
+        "calls": 31680,
+        "inclusive_us": 2259985,
+        "exclusive_us": 262065,
+        "exclusive_median_us_per_step": 7244.5,
+        "inclusive_median_us_per_step": 52274.0
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 61344,
+        "inclusive_us": 183250,
+        "exclusive_us": 183250,
+        "exclusive_median_us_per_step": 5101.5,
+        "inclusive_median_us_per_step": 5101.5
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 2679218,
+        "exclusive_us": 165990,
+        "exclusive_median_us_per_step": 4506.0,
+        "inclusive_median_us_per_step": 63589.5
+      },
+      "npc_life_047.need_tick": {
+        "calls": 31680,
+        "inclusive_us": 159057,
+        "exclusive_us": 159057,
+        "exclusive_median_us_per_step": 4338.0,
+        "inclusive_median_us_per_step": 4338.0
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 79983,
+        "inclusive_us": 150925,
+        "exclusive_us": 150925,
+        "exclusive_median_us_per_step": 2996.0,
+        "inclusive_median_us_per_step": 2996.0
+      },
+      "npc_life_047.mood": {
+        "calls": 63591,
+        "inclusive_us": 146479,
+        "exclusive_us": 146479,
+        "exclusive_median_us_per_step": 3608.0,
+        "inclusive_median_us_per_step": 3608.0
+      },
+      "plan.build_options": {
+        "calls": 5274,
+        "inclusive_us": 148160,
+        "exclusive_us": 107033,
+        "exclusive_median_us_per_step": 2298.0,
+        "inclusive_median_us_per_step": 3122.5
+      },
+      "npc_life_047.plan": {
+        "calls": 5274,
+        "inclusive_us": 1627855,
+        "exclusive_us": 100548,
+        "exclusive_median_us_per_step": 2052.0,
+        "inclusive_median_us_per_step": 32195.0
+      },
+      "npc_life_047.duration": {
+        "calls": 9129,
+        "inclusive_us": 705163,
+        "exclusive_us": 74853,
+        "exclusive_median_us_per_step": 1538.5,
+        "inclusive_median_us_per_step": 14046.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 55548,
+        "exclusive_us": 55548,
+        "exclusive_median_us_per_step": 1453.5,
+        "inclusive_median_us_per_step": 1453.5
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 54767,
+        "exclusive_us": 54767,
+        "exclusive_median_us_per_step": 6.0,
+        "inclusive_median_us_per_step": 6.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 141900,
+        "exclusive_us": 49775,
+        "exclusive_median_us_per_step": 1375.0,
+        "inclusive_median_us_per_step": 3883.0
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 40146,
+        "inclusive_us": 39180,
+        "exclusive_us": 39180,
+        "exclusive_median_us_per_step": 934.5,
+        "inclusive_median_us_per_step": 934.5
+      },
+      "npc_life_047.activate": {
+        "calls": 4818,
+        "inclusive_us": 28266,
+        "exclusive_us": 26304,
+        "exclusive_median_us_per_step": 635.5,
+        "inclusive_median_us_per_step": 686.0
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 24023,
+        "exclusive_us": 23759,
+        "exclusive_median_us_per_step": 8.0,
+        "inclusive_median_us_per_step": 8.0
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 6159,
+        "inclusive_us": 28433,
+        "exclusive_us": 23251,
+        "exclusive_median_us_per_step": 403.5,
+        "inclusive_median_us_per_step": 485.0
+      },
+      "npc_life_047.available_work": {
+        "calls": 5274,
+        "inclusive_us": 34746,
+        "exclusive_us": 21105,
+        "exclusive_median_us_per_step": 411.0,
+        "inclusive_median_us_per_step": 731.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 11853,
+        "inclusive_us": 19118,
+        "exclusive_us": 19118,
+        "exclusive_median_us_per_step": 549.0,
+        "inclusive_median_us_per_step": 549.0
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 11676,
+        "inclusive_us": 10861,
+        "exclusive_us": 10861,
+        "exclusive_median_us_per_step": 227.0,
+        "inclusive_median_us_per_step": 227.0
+      },
+      "npc_life_047.finish": {
+        "calls": 5274,
+        "inclusive_us": 9137,
+        "exclusive_us": 8715,
+        "exclusive_median_us_per_step": 200.0,
+        "inclusive_median_us_per_step": 213.5
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 2254,
+        "exclusive_us": 2254,
+        "exclusive_median_us_per_step": 41.5,
+        "inclusive_median_us_per_step": 41.5
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 2816329,
+        "exclusive_us": 2196,
+        "exclusive_median_us_per_step": 54.0,
+        "inclusive_median_us_per_step": 69368.5
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 467,
+        "exclusive_us": 467,
+        "exclusive_median_us_per_step": 12.0,
+        "inclusive_median_us_per_step": 12.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 90,
+        "inclusive_us": 204,
+        "exclusive_us": 204,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 111,
+        "exclusive_us": 111,
+        "exclusive_median_us_per_step": 3.0,
+        "inclusive_median_us_per_step": 3.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 110,
+        "exclusive_us": 110,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "1760": {
+    "samples": 36,
+    "control_ms": [
+      102.334,
+      273.332,
+      377.608,
+      377.608
+    ],
+    "probe_wall_median_ms": 130.207,
+    "paired_median_overhead_pct": 31.1,
+    "linux_peak_observed_mib": {
+      "Pss": 349.23,
+      "Rss": 350.11
+    },
+    "static_memory_peak_observed_mib": 238.79,
+    "projection_count": 9,
+    "projection_median_ms": 4.76,
+    "scope_exclusive_coverage_pct": 99.99,
+    "scopes": {
+      "plan.score_and_sort": {
+        "calls": 12825,
+        "inclusive_us": 1553887,
+        "exclusive_us": 1160053,
+        "exclusive_median_us_per_step": 24763.0,
+        "inclusive_median_us_per_step": 34137.0
+      },
+      "npc_routes_047._route_cells": {
+        "calls": 744,
+        "inclusive_us": 670192,
+        "exclusive_us": 670192,
+        "exclusive_median_us_per_step": 8020.5,
+        "inclusive_median_us_per_step": 8020.5
+      },
+      "npc_life_047.advance": {
+        "calls": 63360,
+        "inclusive_us": 4190567,
+        "exclusive_us": 507662,
+        "exclusive_median_us_per_step": 13907.0,
+        "inclusive_median_us_per_step": 98996.0
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 194019,
+        "inclusive_us": 402454,
+        "exclusive_us": 402454,
+        "exclusive_median_us_per_step": 9551.0,
+        "inclusive_median_us_per_step": 9551.0
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 4960385,
+        "exclusive_us": 327974,
+        "exclusive_median_us_per_step": 8891.5,
+        "inclusive_median_us_per_step": 120867.0
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 109734,
+        "inclusive_us": 304333,
+        "exclusive_us": 304333,
+        "exclusive_median_us_per_step": 8585.0,
+        "inclusive_median_us_per_step": 8585.0
+      },
+      "npc_life_047.need_tick": {
+        "calls": 63360,
+        "inclusive_us": 300818,
+        "exclusive_us": 300818,
+        "exclusive_median_us_per_step": 8330.0,
+        "inclusive_median_us_per_step": 8330.0
+      },
+      "plan.build_options": {
+        "calls": 12825,
+        "inclusive_us": 355365,
+        "exclusive_us": 257612,
+        "exclusive_median_us_per_step": 6025.5,
+        "inclusive_median_us_per_step": 8389.5
+      },
+      "npc_life_047.mood": {
+        "calls": 127080,
+        "inclusive_us": 256431,
+        "exclusive_us": 256431,
+        "exclusive_median_us_per_step": 7041.5,
+        "inclusive_median_us_per_step": 7041.5
+      },
+      "npc_life_047.plan": {
+        "calls": 12825,
+        "inclusive_us": 3021742,
+        "exclusive_us": 234374,
+        "exclusive_median_us_per_step": 5573.0,
+        "inclusive_median_us_per_step": 66906.5
+      },
+      "npc_life_047.duration": {
+        "calls": 22008,
+        "inclusive_us": 806592,
+        "exclusive_us": 136400,
+        "exclusive_median_us_per_step": 3132.0,
+        "inclusive_median_us_per_step": 11962.5
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 110985,
+        "exclusive_us": 110985,
+        "exclusive_median_us_per_step": 3137.0,
+        "inclusive_median_us_per_step": 3137.0
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 110750,
+        "exclusive_us": 110750,
+        "exclusive_median_us_per_step": 6.0,
+        "inclusive_median_us_per_step": 6.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 270459,
+        "exclusive_us": 100587,
+        "exclusive_median_us_per_step": 2744.5,
+        "inclusive_median_us_per_step": 7503.5
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 94089,
+        "inclusive_us": 75394,
+        "exclusive_us": 75394,
+        "exclusive_median_us_per_step": 2061.5,
+        "inclusive_median_us_per_step": 2061.5
+      },
+      "npc_life_047.available_work": {
+        "calls": 12825,
+        "inclusive_us": 83197,
+        "exclusive_us": 52027,
+        "exclusive_median_us_per_step": 1123.0,
+        "inclusive_median_us_per_step": 1757.0
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 48366,
+        "exclusive_us": 48105,
+        "exclusive_median_us_per_step": 9.0,
+        "inclusive_median_us_per_step": 9.0
+      },
+      "npc_life_047.activate": {
+        "calls": 12321,
+        "inclusive_us": 49610,
+        "exclusive_us": 47326,
+        "exclusive_median_us_per_step": 1115.0,
+        "inclusive_median_us_per_step": 1163.0
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 15396,
+        "inclusive_us": 53669,
+        "exclusive_us": 45049,
+        "exclusive_median_us_per_step": 992.5,
+        "inclusive_median_us_per_step": 1182.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 20586,
+        "inclusive_us": 32522,
+        "exclusive_us": 32522,
+        "exclusive_median_us_per_step": 1026.5,
+        "inclusive_median_us_per_step": 1026.5
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 28122,
+        "inclusive_us": 24411,
+        "exclusive_us": 24411,
+        "exclusive_median_us_per_step": 506.5,
+        "inclusive_median_us_per_step": 506.5
+      },
+      "npc_life_047.finish": {
+        "calls": 12825,
+        "inclusive_us": 21492,
+        "exclusive_us": 20966,
+        "exclusive_median_us_per_step": 492.5,
+        "inclusive_median_us_per_step": 513.0
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 3467,
+        "exclusive_us": 3467,
+        "exclusive_median_us_per_step": 80.0,
+        "inclusive_median_us_per_step": 80.0
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 5233523,
+        "exclusive_us": 2483,
+        "exclusive_median_us_per_step": 58.0,
+        "inclusive_median_us_per_step": 130194.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 258,
+        "inclusive_us": 473,
+        "exclusive_us": 473,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 441,
+        "exclusive_us": 441,
+        "exclusive_median_us_per_step": 12.0,
+        "inclusive_median_us_per_step": 12.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 121,
+        "exclusive_us": 121,
+        "exclusive_median_us_per_step": 3.0,
+        "inclusive_median_us_per_step": 3.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 113,
+        "exclusive_us": 113,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "4400": {
+    "samples": 36,
+    "control_ms": [
+      275.558,
+      559.183,
+      627.934,
+      627.934
+    ],
+    "probe_wall_median_ms": 353.478,
+    "paired_median_overhead_pct": 31.6,
+    "linux_peak_observed_mib": {
+      "Pss": 392.56,
+      "Rss": 393.43
+    },
+    "static_memory_peak_observed_mib": 263.24,
+    "projection_count": 9,
+    "projection_median_ms": 15.178,
+    "scope_exclusive_coverage_pct": 100.0,
+    "scopes": {
+      "plan.score_and_sort": {
+        "calls": 36291,
+        "inclusive_us": 4520384,
+        "exclusive_us": 3300920,
+        "exclusive_median_us_per_step": 75930.0,
+        "inclusive_median_us_per_step": 104773.0
+      },
+      "npc_life_047.advance": {
+        "calls": 158400,
+        "inclusive_us": 10731238,
+        "exclusive_us": 1323850,
+        "exclusive_median_us_per_step": 36561.0,
+        "inclusive_median_us_per_step": 268976.0
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 549117,
+        "inclusive_us": 1240079,
+        "exclusive_us": 1240079,
+        "exclusive_median_us_per_step": 30111.5,
+        "inclusive_median_us_per_step": 30111.5
+      },
+      "npc_routes_047._route_cells": {
+        "calls": 738,
+        "inclusive_us": 896159,
+        "exclusive_us": 896159,
+        "exclusive_median_us_per_step": 10457.0,
+        "inclusive_median_us_per_step": 10457.0
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 12764169,
+        "exclusive_us": 860682,
+        "exclusive_median_us_per_step": 23937.5,
+        "inclusive_median_us_per_step": 324482.5
+      },
+      "plan.build_options": {
+        "calls": 36291,
+        "inclusive_us": 1058117,
+        "exclusive_us": 756418,
+        "exclusive_median_us_per_step": 17398.0,
+        "inclusive_median_us_per_step": 23974.5
+      },
+      "npc_life_047.need_tick": {
+        "calls": 158400,
+        "inclusive_us": 754806,
+        "exclusive_us": 754806,
+        "exclusive_median_us_per_step": 20638.5,
+        "inclusive_median_us_per_step": 20638.5
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 253278,
+        "inclusive_us": 721610,
+        "exclusive_us": 721610,
+        "exclusive_median_us_per_step": 20706.0,
+        "inclusive_median_us_per_step": 20706.0
+      },
+      "npc_life_047.plan": {
+        "calls": 36291,
+        "inclusive_us": 7746420,
+        "exclusive_us": 696077,
+        "exclusive_median_us_per_step": 17887.0,
+        "inclusive_median_us_per_step": 188385.5
+      },
+      "npc_life_047.mood": {
+        "calls": 317613,
+        "inclusive_us": 664650,
+        "exclusive_us": 664650,
+        "exclusive_median_us_per_step": 17920.0,
+        "inclusive_median_us_per_step": 17920.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 382450,
+        "exclusive_us": 382450,
+        "exclusive_median_us_per_step": 9205.5,
+        "inclusive_median_us_per_step": 9205.5
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 351394,
+        "exclusive_us": 351394,
+        "exclusive_median_us_per_step": 7.0,
+        "inclusive_median_us_per_step": 7.0
+      },
+      "npc_life_047.duration": {
+        "calls": 62637,
+        "inclusive_us": 1245416,
+        "exclusive_us": 349257,
+        "exclusive_median_us_per_step": 8755.0,
+        "inclusive_median_us_per_step": 19819.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 783577,
+        "exclusive_us": 331362,
+        "exclusive_median_us_per_step": 8972.5,
+        "inclusive_median_us_per_step": 21374.0
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 257544,
+        "inclusive_us": 220736,
+        "exclusive_us": 220736,
+        "exclusive_median_us_per_step": 5894.0,
+        "inclusive_median_us_per_step": 5894.0
+      },
+      "npc_life_047.available_work": {
+        "calls": 36291,
+        "inclusive_us": 254510,
+        "exclusive_us": 157952,
+        "exclusive_median_us_per_step": 3489.5,
+        "inclusive_median_us_per_step": 5655.5
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 135124,
+        "exclusive_us": 134869,
+        "exclusive_median_us_per_step": 9.0,
+        "inclusive_median_us_per_step": 9.0
+      },
+      "npc_life_047.activate": {
+        "calls": 35550,
+        "inclusive_us": 132498,
+        "exclusive_us": 129429,
+        "exclusive_median_us_per_step": 3205.0,
+        "inclusive_median_us_per_step": 3255.5
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 44406,
+        "inclusive_us": 139120,
+        "exclusive_us": 118505,
+        "exclusive_median_us_per_step": 2998.5,
+        "inclusive_median_us_per_step": 3660.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 44427,
+        "inclusive_us": 79538,
+        "exclusive_us": 79538,
+        "exclusive_median_us_per_step": 2137.5,
+        "inclusive_median_us_per_step": 2137.5
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 79437,
+        "inclusive_us": 73994,
+        "exclusive_us": 73994,
+        "exclusive_median_us_per_step": 1700.5,
+        "inclusive_median_us_per_step": 1700.5
+      },
+      "npc_life_047.finish": {
+        "calls": 36291,
+        "inclusive_us": 61935,
+        "exclusive_us": 60513,
+        "exclusive_median_us_per_step": 1756.0,
+        "inclusive_median_us_per_step": 1768.5
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 23612,
+        "exclusive_us": 23612,
+        "exclusive_median_us_per_step": 526.0,
+        "inclusive_median_us_per_step": 526.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 576,
+        "inclusive_us": 4030,
+        "exclusive_us": 4030,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 13636632,
+        "exclusive_us": 2871,
+        "exclusive_median_us_per_step": 76.5,
+        "inclusive_median_us_per_step": 353460.5
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 478,
+        "exclusive_us": 478,
+        "exclusive_median_us_per_step": 12.0,
+        "inclusive_median_us_per_step": 12.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 245,
+        "exclusive_us": 245,
+        "exclusive_median_us_per_step": 6.0,
+        "inclusive_median_us_per_step": 6.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 146,
+        "exclusive_us": 146,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "8800": {
+    "samples": 36,
+    "control_ms": [
+      514.952,
+      1087.206,
+      1123.812,
+      1123.812
+    ],
+    "probe_wall_median_ms": 737.072,
+    "paired_median_overhead_pct": 36.5,
+    "linux_peak_observed_mib": {
+      "Pss": 460.72,
+      "Rss": 461.6
+    },
+    "static_memory_peak_observed_mib": 304.05,
+    "projection_count": 9,
+    "projection_median_ms": 24.863,
+    "scope_exclusive_coverage_pct": 100.0,
+    "scopes": {
+      "plan.score_and_sort": {
+        "calls": 75222,
+        "inclusive_us": 9894347,
+        "exclusive_us": 7125542,
+        "exclusive_median_us_per_step": 159545.5,
+        "inclusive_median_us_per_step": 224119.5
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 1137498,
+        "inclusive_us": 2809715,
+        "exclusive_us": 2809715,
+        "exclusive_median_us_per_step": 67084.5,
+        "inclusive_median_us_per_step": 67084.5
+      },
+      "npc_life_047.advance": {
+        "calls": 316800,
+        "inclusive_us": 22276427,
+        "exclusive_us": 2791748,
+        "exclusive_median_us_per_step": 76388.0,
+        "inclusive_median_us_per_step": 534736.0
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 26473739,
+        "exclusive_us": 1815666,
+        "exclusive_median_us_per_step": 48617.5,
+        "inclusive_median_us_per_step": 636580.5
+      },
+      "plan.build_options": {
+        "calls": 75222,
+        "inclusive_us": 2294939,
+        "exclusive_us": 1645047,
+        "exclusive_median_us_per_step": 35940.5,
+        "inclusive_median_us_per_step": 49708.5
+      },
+      "npc_life_047.need_tick": {
+        "calls": 316800,
+        "inclusive_us": 1584168,
+        "exclusive_us": 1584168,
+        "exclusive_median_us_per_step": 43768.5,
+        "inclusive_median_us_per_step": 43768.5
+      },
+      "npc_life_047.plan": {
+        "calls": 75222,
+        "inclusive_us": 16022570,
+        "exclusive_us": 1566598,
+        "exclusive_median_us_per_step": 39684.0,
+        "inclusive_median_us_per_step": 358726.0
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 491874,
+        "inclusive_us": 1420676,
+        "exclusive_us": 1420676,
+        "exclusive_median_us_per_step": 39208.0,
+        "inclusive_median_us_per_step": 39208.0
+      },
+      "npc_life_047.mood": {
+        "calls": 635169,
+        "inclusive_us": 1400088,
+        "exclusive_us": 1400088,
+        "exclusive_median_us_per_step": 37677.5,
+        "inclusive_median_us_per_step": 37677.5
+      },
+      "npc_routes_047._route_cells": {
+        "calls": 753,
+        "inclusive_us": 979243,
+        "exclusive_us": 979243,
+        "exclusive_median_us_per_step": 8781.0,
+        "inclusive_median_us_per_step": 8781.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 792155,
+        "exclusive_us": 792155,
+        "exclusive_median_us_per_step": 18577.0,
+        "inclusive_median_us_per_step": 18577.0
+      },
+      "npc_life_047.duration": {
+        "calls": 130074,
+        "inclusive_us": 1756687,
+        "exclusive_us": 777444,
+        "exclusive_median_us_per_step": 21008.5,
+        "inclusive_median_us_per_step": 33555.5
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 748354,
+        "exclusive_us": 748354,
+        "exclusive_median_us_per_step": 7.0,
+        "inclusive_median_us_per_step": 7.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 1597134,
+        "exclusive_us": 696765,
+        "exclusive_median_us_per_step": 18441.0,
+        "inclusive_median_us_per_step": 43376.5
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 530700,
+        "inclusive_us": 469379,
+        "exclusive_us": 469379,
+        "exclusive_median_us_per_step": 12631.5,
+        "inclusive_median_us_per_step": 12631.5
+      },
+      "npc_life_047.available_work": {
+        "calls": 75222,
+        "inclusive_us": 550900,
+        "exclusive_us": 341690,
+        "exclusive_median_us_per_step": 8203.5,
+        "inclusive_median_us_per_step": 13022.5
+      },
+      "npc_life_047.activate": {
+        "calls": 74133,
+        "inclusive_us": 287109,
+        "exclusive_us": 281358,
+        "exclusive_median_us_per_step": 6541.0,
+        "inclusive_median_us_per_step": 6606.0
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 92562,
+        "inclusive_us": 293853,
+        "exclusive_us": 252943,
+        "exclusive_median_us_per_step": 6680.5,
+        "inclusive_median_us_per_step": 8261.5
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 250521,
+        "exclusive_us": 250271,
+        "exclusive_median_us_per_step": 10.0,
+        "inclusive_median_us_per_step": 10.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 83895,
+        "inclusive_us": 162635,
+        "exclusive_us": 162635,
+        "exclusive_median_us_per_step": 3937.5,
+        "inclusive_median_us_per_step": 3937.5
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 164208,
+        "inclusive_us": 160125,
+        "exclusive_us": 160125,
+        "exclusive_median_us_per_step": 3322.0,
+        "inclusive_median_us_per_step": 3322.0
+      },
+      "npc_life_047.finish": {
+        "calls": 75222,
+        "inclusive_us": 133546,
+        "exclusive_us": 130502,
+        "exclusive_median_us_per_step": 3614.0,
+        "inclusive_median_us_per_step": 3769.0
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 59139,
+        "exclusive_us": 59139,
+        "exclusive_median_us_per_step": 1548.5,
+        "inclusive_median_us_per_step": 1548.5
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 28269677,
+        "exclusive_us": 3864,
+        "exclusive_median_us_per_step": 86.5,
+        "inclusive_median_us_per_step": 737054.0
+      },
+      "npc_life_047.pricing": {
+        "calls": 1092,
+        "inclusive_us": 2934,
+        "exclusive_us": 2934,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 790,
+        "exclusive_us": 790,
+        "exclusive_median_us_per_step": 14.0,
+        "inclusive_median_us_per_step": 14.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 584,
+        "exclusive_us": 584,
+        "exclusive_median_us_per_step": 7.0,
+        "inclusive_median_us_per_step": 7.0
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 254,
+        "exclusive_us": 254,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  },
+  "10000": {
+    "samples": 36,
+    "control_ms": [
+      589.853,
+      1115.493,
+      1159.767,
+      1159.767
+    ],
+    "probe_wall_median_ms": 994.181,
+    "paired_median_overhead_pct": 60.0,
+    "linux_peak_observed_mib": {
+      "Pss": 476.17,
+      "Rss": 477.05
+    },
+    "static_memory_peak_observed_mib": 315.39,
+    "projection_count": 9,
+    "projection_median_ms": 31.27,
+    "scope_exclusive_coverage_pct": 100.0,
+    "scopes": {
+      "plan.score_and_sort": {
+        "calls": 85926,
+        "inclusive_us": 13213055,
+        "exclusive_us": 9486412,
+        "exclusive_median_us_per_step": 219654.0,
+        "inclusive_median_us_per_step": 305019.0
+      },
+      "npc_capacity_0471.free_count": {
+        "calls": 1299741,
+        "inclusive_us": 3779297,
+        "exclusive_us": 3779297,
+        "exclusive_median_us_per_step": 89223.5,
+        "inclusive_median_us_per_step": 89223.5
+      },
+      "npc_life_047.advance": {
+        "calls": 360000,
+        "inclusive_us": 29563722,
+        "exclusive_us": 3625215,
+        "exclusive_median_us_per_step": 96279.5,
+        "inclusive_median_us_per_step": 735068.0
+      },
+      "npc_life_047.step": {
+        "calls": 36,
+        "inclusive_us": 34977005,
+        "exclusive_us": 2348461,
+        "exclusive_median_us_per_step": 63136.0,
+        "inclusive_median_us_per_step": 884202.0
+      },
+      "plan.build_options": {
+        "calls": 85926,
+        "inclusive_us": 3159001,
+        "exclusive_us": 2283377,
+        "exclusive_median_us_per_step": 54867.0,
+        "inclusive_median_us_per_step": 76367.5
+      },
+      "npc_life_047.plan": {
+        "calls": 85926,
+        "inclusive_us": 21486922,
+        "exclusive_us": 2139521,
+        "exclusive_median_us_per_step": 60571.0,
+        "inclusive_median_us_per_step": 505019.0
+      },
+      "npc_life_047.need_tick": {
+        "calls": 360000,
+        "inclusive_us": 2018653,
+        "exclusive_us": 2018653,
+        "exclusive_median_us_per_step": 55826.5,
+        "inclusive_median_us_per_step": 55826.5
+      },
+      "npc_life_047.mood": {
+        "calls": 721746,
+        "inclusive_us": 1816239,
+        "exclusive_us": 1816239,
+        "exclusive_median_us_per_step": 49736.0,
+        "inclusive_median_us_per_step": 49736.0
+      },
+      "npc_capacity_0471.reserve": {
+        "calls": 556944,
+        "inclusive_us": 1810501,
+        "exclusive_us": 1810501,
+        "exclusive_median_us_per_step": 51073.5,
+        "inclusive_median_us_per_step": 51073.5
+      },
+      "npc_routes_047._route_cells": {
+        "calls": 753,
+        "inclusive_us": 1215180,
+        "exclusive_us": 1215180,
+        "exclusive_median_us_per_step": 10926.5,
+        "inclusive_median_us_per_step": 10926.5
+      },
+      "npc_life_047.duration": {
+        "calls": 148593,
+        "inclusive_us": 2289100,
+        "exclusive_us": 1073920,
+        "exclusive_median_us_per_step": 29177.5,
+        "inclusive_median_us_per_step": 46647.0
+      },
+      "npc_employment_047.tick": {
+        "calls": 36,
+        "inclusive_us": 980831,
+        "exclusive_us": 980831,
+        "exclusive_median_us_per_step": 22541.0,
+        "inclusive_median_us_per_step": 22541.0
+      },
+      "step.capacity_social_index": {
+        "calls": 36,
+        "inclusive_us": 2047478,
+        "exclusive_us": 904809,
+        "exclusive_median_us_per_step": 22910.5,
+        "inclusive_median_us_per_step": 52449.5
+      },
+      "npc_housing_047.reconcile": {
+        "calls": 36,
+        "inclusive_us": 893050,
+        "exclusive_us": 893050,
+        "exclusive_median_us_per_step": 8.0,
+        "inclusive_median_us_per_step": 8.0
+      },
+      "npc_life_047.legacy_wake_due": {
+        "calls": 605448,
+        "inclusive_us": 604844,
+        "exclusive_us": 604844,
+        "exclusive_median_us_per_step": 16554.0,
+        "inclusive_median_us_per_step": 16554.0
+      },
+      "npc_life_047.available_work": {
+        "calls": 85926,
+        "inclusive_us": 743216,
+        "exclusive_us": 459506,
+        "exclusive_median_us_per_step": 10190.5,
+        "inclusive_median_us_per_step": 17328.5
+      },
+      "npc_life_047.activate": {
+        "calls": 84759,
+        "inclusive_us": 395219,
+        "exclusive_us": 388005,
+        "exclusive_median_us_per_step": 9388.5,
+        "inclusive_median_us_per_step": 9430.0
+      },
+      "npc_capacity_0471.vacancies": {
+        "calls": 105792,
+        "inclusive_us": 383359,
+        "exclusive_us": 330705,
+        "exclusive_median_us_per_step": 8307.0,
+        "inclusive_median_us_per_step": 10003.5
+      },
+      "npc_social_047.tick": {
+        "calls": 36,
+        "inclusive_us": 316585,
+        "exclusive_us": 316315,
+        "exclusive_median_us_per_step": 11.0,
+        "inclusive_median_us_per_step": 11.0
+      },
+      "npc_life_047.work_closed": {
+        "calls": 94905,
+        "inclusive_us": 219368,
+        "exclusive_us": 219368,
+        "exclusive_median_us_per_step": 5577.5,
+        "inclusive_median_us_per_step": 5577.5
+      },
+      "npc_life_047.on_calendar": {
+        "calls": 187509,
+        "inclusive_us": 214722,
+        "exclusive_us": 214722,
+        "exclusive_median_us_per_step": 4619.5,
+        "inclusive_median_us_per_step": 4619.5
+      },
+      "npc_life_047.finish": {
+        "calls": 85926,
+        "inclusive_us": 177593,
+        "exclusive_us": 173992,
+        "exclusive_median_us_per_step": 4888.5,
+        "inclusive_median_us_per_step": 4978.0
+      },
+      "step.copy_context_keys": {
+        "calls": 36,
+        "inclusive_us": 80017,
+        "exclusive_us": 80017,
+        "exclusive_median_us_per_step": 2044.5,
+        "inclusive_median_us_per_step": 2044.5
+      },
+      "host._living_city_profiled": {
+        "calls": 36,
+        "inclusive_us": 37173650,
+        "exclusive_us": 5422,
+        "exclusive_median_us_per_step": 96.5,
+        "inclusive_median_us_per_step": 994163.5
+      },
+      "npc_life_047.pricing": {
+        "calls": 1248,
+        "inclusive_us": 3820,
+        "exclusive_us": 3820,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      },
+      "npc_life_047.ensure": {
+        "calls": 36,
+        "inclusive_us": 711,
+        "exclusive_us": 711,
+        "exclusive_median_us_per_step": 8.0,
+        "inclusive_median_us_per_step": 8.0
+      },
+      "business_company_0463.npc_context": {
+        "calls": 36,
+        "inclusive_us": 615,
+        "exclusive_us": 615,
+        "exclusive_median_us_per_step": 14.5,
+        "inclusive_median_us_per_step": 14.5
+      },
+      "workforce_0463.advance_resident_recruitment": {
+        "calls": 15,
+        "inclusive_us": 142,
+        "exclusive_us": 142,
+        "exclusive_median_us_per_step": 0.0,
+        "inclusive_median_us_per_step": 0.0
+      }
+    }
+  }
+}

@@ -580,12 +580,9 @@ func request(q, remote = false):
 	var key = q.get("key", "")
 	if not key is String or key.length() != 48: return {"error": "Ошибка ключа"}
 	if not online.has(key) and online.size() >= 5: return {"error": "В квартале уже пять игроков"}
-	if not online.has(key): votes.clear()
-	online[key] = now + 6000
 	var users = world.players
 	if not users.has(key):
 		if q.has("seq") or q.get("resume", false) == true:
-			online.erase(key)
 			return {"error": "Персонаж отсутствует в сохранённом мире. Проверьте копию у хозяина"}
 		var name_text = str(q.get("name", "")).strip_edges().left(18)
 		if name_text == "": name_text = "Игрок %d" % (users.size() + 1)
@@ -597,10 +594,26 @@ func request(q, remote = false):
 					valid_capital = true
 					break
 		if not valid_capital or not Save.integer(q.get("look"), 0, 2):
-			online.erase(key)
 			return {"error": "Проверьте параметры"}
+		# First admission has no prior sequence/snapshot to acknowledge. Keep
+		# the identity, cash, connection slot and votes untouched until idle.
+		# Null me also lets older relay clients forward this to their retry path.
+		if remote and autosave_thread != null:
+			return {"join_pending":true,"me":null}
+		var previous_dirty: bool = dirty
 		users[key] = {"id": users.size() + 1, "name": name_text, "look": q.look, "cash": q.start, "place": "square", "energy": 80, "hunger": 45, "room": 0, "shift": false, "seq": 0, "msg": "Вы на площади"}
 		dirty = true
+		if remote:
+			Life.prepare(users[key])
+			# This is still the ordinary atomic write (no running worker to
+			# join). Publish the online slot and first snapshot only on success.
+			if not save():
+				users.erase(key)
+				dirty = previous_dirty
+				return {"error":save_error}
+			dirty = false
+	if not online.has(key): votes.clear()
+	online[key] = now + 6000
 	if not world.has("npc_047"): prepare_living_city()
 	var p = users[key]
 	Life.prepare(p)

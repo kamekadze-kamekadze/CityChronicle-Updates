@@ -1257,6 +1257,9 @@ func receive_network(data):
 	if data is Dictionary and data.get("error") is String:
 		show_world(data)
 		return
+	if me.is_empty() and not pending.has("seq") and data is Dictionary and data.get("join_pending") == true and data.get("me") == null:
+		network_retry("Хозяин сохраняет мир")
+		return
 	if not NetworkSession.valid_snapshot(data):
 		network_retry("Неверный ответ хозяина")
 		return

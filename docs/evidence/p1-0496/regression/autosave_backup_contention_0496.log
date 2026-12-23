@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+BACKUP_CONTENTION_0496 elapsed_us=20393 worker_active=true backup_before=ok backup_after=ok
+BACKUP_DEFERRED_0496 elapsed_us=46 delayed_backup=ok

@@ -38,3 +38,7 @@ P0 фиксирует документацию и диагностику, не �
 ## Документы
 
 История предыдущих версий сохранена Git; подробности UI/графики/сетевого протокола и выпуска: [GRAPHICS.md](GRAPHICS.md), [PERFORMANCE.md](PERFORMANCE.md), [UI_GUIDELINES.md](UI_GUIDELINES.md), [CHARACTERS.md](CHARACTERS.md), [ANIMATIONS.md](ANIMATIONS.md), [SAVE_FORMAT.md](SAVE_FORMAT.md), [банковская система](BANKING.md), [AGENTS.md](AGENTS.md).
+
+## Рабочая ветка P1.1 (не опубликовано)
+
+Для корректного первичного remote-запроса активный writer приводит к stateless `join_pending` с `me:null`; новая игра/персонаж/капитал не создаются до успешной долговечной записи. Клиент retry использует тот же запрос; при свободном writer синхронная регистрация сохраняется до валидного ответа, при отказе запись гостя откатывается. См. [ADR-0007](docs/adr/0007-lan-admission-pending.md) и [P1.1](docs/evidence/p1-0496/lan/README.md). P1.2 — временная профилируемая копия P0, не изменение логики NPC.

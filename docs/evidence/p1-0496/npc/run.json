@@ -1,0 +1,18 @@
+{
+  "base": "70ca91e0a804663c7cf630774c318ff786326bdb",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "counts": [
+    200,
+    352,
+    880,
+    1760,
+    4400,
+    8800,
+    10000
+  ],
+  "repetitions": 3,
+  "steps_per_repetition": 12,
+  "minute_start": 485,
+  "minute_increment": 5
+}

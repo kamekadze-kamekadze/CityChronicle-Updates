@@ -8,3 +8,4 @@
 - [0004 — Подписанный Android update v2](0004-android-release.md)
 - [0005 — Загрузка и диагностика](0005-startup-diagnostics.md)
 - [0006 — Simulation LOD, предложение](0006-simulation-lod-proposed.md)
+- [0007 — Первичный вход гостя при занятом писателе (ветка P1)](0007-lan-admission-pending.md)

@@ -1,0 +1,5 @@
+p0_base=70ca91e0a804663c7cf630774c318ff786326bdb
+candidate_branch=architecture-p1-0496
+candidate_head=70ca91e0a804663c7cf630774c318ff786326bdb
+source_sha256=5fec0431adaf3a5e870f1c4c255513e7a98888e5e5c1996af7fd54938570bc54
+godot=4.7.2.stable.official.ed1daf0bf
