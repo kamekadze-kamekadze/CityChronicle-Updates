@@ -24,41 +24,50 @@ func push(ms: float) -> void:
 	fastest = minf(fastest, ms)
 	slowest = maxf(slowest, ms)
 
+# Traverse from worst frames to median once, resolving percentile ranks
+# and both low-FPS tails with the same original bucket arithmetic.
 func summary() -> Dictionary:
 	var data := {"samples":frames, "mean_fps": null, "min_fps":null, "max_fps":null, "low_1":null, "low_01":null, "p50":null,"p95":null,"p99":null,"p999":null,"max_frame_ms":null}
-	if frames == 0: return data
-	data.mean_fps = 1000.0 * frames / total
-	data.min_fps = 1000.0 / slowest
-	data.max_fps = 1000.0 / fastest
-	data.max_frame_ms = slowest
-	var seen := 0
-	var rank50 := ceili(frames * 0.50) if frames >= 2 else -1
-	var rank95 := ceili(frames * 0.95) if frames >= 20 else -1
-	var rank99 := ceili(frames * 0.99) if frames >= 100 else -1
-	var rank999 := ceili(frames * 0.999) if frames >= 1000 else -1
-	for i in range(_bin_for(fastest),_bin_for(slowest)+1):
-		if counts[i] == 0: continue
-		var value := sums[i] / counts[i]
-		if seen < rank50 and seen + counts[i] >= rank50: data.p50 = value
-		if seen < rank95 and seen + counts[i] >= rank95: data.p95 = value
-		if seen < rank99 and seen + counts[i] >= rank99: data.p99 = value
-		if seen < rank999 and seen + counts[i] >= rank999: data.p999 = value
-		seen += counts[i]
-		if seen == frames: break
-	if frames >= 100: data.low_1 = _tail(ceili(frames * 0.01))
-	if frames >= 1000: data.low_01 = _tail(ceili(frames * 0.001))
+	if frames == 0:return data
+	data.mean_fps=1000.0*frames/total
+	data.min_fps=1000.0/slowest
+	data.max_fps=1000.0/fastest
+	data.max_frame_ms=slowest
+	if frames<2:return data
+	var rank50:=ceili(frames*.50)
+	var rank95:=ceili(frames*.95) if frames>=20 else -1
+	var rank99:=ceili(frames*.99) if frames>=100 else -1
+	var rank999:=ceili(frames*.999) if frames>=1000 else -1
+	var tail1:=ceili(frames*.01) if frames>=100 else 0
+	var tail01:=ceili(frames*.001) if frames>=1000 else 0
+	var left1:=tail1
+	var left01:=tail01
+	var sum1:=0.0
+	var sum01:=0.0
+	var above:=frames
+	for i in range(_bin_for(slowest),_bin_for(fastest)-1,-1):
+		var count:=counts[i]
+		if count==0:continue
+		var below:=above-count
+		var value:=sums[i]/count
+		if below<rank999 and above>=rank999:data.p999=value
+		if below<rank99 and above>=rank99:data.p99=value
+		if below<rank95 and above>=rank95:data.p95=value
+		if left1>0:
+			var take:=mini(left1,count)
+			sum1+=sums[i]*float(take)/count
+			left1-=take
+		if left01>0:
+			var take:=mini(left01,count)
+			sum01+=sums[i]*float(take)/count
+			left01-=take
+		if below<rank50 and above>=rank50:
+			data.p50=value
+			break
+		above=below
+	if tail1>0:data.low_1=1000.0*tail1/sum1
+	if tail01>0:data.low_01=1000.0*tail01/sum01
 	return data
-
-func _tail(count: int) -> float:
-	var remaining := count
-	var total_ms := 0.0
-	for i in range(_bin_for(slowest), _bin_for(fastest)-1, -1):
-		if counts[i] == 0: continue
-		var take := mini(remaining, counts[i])
-		total_ms += sums[i] * float(take) / counts[i]
-		remaining -= take
-		if remaining == 0: break
-	return 1000.0 * count / total_ms
 
 # The existing extrema bound populated histogram buckets exactly. No additional per-frame bookkeeping.
 func _bin_for(ms: float) -> int:
