@@ -27,7 +27,17 @@ jobs:
           "$sdk/emulator/emulator" -accel-check || true
           timeout 120 bash -c 'yes | "$1" --licenses' _ "$sdk/cmdline-tools/latest/bin/sdkmanager" >/dev/null || true
           timeout 600 "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
-          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n CityChronicleQA -k "system-images;android-35;google_apis;x86_64" --force
+          # All Android tools must resolve the same AVD home.
+          export HOME="$RUNNER_TEMP/cc-emulator-home"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_SDK_HOME="$HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n CityChronicleQA -k "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/CityChronicleQA.avd" --force
+          "$sdk/cmdline-tools/latest/bin/avdmanager" list avd
+          find "$HOME" -name "CityChronicleQA.ini" -print
+          "$sdk/emulator/emulator" -list-avds | grep -Fx CityChronicleQA
+          test -f "$ANDROID_AVD_HOME/CityChronicleQA.ini"
           "$sdk/emulator/emulator" -accel-check
           ldd "$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64" | grep "not found" || true
           "$sdk/emulator/emulator" -version
