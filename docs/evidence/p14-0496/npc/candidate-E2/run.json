@@ -1,0 +1,73 @@
+{
+  "base": "5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "matrix": [
+    [
+      176,
+      288
+    ],
+    [
+      200,
+      288
+    ],
+    [
+      352,
+      36
+    ],
+    [
+      880,
+      36
+    ],
+    [
+      1760,
+      36
+    ],
+    [
+      4400,
+      36
+    ],
+    [
+      8800,
+      36
+    ],
+    [
+      10000,
+      48
+    ]
+  ],
+  "seeds": "496 + zero-based pair",
+  "stages": [
+    "clean",
+    "profile",
+    "census"
+  ],
+  "clean_pairs": 4,
+  "profile_pairs": 2,
+  "profile_or_census_steps": 12,
+  "candidate": {
+    "npc_life_047.gd": "8abade1b824145d394b1192b4b60814eb2d00b22d09141be41e15ea2b6245674",
+    "npc_capacity_0471.gd": "46b520baae5ff77235e9ec22b428d405edd4c5a4ff932c6e0ef12e0a14900cae"
+  },
+  "order": [
+    "clean-0-A",
+    "clean-0-B",
+    "clean-1-B",
+    "clean-1-A",
+    "clean-2-A",
+    "clean-2-B",
+    "clean-3-B",
+    "clean-3-A",
+    "profile-0-A",
+    "profile-0-B",
+    "profile-1-B",
+    "profile-1-A",
+    "census-0-A",
+    "census-0-B"
+  ],
+  "fixture": "c5055f99235185fde6897bd6e2ea1f5e64bce7d6fea109598f3da4a7389ee783",
+  "control": {
+    "npc_life_047.gd": "ec464643655607fb7bceb625e01b31f3129665e960a029842044722656613c65",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  }
+}

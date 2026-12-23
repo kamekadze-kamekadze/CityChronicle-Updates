@@ -1,0 +1,20 @@
+p0_financial_tests=70ca91e0a804663c7cf630774c318ff786326bdb
+p1_lan_tests=f57fbb58783b7ff2faaa7986e31150ba8498873f
+p13_planner_test=5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b
+candidate_branch=architecture-p14-0496
+candidate_head=5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b
+tracked_source_sha256=3232970cf2ed20f6a1571c0f56a427229f37c1c9e9ba55a466201bce17d1f35b
+godot=4.7.2.stable.official.ed1daf0bf
+capacity_test_sha256=659b070bed0ef6318b6dd8b1e28d34320f74cfce544bf7cde179a1fc61a242e9
+planner_test_sha256=daa4e81386ca15cf54ec1c89b298dd4da34b97ba3c4b9c66425ccb7b1c90fcf0
+P14_IMPORT_OK
+P13_DECISION_PARITY_PASS
+P14_CAPACITY_PARITY_PASS
+PASS LAN_P1 {"delay_ms":50,"durable_players":3,"first_handler_us":59,"idle_commit_handler_us":20642,"residents":176,"writer_wait_us":0}
+PASS LAN_P1 {"delay_ms":350,"durable_players":3,"first_handler_us":33,"idle_commit_handler_us":17471,"residents":176,"writer_wait_us":0}
+PASS LAN_P1 {"delay_ms":1000,"durable_players":3,"first_handler_us":34,"idle_commit_handler_us":15924,"residents":176,"writer_wait_us":0}
+PASS LAN_P1 {"delay_ms":3000,"durable_players":3,"first_handler_us":38,"idle_commit_handler_us":23563,"residents":176,"writer_wait_us":0}
+PASS LAN_P1_TCP five simultaneous HTTP joins: five pending, real worker backup failure, four durable admissions, one capacity rejection, lost ACK replay, receiver retry/resume
+PASS durable typed acknowledgement, unrelated sequence, owner privacy, restart and actionable denial
+PASS 100 deposits, 100 withdrawals, 20 alternating; saved restart, retries, private wallets, reserve and rollback
+P14_REGRESSIONS_COMPLETE planner and capacity parity + 4 LAN delays + TCP + 2 original finance suites

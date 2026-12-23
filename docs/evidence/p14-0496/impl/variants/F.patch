@@ -1,0 +1,105 @@
+--- a/npc_capacity_0471.gd
++++ b/npc_capacity_0471.gd
+@@ -6,23 +6,40 @@
+ const RestPlaces := ["park","square","lilac","quay","court"]
+ const SocialPlaces := ["square","park","lilac","quay","court","vista"]
+ 
++# Pool descriptions are immutable; keep the public accessor independently mutable.
++const NO_POOL := []
++const NO_ENTRIES := {}
++const CAFE_POOL := [0,CafeSlots]
++const SHOP_POOL := [0,ShopSlots]
++const SOCIAL_POOL := [6,6]
++const LEISURE_POOL := [12,6]
++const REST_POOL := [18,4]
++const PRIVATE_WORK_POOL := [24,1]
++const WORK_POOL := [25,40]
++const BOOKABLE := {"order":true,"eat_cafe":true,"eat":true,"social":true,"leisure":true,"rest":true,"work":true}
++
+ static func pool(task: String, place: String, private_job := false) -> Array:
++	return _pool_spec(task,place,private_job).duplicate()
++
++static func _pool_spec(task: String, place: String, private_job: bool) -> Array:
+ 	match task:
+-		"order","eat_cafe": return [0,CafeSlots] if place == "cafe" else []
+-		"eat": return [0,ShopSlots] if place in ["market","bakery"] else []
+-		"social": return [6,6] if place in SocialPlaces else []
+-		"leisure": return [12,6] if place in Locations else []
+-		"rest": return [18,4] if place in RestPlaces else []
+-		"work": return [24,1] if private_job else [25,40]
+-	return []
++		"order","eat_cafe": return CAFE_POOL if place == "cafe" else NO_POOL
++		"eat": return SHOP_POOL if place == "market" or place == "bakery" else NO_POOL
++		"social": return SOCIAL_POOL if place in SocialPlaces else NO_POOL
++		"leisure": return LEISURE_POOL if place in Locations else NO_POOL
++		"rest": return REST_POOL if place in RestPlaces else NO_POOL
++		"work": return PRIVATE_WORK_POOL if private_job else WORK_POOL
++	return NO_POOL
+ 
+ static func claim_key(a: Dictionary) -> String:
+ 	var moving: bool = a.phase == "travel"
+ 	return str(a.target if moving else a.place)
+ 
+ static func reserve(book: Dictionary, a: Dictionary, delta: int) -> void:
++	var task := str(a.task)
++	if not BOOKABLE.has(task): return
+ 	var place := claim_key(a)
+-	var limits := pool(str(a.task),place,int(a.get("employment_owner",0)) > 0 and place == "cafe")
++	var limits := _pool_spec(task,place,place == "cafe" and int(a.get("employment_owner",0)) > 0)
+ 	if limits.is_empty(): return
+ 	var slot := int(a.get("point_slot",-1))
+ 	if not book.has(place): book[place] = {}
+@@ -33,27 +50,39 @@
+ 	else: entries[key] = value
+ 
+ static func free_count(book: Dictionary, place: String, first: int, count: int) -> int:
+-	var entries: Dictionary = book.get(place,{})
+-	var occupied := int(entries.get(-1-first,0))
+-	for key in entries:
+-		if int(key) >= first and int(key) < first+count: occupied += 1
+-	return maxi(0,count-occupied)
++	var entries: Dictionary = book.get(place,NO_ENTRIES)
++	var left := count-int(entries.get(-1-first,0))
++	if left <= 0: return 0
++	var stop := first+count
++	for raw in entries:
++		var slot := int(raw)
++		if slot >= first and slot < stop:
++			left -= 1
++			if left == 0: return 0
++	return left
+ 
+ static func vacancies(book: Dictionary, task: String, place: String, private_job: bool, id: int) -> Array:
+-	var limits := pool(task,place,private_job)
++	var limits := _pool_spec(task,place,private_job)
+ 	if limits.is_empty(): return [-1]
+-	if free_count(book,place,int(limits[0]),int(limits[1])) == 0: return []
+-	var entries: Dictionary = book.get(place,{})
++	var entries: Dictionary = book.get(place,NO_ENTRIES)
+ 	var first := int(limits[0])
+ 	var count := int(limits[1])
++	var legacy := int(entries.get(-1-first,0))
++	if legacy >= count: return []
+ 	var free: Array = []
+-	var preferred := 0 if first in [0,6] else posmod(id,count)
+-	for i in count:
+-		var slot := first + posmod(i+preferred,count)
++	var start := first if first == 0 or first == 6 else first+posmod(id,count)
++	for slot in range(start,first+count):
+ 		if not entries.has(slot): free.append(slot)
+-	# Residents already en route in old saves count against capacity without reassigning their paths.
+-	var legacy := mini(free.size(),int(entries.get(-1-first,0)))
+-	if legacy > 0: free.resize(free.size()-legacy)
++	for slot in range(first,start):
++		if not entries.has(slot): free.append(slot)
++	if free.is_empty() or free.size() <= legacy: return []
++	# The old generic API counts int(raw_key), which need not be a real
++	# integer-key membership. Recount only if those possible alias keys
++	# could fill all apparent vacancies; sparse or fully booked venues
++	# cannot change the original result even with a mixed-key caller.
++	if legacy+entries.size()-int(legacy>0) >= count and entries.get_typed_key_builtin()!=TYPE_INT:
++		if free_count(book,place,first,count)==0: return []
++	if legacy>0: free.resize(free.size()-legacy)
+ 	return free
+ 
+ static func defined_point(place: String, slot: int, base: Vector2) -> Vector2:

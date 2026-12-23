@@ -1,0 +1,2034 @@
+{
+  "176": {
+    "clean": {
+      "A": {
+        "steps": 1152,
+        "world_claim_checkpoints": 1156,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338116,
+            "max": 338636
+          },
+          "Pss": {
+            "min": 337175,
+            "max": 337722
+          }
+        },
+        "n": 1152,
+        "mean_ms": 9.572272569444445,
+        "median_ms": 7.386,
+        "p95_ms": 23.031,
+        "p99_ms": 33.926,
+        "max_ms": 83.4,
+        "repetition_medians_ms": [
+          7.1435,
+          6.841,
+          7.4475,
+          8.0955
+        ]
+      },
+      "B": {
+        "steps": 1152,
+        "world_claim_checkpoints": 1156,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336848,
+            "max": 338340
+          },
+          "Pss": {
+            "min": 335934,
+            "max": 337426
+          }
+        },
+        "n": 1152,
+        "mean_ms": 10.771723090277778,
+        "median_ms": 8.714,
+        "p95_ms": 24.179,
+        "p99_ms": 37.491,
+        "max_ms": 59.218,
+        "repetition_medians_ms": [
+          9.128,
+          9.0955,
+          8.2365,
+          8.536
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 17.97996209044137,
+        "mean_ms": 12.530467682899937,
+        "p95_ms": 4.984585992792323,
+        "p99_ms": 10.508164829334433,
+        "max_ms": -28.99520383693046
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 26,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336364,
+            "max": 338260
+          },
+          "Pss": {
+            "min": 335450,
+            "max": 337346
+          }
+        },
+        "n": 24,
+        "mean_ms": 9.336333333333334,
+        "median_ms": 7.6835,
+        "p95_ms": 18.329,
+        "p99_ms": 21.457,
+        "max_ms": 21.457,
+        "repetition_medians_ms": [
+          7.0245,
+          9.4645
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 370.5833333333333,
+            "inclusive_ms": 0.5370416666666666,
+            "exclusive_ms": 0.5370416666666666
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 0.8950833333333333,
+            "exclusive_ms": 0.3372916666666667
+          },
+          "reserve": {
+            "calls_per_step": 345.6666666666667,
+            "inclusive_ms": 1.1248333333333334,
+            "exclusive_ms": 1.1248333333333334
+          },
+          "vacancies": {
+            "calls_per_step": 26.5,
+            "inclusive_ms": 0.2630416666666667,
+            "exclusive_ms": 0.24125
+          }
+        },
+        "availability_ms": 0.7782916666666666,
+        "booking_ms": 1.1248333333333334,
+        "construction_remainder_ms": 0.3372916666666667,
+        "availability_plus_booking_ms": 1.903125,
+        "including_construction_ms": 2.2404166666666665,
+        "matched_minutes_clean_mean_ms": 8.116625,
+        "matched_probe_effect_pct": 15.027284534314855
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 26,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338468,
+            "max": 338584
+          },
+          "Pss": {
+            "min": 337554,
+            "max": 337670
+          }
+        },
+        "n": 24,
+        "mean_ms": 12.0805,
+        "median_ms": 10.1485,
+        "p95_ms": 23.103,
+        "p99_ms": 24.964,
+        "max_ms": 24.964,
+        "repetition_medians_ms": [
+          8.969,
+          10.3535
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 357.25,
+            "inclusive_ms": 0.620625,
+            "exclusive_ms": 0.620625
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 1.1974166666666668,
+            "exclusive_ms": 0.5557916666666667
+          },
+          "reserve": {
+            "calls_per_step": 345.6666666666667,
+            "inclusive_ms": 1.4162083333333333,
+            "exclusive_ms": 1.4162083333333333
+          },
+          "vacancies": {
+            "calls_per_step": 26.5,
+            "inclusive_ms": 0.158125,
+            "exclusive_ms": 0.158125
+          }
+        },
+        "availability_ms": 0.7787499999999999,
+        "booking_ms": 1.4162083333333333,
+        "construction_remainder_ms": 0.5557916666666667,
+        "availability_plus_booking_ms": 2.194958333333333,
+        "including_construction_ms": 2.75075,
+        "matched_minutes_clean_mean_ms": 10.908166666666666,
+        "matched_probe_effect_pct": 10.747299423978983
+      },
+      "B_vs_A_pct": {
+        "median_ms": 32.08173358495476,
+        "mean_ms": 29.392338177014523,
+        "p95_ms": 26.046156364231553,
+        "p99_ms": 16.34431654005686,
+        "max_ms": 16.34431654005686,
+        "availability_ms": 0.05888966218747793,
+        "booking_ms": 25.9038376055712,
+        "availability_plus_booking_ms": 15.33442802408318,
+        "construction_remainder_ms": 64.78072884496602,
+        "including_construction_ms": 22.77850102287522
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 13,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336828,
+            "max": 336828
+          },
+          "Pss": {
+            "min": 335914,
+            "max": 335914
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 176.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 370.5833333333333,
+          "entry_visits": 1645.5833333333333,
+          "free_count_calls": 370.5833333333333,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 176.0,
+          "reserve_add": 260.8333333333333,
+          "reserve_calls": 345.6666666666667,
+          "reserve_remove": 84.83333333333333,
+          "slot_iterations": 291.5,
+          "slot_loops": 13.333333333333334,
+          "vacancies_calls": 26.5
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 13,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338796,
+            "max": 338796
+          },
+          "Pss": {
+            "min": 337882,
+            "max": 337882
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 176.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 301.1666666666667,
+          "free_count_calls": 357.25,
+          "group_allocations": 21.0,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 176.0,
+          "reserve_add": 260.8333333333333,
+          "reserve_calls": 345.6666666666667,
+          "reserve_remove": 84.83333333333333,
+          "slot_iterations": 291.5,
+          "slot_loops": 13.333333333333334,
+          "vacancies_calls": 26.5,
+          "venue_allocations": 15.5,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "200": {
+    "clean": {
+      "A": {
+        "steps": 1152,
+        "world_claim_checkpoints": 1156,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338120,
+            "max": 338640
+          },
+          "Pss": {
+            "min": 337204,
+            "max": 337724
+          }
+        },
+        "n": 1152,
+        "mean_ms": 18.285098090277778,
+        "median_ms": 15.653,
+        "p95_ms": 40.424,
+        "p99_ms": 53.962,
+        "max_ms": 77.903,
+        "repetition_medians_ms": [
+          14.3035,
+          16.37,
+          15.9705,
+          15.59
+        ]
+      },
+      "B": {
+        "steps": 1152,
+        "world_claim_checkpoints": 1156,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336852,
+            "max": 338336
+          },
+          "Pss": {
+            "min": 335936,
+            "max": 337420
+          }
+        },
+        "n": 1152,
+        "mean_ms": 18.66537065972222,
+        "median_ms": 16.6925,
+        "p95_ms": 39.937,
+        "p99_ms": 53.233,
+        "max_ms": 69.178,
+        "repetition_medians_ms": [
+          16.244,
+          16.746,
+          17.966,
+          16.2455
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 6.64089950808151,
+        "mean_ms": 2.0796856957887133,
+        "p95_ms": -1.2047298634474624,
+        "p99_ms": -1.3509506689893036,
+        "max_ms": -11.199825423924636
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 26,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336368,
+            "max": 338264
+          },
+          "Pss": {
+            "min": 335452,
+            "max": 337348
+          }
+        },
+        "n": 24,
+        "mean_ms": 15.944208333333334,
+        "median_ms": 12.615,
+        "p95_ms": 34.427,
+        "p99_ms": 42.594,
+        "max_ms": 42.594,
+        "repetition_medians_ms": [
+          11.248,
+          14.4815
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 431.5833333333333,
+            "inclusive_ms": 0.6825,
+            "exclusive_ms": 0.6825
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 1.046125,
+            "exclusive_ms": 0.3736666666666667
+          },
+          "reserve": {
+            "calls_per_step": 387.6666666666667,
+            "inclusive_ms": 1.3319583333333334,
+            "exclusive_ms": 1.3319583333333334
+          },
+          "vacancies": {
+            "calls_per_step": 31.083333333333332,
+            "inclusive_ms": 0.20770833333333336,
+            "exclusive_ms": 0.18070833333333333
+          }
+        },
+        "availability_ms": 0.8632083333333334,
+        "booking_ms": 1.3319583333333334,
+        "construction_remainder_ms": 0.3736666666666667,
+        "availability_plus_booking_ms": 2.1951666666666667,
+        "including_construction_ms": 2.5688333333333335,
+        "matched_minutes_clean_mean_ms": 16.3675,
+        "matched_probe_effect_pct": -2.5861717835140685
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 26,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338472,
+            "max": 338588
+          },
+          "Pss": {
+            "min": 337556,
+            "max": 337672
+          }
+        },
+        "n": 24,
+        "mean_ms": 17.536,
+        "median_ms": 14.373,
+        "p95_ms": 44.853,
+        "p99_ms": 49.745,
+        "max_ms": 49.745,
+        "repetition_medians_ms": [
+          15.514,
+          13.9005
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 416.5833333333333,
+            "inclusive_ms": 0.6695,
+            "exclusive_ms": 0.6695
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 1.28525,
+            "exclusive_ms": 0.44
+          },
+          "reserve": {
+            "calls_per_step": 387.6666666666667,
+            "inclusive_ms": 1.6821666666666668,
+            "exclusive_ms": 1.6821666666666668
+          },
+          "vacancies": {
+            "calls_per_step": 31.083333333333332,
+            "inclusive_ms": 0.160625,
+            "exclusive_ms": 0.160625
+          }
+        },
+        "availability_ms": 0.830125,
+        "booking_ms": 1.6821666666666668,
+        "construction_remainder_ms": 0.44,
+        "availability_plus_booking_ms": 2.512291666666667,
+        "including_construction_ms": 2.952291666666667,
+        "matched_minutes_clean_mean_ms": 16.178166666666666,
+        "matched_probe_effect_pct": 8.392998794671836
+      },
+      "B_vs_A_pct": {
+        "median_ms": 13.93579072532698,
+        "mean_ms": 9.98351020877488,
+        "p95_ms": 30.28436982600866,
+        "p99_ms": 16.788749589144004,
+        "max_ms": 16.788749589144004,
+        "availability_ms": -3.8326012453540614,
+        "booking_ms": 26.29273938749337,
+        "availability_plus_booking_ms": 14.446511274770346,
+        "construction_remainder_ms": 17.75200713648526,
+        "including_construction_ms": 14.92733406864335
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 13,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336832,
+            "max": 336832
+          },
+          "Pss": {
+            "min": 335916,
+            "max": 335916
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 200.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 431.5833333333333,
+          "entry_visits": 2129.3333333333335,
+          "free_count_calls": 431.5833333333333,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 200.0,
+          "reserve_add": 293.8333333333333,
+          "reserve_calls": 387.6666666666667,
+          "reserve_remove": 93.83333333333333,
+          "slot_iterations": 321.5,
+          "slot_loops": 15.0,
+          "vacancies_calls": 31.083333333333332
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 13,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338800,
+            "max": 338800
+          },
+          "Pss": {
+            "min": 337884,
+            "max": 337884
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 200.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 354.4166666666667,
+          "free_count_calls": 416.5833333333333,
+          "group_allocations": 21.583333333333332,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 200.0,
+          "reserve_add": 293.8333333333333,
+          "reserve_calls": 387.6666666666667,
+          "reserve_remove": 93.83333333333333,
+          "slot_iterations": 321.5,
+          "slot_loops": 15.0,
+          "vacancies_calls": 31.083333333333332,
+          "venue_allocations": 15.583333333333334,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "352": {
+    "clean": {
+      "A": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338120,
+            "max": 338640
+          },
+          "Pss": {
+            "min": 337204,
+            "max": 337724
+          }
+        },
+        "n": 144,
+        "mean_ms": 28.368972222222222,
+        "median_ms": 22.885,
+        "p95_ms": 53.749,
+        "p99_ms": 116.304,
+        "max_ms": 124.503,
+        "repetition_medians_ms": [
+          22.624,
+          21.957,
+          26.5485,
+          21.5165
+        ]
+      },
+      "B": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336852,
+            "max": 338336
+          },
+          "Pss": {
+            "min": 335936,
+            "max": 337420
+          }
+        },
+        "n": 144,
+        "mean_ms": 31.35832638888889,
+        "median_ms": 27.065,
+        "p95_ms": 53.851,
+        "p99_ms": 110.926,
+        "max_ms": 121.391,
+        "repetition_medians_ms": [
+          23.358,
+          30.1965,
+          28.7755,
+          24.741
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 18.265239239676646,
+        "mean_ms": 10.5374073591747,
+        "p95_ms": 0.1897709724832053,
+        "p99_ms": -4.624088595405141,
+        "max_ms": -2.4995381637390235
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336368,
+            "max": 338264
+          },
+          "Pss": {
+            "min": 335452,
+            "max": 337348
+          }
+        },
+        "n": 24,
+        "mean_ms": 30.641,
+        "median_ms": 23.897,
+        "p95_ms": 93.234,
+        "p99_ms": 104.52,
+        "max_ms": 104.52,
+        "repetition_medians_ms": [
+          25.735,
+          20.839
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 801.6666666666666,
+            "inclusive_ms": 1.4694583333333333,
+            "exclusive_ms": 1.4694583333333333
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 1.7799166666666668,
+            "exclusive_ms": 0.608125
+          },
+          "reserve": {
+            "calls_per_step": 692.6666666666666,
+            "inclusive_ms": 2.41375,
+            "exclusive_ms": 2.41375
+          },
+          "vacancies": {
+            "calls_per_step": 59.333333333333336,
+            "inclusive_ms": 0.3645,
+            "exclusive_ms": 0.314
+          }
+        },
+        "availability_ms": 1.7834583333333334,
+        "booking_ms": 2.41375,
+        "construction_remainder_ms": 0.608125,
+        "availability_plus_booking_ms": 4.197208333333333,
+        "including_construction_ms": 4.8053333333333335,
+        "matched_minutes_clean_mean_ms": 30.87904166666667,
+        "matched_probe_effect_pct": -0.7708842432232355
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338472,
+            "max": 338588
+          },
+          "Pss": {
+            "min": 337556,
+            "max": 337672
+          }
+        },
+        "n": 24,
+        "mean_ms": 38.197375,
+        "median_ms": 26.852,
+        "p95_ms": 110.076,
+        "p99_ms": 112.322,
+        "max_ms": 112.322,
+        "repetition_medians_ms": [
+          26.852,
+          28.065
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 775.4166666666666,
+            "inclusive_ms": 1.6089583333333333,
+            "exclusive_ms": 1.6089583333333333
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 1.8965833333333333,
+            "exclusive_ms": 0.8624166666666666
+          },
+          "reserve": {
+            "calls_per_step": 692.6666666666666,
+            "inclusive_ms": 2.9875416666666665,
+            "exclusive_ms": 2.9875416666666665
+          },
+          "vacancies": {
+            "calls_per_step": 59.333333333333336,
+            "inclusive_ms": 0.3466666666666667,
+            "exclusive_ms": 0.3466666666666667
+          }
+        },
+        "availability_ms": 1.955625,
+        "booking_ms": 2.9875416666666665,
+        "construction_remainder_ms": 0.8624166666666666,
+        "availability_plus_booking_ms": 4.9431666666666665,
+        "including_construction_ms": 5.805583333333333,
+        "matched_minutes_clean_mean_ms": 34.25083333333333,
+        "matched_probe_effect_pct": 11.522469039682747
+      },
+      "B_vs_A_pct": {
+        "median_ms": 12.365568899861913,
+        "mean_ms": 24.66099344016188,
+        "p95_ms": 18.064225497136242,
+        "p99_ms": 7.464600076540373,
+        "max_ms": 7.464600076540373,
+        "availability_ms": 9.653528958250579,
+        "booking_ms": 23.77179354393233,
+        "availability_plus_booking_ms": 17.77272591901362,
+        "construction_remainder_ms": 41.81569030489891,
+        "including_construction_ms": 20.815413429522735
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336832,
+            "max": 336832
+          },
+          "Pss": {
+            "min": 335916,
+            "max": 335916
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 352.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 801.6666666666666,
+          "entry_visits": 4822.916666666667,
+          "free_count_calls": 801.6666666666666,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 352.0,
+          "reserve_add": 522.3333333333334,
+          "reserve_calls": 692.6666666666666,
+          "reserve_remove": 170.33333333333334,
+          "slot_iterations": 587.0,
+          "slot_loops": 26.25,
+          "vacancies_calls": 59.333333333333336
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338800,
+            "max": 338800
+          },
+          "Pss": {
+            "min": 337884,
+            "max": 337884
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 352.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 689.8333333333334,
+          "free_count_calls": 775.4166666666666,
+          "group_allocations": 22.916666666666668,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 352.0,
+          "reserve_add": 522.3333333333334,
+          "reserve_calls": 692.6666666666666,
+          "reserve_remove": 170.33333333333334,
+          "slot_iterations": 587.0,
+          "slot_loops": 26.25,
+          "vacancies_calls": 59.333333333333336,
+          "venue_allocations": 16.0,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "880": {
+    "clean": {
+      "A": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338120,
+            "max": 342528
+          },
+          "Pss": {
+            "min": 337204,
+            "max": 341612
+          }
+        },
+        "n": 144,
+        "mean_ms": 55.50881944444445,
+        "median_ms": 49.7525,
+        "p95_ms": 92.868,
+        "p99_ms": 166.63,
+        "max_ms": 220.153,
+        "repetition_medians_ms": [
+          48.196,
+          48.3145,
+          56.5355,
+          50.721
+        ]
+      },
+      "B": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336852,
+            "max": 342224
+          },
+          "Pss": {
+            "min": 335936,
+            "max": 341308
+          }
+        },
+        "n": 144,
+        "mean_ms": 63.645583333333335,
+        "median_ms": 57.2875,
+        "p95_ms": 107.129,
+        "p99_ms": 187.03,
+        "max_ms": 203.766,
+        "repetition_medians_ms": [
+          51.011,
+          62.974,
+          57.667,
+          63.1235
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 15.144967589568381,
+        "mean_ms": 14.658506468566678,
+        "p95_ms": 15.356204505319383,
+        "p99_ms": 12.242693392546355,
+        "max_ms": -7.443459775701444
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336368,
+            "max": 341548
+          },
+          "Pss": {
+            "min": 335452,
+            "max": 340632
+          }
+        },
+        "n": 24,
+        "mean_ms": 64.86575,
+        "median_ms": 60.2985,
+        "p95_ms": 143.019,
+        "p99_ms": 151.395,
+        "max_ms": 151.395,
+        "repetition_medians_ms": [
+          57.2795,
+          61.4405
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 2221.75,
+            "inclusive_ms": 4.496041666666667,
+            "exclusive_ms": 4.496041666666667
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 4.652,
+            "exclusive_ms": 1.6939166666666667
+          },
+          "reserve": {
+            "calls_per_step": 1704.0,
+            "inclusive_ms": 5.717458333333333,
+            "exclusive_ms": 5.717458333333333
+          },
+          "vacancies": {
+            "calls_per_step": 171.08333333333334,
+            "inclusive_ms": 0.8971666666666667,
+            "exclusive_ms": 0.7252916666666667
+          }
+        },
+        "availability_ms": 5.221333333333334,
+        "booking_ms": 5.717458333333333,
+        "construction_remainder_ms": 1.6939166666666667,
+        "availability_plus_booking_ms": 10.938791666666667,
+        "including_construction_ms": 12.632708333333333,
+        "matched_minutes_clean_mean_ms": 60.15479166666666,
+        "matched_probe_effect_pct": 7.831393315162649
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338472,
+            "max": 341868
+          },
+          "Pss": {
+            "min": 337556,
+            "max": 340952
+          }
+        },
+        "n": 24,
+        "mean_ms": 77.60283333333332,
+        "median_ms": 70.7885,
+        "p95_ms": 165.668,
+        "p99_ms": 182.066,
+        "max_ms": 182.066,
+        "repetition_medians_ms": [
+          61.387,
+          79.52
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 2161.1666666666665,
+            "inclusive_ms": 4.094916666666666,
+            "exclusive_ms": 4.094916666666666
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 4.496958333333333,
+            "exclusive_ms": 2.153
+          },
+          "reserve": {
+            "calls_per_step": 1704.0,
+            "inclusive_ms": 5.954875,
+            "exclusive_ms": 5.954875
+          },
+          "vacancies": {
+            "calls_per_step": 171.08333333333334,
+            "inclusive_ms": 0.8545416666666666,
+            "exclusive_ms": 0.8545416666666666
+          }
+        },
+        "availability_ms": 4.949458333333333,
+        "booking_ms": 5.954875,
+        "construction_remainder_ms": 2.153,
+        "availability_plus_booking_ms": 10.904333333333334,
+        "including_construction_ms": 13.057333333333334,
+        "matched_minutes_clean_mean_ms": 69.857,
+        "matched_probe_effect_pct": 11.088127651249447
+      },
+      "B_vs_A_pct": {
+        "median_ms": 17.396784331285197,
+        "mean_ms": 19.63606885503262,
+        "p95_ms": 15.8363574070578,
+        "p99_ms": 20.258925327784926,
+        "max_ms": 20.258925327784926,
+        "availability_ms": -5.207003319713999,
+        "booking_ms": 4.152486171740066,
+        "availability_plus_booking_ms": -0.31501041781731853,
+        "construction_remainder_ms": 27.101884193437286,
+        "including_construction_ms": 3.361314049177899
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 336832,
+            "max": 340116
+          },
+          "Pss": {
+            "min": 335916,
+            "max": 339200
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 880.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 2221.75,
+          "entry_visits": 19071.25,
+          "free_count_calls": 2221.75,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 880.0,
+          "reserve_add": 1292.0,
+          "reserve_calls": 1704.0,
+          "reserve_remove": 412.0,
+          "slot_iterations": 1267.6666666666667,
+          "slot_loops": 60.583333333333336,
+          "vacancies_calls": 171.08333333333334
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338800,
+            "max": 342084
+          },
+          "Pss": {
+            "min": 337884,
+            "max": 341168
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 880.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 2025.8333333333333,
+          "free_count_calls": 2161.1666666666665,
+          "group_allocations": 24.416666666666668,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 880.0,
+          "reserve_add": 1292.0,
+          "reserve_calls": 1704.0,
+          "reserve_remove": 412.0,
+          "slot_iterations": 1267.6666666666667,
+          "slot_loops": 60.583333333333336,
+          "vacancies_calls": 171.08333333333334,
+          "venue_allocations": 16.5,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "1760": {
+    "clean": {
+      "A": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 347716,
+            "max": 356120
+          },
+          "Pss": {
+            "min": 346800,
+            "max": 355204
+          }
+        },
+        "n": 144,
+        "mean_ms": 105.57909027777778,
+        "median_ms": 97.299,
+        "p95_ms": 172.756,
+        "p99_ms": 252.278,
+        "max_ms": 264.751,
+        "repetition_medians_ms": [
+          89.099,
+          98.419,
+          102.0255,
+          100.9445
+        ]
+      },
+      "B": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 348936,
+            "max": 356228
+          },
+          "Pss": {
+            "min": 348020,
+            "max": 355312
+          }
+        },
+        "n": 144,
+        "mean_ms": 108.58004861111111,
+        "median_ms": 98.096,
+        "p95_ms": 193.823,
+        "p99_ms": 309.916,
+        "max_ms": 360.899,
+        "repetition_medians_ms": [
+          88.9105,
+          105.053,
+          94.777,
+          112.0255
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 0.819124554209183,
+        "mean_ms": 2.8423794194833762,
+        "p95_ms": 12.194656046678553,
+        "p99_ms": 22.847017972236983,
+        "max_ms": 36.31638785122626
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 346504,
+            "max": 348280
+          },
+          "Pss": {
+            "min": 345588,
+            "max": 347364
+          }
+        },
+        "n": 24,
+        "mean_ms": 132.93375,
+        "median_ms": 119.5125,
+        "p95_ms": 312.962,
+        "p99_ms": 313.247,
+        "max_ms": 313.247,
+        "repetition_medians_ms": [
+          110.713,
+          124.436
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 5389.416666666667,
+            "inclusive_ms": 13.311791666666666,
+            "exclusive_ms": 13.311791666666666
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 10.142791666666666,
+            "exclusive_ms": 3.8642916666666665
+          },
+          "reserve": {
+            "calls_per_step": 3048.1666666666665,
+            "inclusive_ms": 11.114041666666665,
+            "exclusive_ms": 11.114041666666665
+          },
+          "vacancies": {
+            "calls_per_step": 427.6666666666667,
+            "inclusive_ms": 1.9749166666666667,
+            "exclusive_ms": 1.6841666666666668
+          }
+        },
+        "availability_ms": 14.995958333333332,
+        "booking_ms": 11.114041666666665,
+        "construction_remainder_ms": 3.8642916666666665,
+        "availability_plus_booking_ms": 26.11,
+        "including_construction_ms": 29.974291666666666,
+        "matched_minutes_clean_mean_ms": 108.14841666666668,
+        "matched_probe_effect_pct": 22.917888303188285
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 346532,
+            "max": 348360
+          },
+          "Pss": {
+            "min": 345616,
+            "max": 347444
+          }
+        },
+        "n": 24,
+        "mean_ms": 134.14304166666665,
+        "median_ms": 120.873,
+        "p95_ms": 284.39,
+        "p99_ms": 308.712,
+        "max_ms": 308.712,
+        "repetition_medians_ms": [
+          128.5975,
+          119.4415
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 5281.25,
+            "inclusive_ms": 9.236416666666667,
+            "exclusive_ms": 9.236416666666667
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 8.441083333333333,
+            "exclusive_ms": 4.728041666666667
+          },
+          "reserve": {
+            "calls_per_step": 3048.1666666666665,
+            "inclusive_ms": 7.897333333333333,
+            "exclusive_ms": 7.897333333333333
+          },
+          "vacancies": {
+            "calls_per_step": 427.6666666666667,
+            "inclusive_ms": 1.6747083333333332,
+            "exclusive_ms": 1.6747083333333332
+          }
+        },
+        "availability_ms": 10.911125,
+        "booking_ms": 7.897333333333333,
+        "construction_remainder_ms": 4.728041666666667,
+        "availability_plus_booking_ms": 18.808458333333334,
+        "including_construction_ms": 23.5365,
+        "matched_minutes_clean_mean_ms": 113.29245833333333,
+        "matched_probe_effect_pct": 18.404211224710075
+      },
+      "B_vs_A_pct": {
+        "median_ms": 1.1383746470034595,
+        "mean_ms": 0.9096949921796771,
+        "p95_ms": -9.129542883800589,
+        "p99_ms": -1.4477393239201053,
+        "max_ms": -1.4477393239201053,
+        "availability_ms": -27.23956177081046,
+        "booking_ms": -28.942741351968415,
+        "availability_plus_booking_ms": -27.96454104429975,
+        "construction_remainder_ms": 22.352091262952477,
+        "including_construction_ms": -21.477710760471126
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 346496,
+            "max": 348240
+          },
+          "Pss": {
+            "min": 345580,
+            "max": 347324
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 1760.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 5389.416666666667,
+          "entry_visits": 56533.833333333336,
+          "free_count_calls": 5389.416666666667,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 1760.0,
+          "reserve_add": 2404.0833333333335,
+          "reserve_calls": 3048.1666666666665,
+          "reserve_remove": 644.0833333333334,
+          "slot_iterations": 1552.6666666666667,
+          "slot_loops": 108.16666666666667,
+          "vacancies_calls": 427.6666666666667
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 346624,
+            "max": 348252
+          },
+          "Pss": {
+            "min": 345708,
+            "max": 347336
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 1760.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 5099.916666666667,
+          "free_count_calls": 5281.25,
+          "group_allocations": 25.583333333333332,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 1760.0,
+          "reserve_add": 2404.0833333333335,
+          "reserve_calls": 3048.1666666666665,
+          "reserve_remove": 644.0833333333334,
+          "slot_iterations": 1552.6666666666667,
+          "slot_loops": 108.16666666666667,
+          "vacancies_calls": 427.6666666666667,
+          "venue_allocations": 16.833333333333332,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "4400": {
+    "clean": {
+      "A": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 377924,
+            "max": 404668
+          },
+          "Pss": {
+            "min": 377008,
+            "max": 403752
+          }
+        },
+        "n": 144,
+        "mean_ms": 247.1135,
+        "median_ms": 245.225,
+        "p95_ms": 407.35,
+        "p99_ms": 502.888,
+        "max_ms": 520.562,
+        "repetition_medians_ms": [
+          243.768,
+          227.0105,
+          285.1965,
+          242.7945
+        ]
+      },
+      "B": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 379272,
+            "max": 404976
+          },
+          "Pss": {
+            "min": 378356,
+            "max": 404060
+          }
+        },
+        "n": 144,
+        "mean_ms": 233.95563888888887,
+        "median_ms": 223.184,
+        "p95_ms": 366.739,
+        "p99_ms": 488.89,
+        "max_ms": 608.181,
+        "repetition_medians_ms": [
+          245.6005,
+          224.3595,
+          208.6005,
+          270.68
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": -8.988072178611484,
+        "mean_ms": -5.324622536247969,
+        "p95_ms": -9.969559346998903,
+        "p99_ms": -2.7835223747633697,
+        "max_ms": 16.831616598983402
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 376292,
+            "max": 390440
+          },
+          "Pss": {
+            "min": 375376,
+            "max": 389524
+          }
+        },
+        "n": 24,
+        "mean_ms": 346.8485416666667,
+        "median_ms": 333.437,
+        "p95_ms": 566.47,
+        "p99_ms": 713.646,
+        "max_ms": 713.646,
+        "repetition_medians_ms": [
+          311.0995,
+          401.7865
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 15253.25,
+            "inclusive_ms": 42.596583333333335,
+            "exclusive_ms": 42.596583333333335
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 24.969166666666666,
+            "exclusive_ms": 10.633833333333333
+          },
+          "reserve": {
+            "calls_per_step": 7035.5,
+            "inclusive_ms": 23.69154166666667,
+            "exclusive_ms": 23.69154166666667
+          },
+          "vacancies": {
+            "calls_per_step": 1233.5,
+            "inclusive_ms": 5.709375,
+            "exclusive_ms": 5.029666666666667
+          }
+        },
+        "availability_ms": 47.62625,
+        "booking_ms": 23.69154166666667,
+        "construction_remainder_ms": 10.633833333333333,
+        "availability_plus_booking_ms": 71.31779166666666,
+        "including_construction_ms": 81.95162499999999,
+        "matched_minutes_clean_mean_ms": 260.67179166666665,
+        "matched_probe_effect_pct": 33.05948428443624
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 376324,
+            "max": 390468
+          },
+          "Pss": {
+            "min": 375408,
+            "max": 389552
+          }
+        },
+        "n": 24,
+        "mean_ms": 317.01620833333334,
+        "median_ms": 322.2955,
+        "p95_ms": 522.316,
+        "p99_ms": 581.961,
+        "max_ms": 581.961,
+        "repetition_medians_ms": [
+          365.3595,
+          299.9825
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 14990.666666666666,
+            "inclusive_ms": 28.6125,
+            "exclusive_ms": 28.6125
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 20.61475,
+            "exclusive_ms": 12.519458333333334
+          },
+          "reserve": {
+            "calls_per_step": 7035.5,
+            "inclusive_ms": 15.287375,
+            "exclusive_ms": 15.287375
+          },
+          "vacancies": {
+            "calls_per_step": 1233.5,
+            "inclusive_ms": 4.144541666666667,
+            "exclusive_ms": 4.144541666666667
+          }
+        },
+        "availability_ms": 32.757041666666666,
+        "booking_ms": 15.287375,
+        "construction_remainder_ms": 12.519458333333334,
+        "availability_plus_booking_ms": 48.04441666666666,
+        "including_construction_ms": 60.563874999999996,
+        "matched_minutes_clean_mean_ms": 260.97395833333337,
+        "matched_probe_effect_pct": 21.474269064202602
+      },
+      "B_vs_A_pct": {
+        "median_ms": -3.3414108212346028,
+        "mean_ms": -8.60096836215135,
+        "p95_ms": -7.794587533320385,
+        "p99_ms": -18.452425992719068,
+        "max_ms": -18.452425992719068,
+        "availability_ms": -31.220615381923487,
+        "booking_ms": -35.47327896559427,
+        "availability_plus_booking_ms": -32.63333658559955,
+        "construction_remainder_ms": 17.732316662225923,
+        "including_construction_ms": -26.098018190609395
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 376284,
+            "max": 390424
+          },
+          "Pss": {
+            "min": 375368,
+            "max": 389508
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 4400.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 15253.25,
+          "entry_visits": 175113.5,
+          "free_count_calls": 15253.25,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 4400.0,
+          "reserve_add": 5717.75,
+          "reserve_calls": 7035.5,
+          "reserve_remove": 1317.75,
+          "slot_iterations": 2479.1666666666665,
+          "slot_loops": 262.5833333333333,
+          "vacancies_calls": 1233.5
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 384772,
+            "max": 386036
+          },
+          "Pss": {
+            "min": 383856,
+            "max": 385120
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 4400.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 14642.416666666666,
+          "free_count_calls": 14990.666666666666,
+          "group_allocations": 27.25,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 4400.0,
+          "reserve_add": 5717.75,
+          "reserve_calls": 7035.5,
+          "reserve_remove": 1317.75,
+          "slot_iterations": 2479.1666666666665,
+          "slot_loops": 262.5833333333333,
+          "vacancies_calls": 1233.5,
+          "venue_allocations": 17.833333333333332,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "8800": {
+    "clean": {
+      "A": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 436108,
+            "max": 462836
+          },
+          "Pss": {
+            "min": 435192,
+            "max": 461920
+          }
+        },
+        "n": 144,
+        "mean_ms": 481.17659722222226,
+        "median_ms": 484.1015,
+        "p95_ms": 787.213,
+        "p99_ms": 931.274,
+        "max_ms": 1008.4,
+        "repetition_medians_ms": [
+          483.541,
+          494.377,
+          500.908,
+          467.394
+        ]
+      },
+      "B": {
+        "steps": 144,
+        "world_claim_checkpoints": 24,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 437392,
+            "max": 462980
+          },
+          "Pss": {
+            "min": 436476,
+            "max": 462064
+          }
+        },
+        "n": 144,
+        "mean_ms": 420.18597222222223,
+        "median_ms": 423.182,
+        "p95_ms": 686.334,
+        "p99_ms": 851.955,
+        "max_ms": 957.479,
+        "repetition_medians_ms": [
+          422.414,
+          412.0945,
+          389.0975,
+          444.896
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": -12.584034546474232,
+        "mean_ms": -12.675309928224266,
+        "p95_ms": -12.814701992980304,
+        "p99_ms": -8.517257004920143,
+        "max_ms": -5.049682665608879
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 448456,
+            "max": 462808
+          },
+          "Pss": {
+            "min": 447540,
+            "max": 461892
+          }
+        },
+        "n": 24,
+        "mean_ms": 609.2301666666666,
+        "median_ms": 626.2055,
+        "p95_ms": 946.782,
+        "p99_ms": 1208.339,
+        "max_ms": 1208.339,
+        "repetition_medians_ms": [
+          569.311,
+          646.2725
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 31597.166666666668,
+            "inclusive_ms": 82.67775,
+            "exclusive_ms": 82.67775
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 48.44520833333333,
+            "exclusive_ms": 20.853625
+          },
+          "reserve": {
+            "calls_per_step": 13663.166666666666,
+            "inclusive_ms": 44.09379166666666,
+            "exclusive_ms": 44.09379166666666
+          },
+          "vacancies": {
+            "calls_per_step": 2571.1666666666665,
+            "inclusive_ms": 10.204125,
+            "exclusive_ms": 8.781291666666666
+          }
+        },
+        "availability_ms": 91.45904166666666,
+        "booking_ms": 44.09379166666666,
+        "construction_remainder_ms": 20.853625,
+        "availability_plus_booking_ms": 135.55283333333333,
+        "including_construction_ms": 156.40645833333332,
+        "matched_minutes_clean_mean_ms": 511.1417916666667,
+        "matched_probe_effect_pct": 19.190051879766234
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 448480,
+            "max": 462892
+          },
+          "Pss": {
+            "min": 447564,
+            "max": 461976
+          }
+        },
+        "n": 24,
+        "mean_ms": 577.778375,
+        "median_ms": 584.0875,
+        "p95_ms": 893.582,
+        "p99_ms": 1167.577,
+        "max_ms": 1167.577,
+        "repetition_medians_ms": [
+          624.0165,
+          554.815
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 31078.0,
+            "inclusive_ms": 54.173125,
+            "exclusive_ms": 54.173125
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 37.128416666666666,
+            "exclusive_ms": 23.749958333333332
+          },
+          "reserve": {
+            "calls_per_step": 13663.166666666666,
+            "inclusive_ms": 24.08320833333333,
+            "exclusive_ms": 24.08320833333333
+          },
+          "vacancies": {
+            "calls_per_step": 2571.1666666666665,
+            "inclusive_ms": 8.011375,
+            "exclusive_ms": 8.011375
+          }
+        },
+        "availability_ms": 62.1845,
+        "booking_ms": 24.08320833333333,
+        "construction_remainder_ms": 23.749958333333332,
+        "availability_plus_booking_ms": 86.26770833333333,
+        "including_construction_ms": 110.01766666666666,
+        "matched_minutes_clean_mean_ms": 421.6825416666667,
+        "matched_probe_effect_pct": 37.01738106500141
+      },
+      "B_vs_A_pct": {
+        "median_ms": -6.725907070442538,
+        "mean_ms": -5.162546667501955,
+        "p95_ms": -5.619033737439039,
+        "p99_ms": -3.373391076510812,
+        "max_ms": -3.373391076510812,
+        "availability_ms": -32.0083625776019,
+        "booking_ms": -45.38186120306052,
+        "availability_plus_booking_ms": -36.35860925075954,
+        "construction_remainder_ms": 13.888872238439752,
+        "including_construction_ms": -29.65912799316951
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 448444,
+            "max": 462796
+          },
+          "Pss": {
+            "min": 447528,
+            "max": 461880
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 8800.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 31597.166666666668,
+          "entry_visits": 380503.6666666667,
+          "free_count_calls": 31597.166666666668,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 8800.0,
+          "reserve_add": 11231.583333333334,
+          "reserve_calls": 13663.166666666666,
+          "reserve_remove": 2431.5833333333335,
+          "slot_iterations": 4018.6666666666665,
+          "slot_loops": 519.1666666666666,
+          "vacancies_calls": 2571.1666666666665
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 434400,
+            "max": 459500
+          },
+          "Pss": {
+            "min": 433484,
+            "max": 458584
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 8800.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 30622.833333333332,
+          "free_count_calls": 31078.0,
+          "group_allocations": 28.333333333333332,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 8800.0,
+          "reserve_add": 11231.583333333334,
+          "reserve_calls": 13663.166666666666,
+          "reserve_remove": 2431.5833333333335,
+          "slot_iterations": 4018.6666666666665,
+          "slot_loops": 519.1666666666666,
+          "vacancies_calls": 2571.1666666666665,
+          "venue_allocations": 18.666666666666668,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  },
+  "10000": {
+    "clean": {
+      "A": {
+        "steps": 192,
+        "world_claim_checkpoints": 28,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 461548,
+            "max": 482624
+          },
+          "Pss": {
+            "min": 460632,
+            "max": 481708
+          }
+        },
+        "n": 192,
+        "mean_ms": 561.0988229166667,
+        "median_ms": 554.469,
+        "p95_ms": 920.167,
+        "p99_ms": 1025.941,
+        "max_ms": 1151.541,
+        "repetition_medians_ms": [
+          560.1645,
+          548.829,
+          545.063,
+          560.1335
+        ]
+      },
+      "B": {
+        "steps": 192,
+        "world_claim_checkpoints": 28,
+        "projection_witnesses": 12,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 462944,
+            "max": 482808
+          },
+          "Pss": {
+            "min": 462028,
+            "max": 481892
+          }
+        },
+        "n": 192,
+        "mean_ms": 510.05071875,
+        "median_ms": 516.454,
+        "p95_ms": 822.025,
+        "p99_ms": 1006.099,
+        "max_ms": 1145.181,
+        "repetition_medians_ms": [
+          462.369,
+          465.9105,
+          535.4055,
+          553.234
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": -6.8561091783309935,
+        "mean_ms": -9.097881172038791,
+        "p95_ms": -10.665672644204804,
+        "p99_ms": -1.934029344767385,
+        "max_ms": -0.5523033917159581
+      }
+    },
+    "profile": {
+      "A": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 462804,
+            "max": 462808
+          },
+          "Pss": {
+            "min": 461888,
+            "max": 461892
+          }
+        },
+        "n": 24,
+        "mean_ms": 667.696875,
+        "median_ms": 634.5315,
+        "p95_ms": 1097.592,
+        "p99_ms": 1239.111,
+        "max_ms": 1239.111,
+        "repetition_medians_ms": [
+          601.505,
+          727.453
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 36103.916666666664,
+            "inclusive_ms": 91.76620833333332,
+            "exclusive_ms": 91.76620833333332
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 58.27008333333334,
+            "exclusive_ms": 25.726875
+          },
+          "reserve": {
+            "calls_per_step": 15470.666666666666,
+            "inclusive_ms": 49.918125,
+            "exclusive_ms": 49.918125
+          },
+          "vacancies": {
+            "calls_per_step": 2938.6666666666665,
+            "inclusive_ms": 10.876458333333334,
+            "exclusive_ms": 9.405125
+          }
+        },
+        "availability_ms": 101.17133333333332,
+        "booking_ms": 49.918125,
+        "construction_remainder_ms": 25.726875,
+        "availability_plus_booking_ms": 151.0894583333333,
+        "including_construction_ms": 176.81633333333332,
+        "matched_minutes_clean_mean_ms": 587.3540416666666,
+        "matched_probe_effect_pct": 13.67877423731585
+      },
+      "B": {
+        "steps": 24,
+        "world_claim_checkpoints": 8,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 462888,
+            "max": 462892
+          },
+          "Pss": {
+            "min": 461972,
+            "max": 461976
+          }
+        },
+        "n": 24,
+        "mean_ms": 616.1947083333333,
+        "median_ms": 623.756,
+        "p95_ms": 985.956,
+        "p99_ms": 1012.554,
+        "max_ms": 1012.554,
+        "repetition_medians_ms": [
+          673.2185,
+          558.7575
+        ],
+        "scopes": {
+          "free_count": {
+            "calls_per_step": 35514.583333333336,
+            "inclusive_ms": 57.249916666666664,
+            "exclusive_ms": 57.249916666666664
+          },
+          "rebuild_with_social": {
+            "calls_per_step": 1.0,
+            "inclusive_ms": 42.07295833333333,
+            "exclusive_ms": 26.17758333333333
+          },
+          "reserve": {
+            "calls_per_step": 15470.666666666666,
+            "inclusive_ms": 26.772791666666667,
+            "exclusive_ms": 26.772791666666667
+          },
+          "vacancies": {
+            "calls_per_step": 2938.6666666666665,
+            "inclusive_ms": 8.730416666666667,
+            "exclusive_ms": 8.730416666666667
+          }
+        },
+        "availability_ms": 65.98033333333333,
+        "booking_ms": 26.772791666666667,
+        "construction_remainder_ms": 26.17758333333333,
+        "availability_plus_booking_ms": 92.753125,
+        "including_construction_ms": 118.93070833333333,
+        "matched_minutes_clean_mean_ms": 519.9062916666667,
+        "matched_probe_effect_pct": 18.520340724862994
+      },
+      "B_vs_A_pct": {
+        "median_ms": -1.6981820445478357,
+        "mean_ms": -7.713405378251414,
+        "p95_ms": -10.170992499945342,
+        "p99_ms": -18.28383413592488,
+        "max_ms": -18.28383413592488,
+        "availability_ms": -34.78356846801135,
+        "booking_ms": -46.36659196100281,
+        "availability_plus_booking_ms": -38.61045898028954,
+        "construction_remainder_ms": 1.7518969300909237,
+        "including_construction_ms": -32.73771371046038
+      }
+    },
+    "census": {
+      "A": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 462796,
+            "max": 462796
+          },
+          "Pss": {
+            "min": 461880,
+            "max": 461880
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 10000.0,
+          "book_rebuilds": 1.0,
+          "entry_full_scans": 36103.916666666664,
+          "entry_visits": 438025.0833333333,
+          "free_count_calls": 36103.916666666664,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 10000.0,
+          "reserve_add": 12735.333333333334,
+          "reserve_calls": 15470.666666666666,
+          "reserve_remove": 2735.3333333333335,
+          "slot_iterations": 4439.666666666667,
+          "slot_loops": 589.3333333333334,
+          "vacancies_calls": 2938.6666666666665
+        }
+      },
+      "B": {
+        "steps": 12,
+        "world_claim_checkpoints": 4,
+        "projection_witnesses": 3,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 462152,
+            "max": 462924
+          },
+          "Pss": {
+            "min": 461236,
+            "max": 462008
+          }
+        },
+        "mean_counts_per_step": {
+          "advance_population_scans": 1.0,
+          "advance_population_visits": 10000.0,
+          "book_rebuilds": 1.0,
+          "canonical_group_reads": 35014.833333333336,
+          "free_count_calls": 35514.583333333336,
+          "group_allocations": 28.416666666666668,
+          "initial_population_scans": 1.0,
+          "initial_population_visits": 10000.0,
+          "reserve_add": 12735.333333333334,
+          "reserve_calls": 15470.666666666666,
+          "reserve_remove": 2735.3333333333335,
+          "slot_iterations": 4439.666666666667,
+          "slot_loops": 589.3333333333334,
+          "vacancies_calls": 2938.6666666666665,
+          "venue_allocations": 18.666666666666668,
+          "entry_full_scans": 0,
+          "entry_visits": 0
+        }
+      }
+    }
+  }
+}

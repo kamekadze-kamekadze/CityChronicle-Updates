@@ -10,3 +10,4 @@
 - [0006 — Simulation LOD, предложение](0006-simulation-lod-proposed.md)
 - [0007 — Первичный вход гостя при занятом писателе (ветка P1)](0007-lan-admission-pending.md)
 - [0008 — Неизменяемые правила выбора NPC (ветка P1.3)](0008-immutable-npc-decision-rules.md)
+- [0009 — Группировка бронирований отклонена по реальным тестам размерности](0009-capacity-grouping-rejected.md)

@@ -1,0 +1,70 @@
+{
+  "base": "5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "matrix": [
+    [
+      176,
+      288
+    ],
+    [
+      200,
+      288
+    ],
+    [
+      352,
+      36
+    ],
+    [
+      880,
+      36
+    ],
+    [
+      1760,
+      36
+    ],
+    [
+      4400,
+      36
+    ],
+    [
+      8800,
+      36
+    ],
+    [
+      10000,
+      48
+    ]
+  ],
+  "seeds": "496 + zero-based pair",
+  "stages": [
+    "clean"
+  ],
+  "clean_pairs": 4,
+  "profile_pairs": 2,
+  "profile_or_census_steps": 12,
+  "candidate": {
+    "npc_life_047.gd": "8abade1b824145d394b1192b4b60814eb2d00b22d09141be41e15ea2b6245674",
+    "npc_capacity_0471.gd": "8fa83e41c3d14df686e1174ea1c57e9232634378f6b72ca0064142dc692153ca"
+  },
+  "order": [
+    "clean-0-A",
+    "clean-0-B",
+    "clean-1-B",
+    "clean-1-A",
+    "clean-2-A",
+    "clean-2-B"
+  ],
+  "fixture": "29b601c0b7b586e9d888a87e83b9f3149347e70184a3272aaf21d04f2cbb0fb9",
+  "control": {
+    "npc_life_047.gd": "ec464643655607fb7bceb625e01b31f3129665e960a029842044722656613c65",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  },
+  "planned_stages": [
+    "clean",
+    "profile",
+    "census"
+  ],
+  "stop_reason": "Intentional efficacy/futility stop between complete pairs before clean-3-B; large gains do not offset production-size regression; planned profiled/census tasks not performed on D.",
+  "completed_clean_pairs": 3
+}

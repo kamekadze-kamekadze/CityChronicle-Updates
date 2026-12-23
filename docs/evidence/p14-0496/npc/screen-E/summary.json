@@ -1,0 +1,185 @@
+{
+  "176": {
+    "clean": {
+      "A": {
+        "steps": 576,
+        "world_claim_checkpoints": 578,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 337356,
+            "max": 338280
+          },
+          "Pss": {
+            "min": 336462,
+            "max": 337386
+          }
+        },
+        "n": 576,
+        "mean_ms": 9.612284722222222,
+        "median_ms": 7.2305,
+        "p95_ms": 23.446,
+        "p99_ms": 34.195,
+        "max_ms": 45.016,
+        "repetition_medians_ms": [
+          6.9435,
+          7.6385
+        ]
+      },
+      "B": {
+        "steps": 576,
+        "world_claim_checkpoints": 578,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338188,
+            "max": 338200
+          },
+          "Pss": {
+            "min": 337294,
+            "max": 337306
+          }
+        },
+        "n": 576,
+        "mean_ms": 9.391805555555555,
+        "median_ms": 7.0035,
+        "p95_ms": 22.387,
+        "p99_ms": 30.873,
+        "max_ms": 39.105,
+        "repetition_medians_ms": [
+          6.786,
+          7.2565
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": -3.139478597607359,
+        "mean_ms": -2.2937228040795676,
+        "p95_ms": -4.516761921009982,
+        "p99_ms": -9.714870595116242,
+        "max_ms": -13.13088679580594
+      }
+    }
+  },
+  "200": {
+    "clean": {
+      "A": {
+        "steps": 576,
+        "world_claim_checkpoints": 578,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 337360,
+            "max": 338284
+          },
+          "Pss": {
+            "min": 304827,
+            "max": 337388
+          }
+        },
+        "n": 576,
+        "mean_ms": 18.449008680555554,
+        "median_ms": 15.8085,
+        "p95_ms": 40.967,
+        "p99_ms": 60.697,
+        "max_ms": 114.837,
+        "repetition_medians_ms": [
+          15.8335,
+          15.8085
+        ]
+      },
+      "B": {
+        "steps": 576,
+        "world_claim_checkpoints": 578,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 338192,
+            "max": 338204
+          },
+          "Pss": {
+            "min": 337296,
+            "max": 337308
+          }
+        },
+        "n": 576,
+        "mean_ms": 17.635074652777778,
+        "median_ms": 15.584,
+        "p95_ms": 38.822,
+        "p99_ms": 49.821,
+        "max_ms": 104.009,
+        "repetition_medians_ms": [
+          15.643,
+          15.5335
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": -1.4201220862194441,
+        "mean_ms": -4.411803592653884,
+        "p95_ms": -5.23592159543046,
+        "p99_ms": -17.91851327083711,
+        "max_ms": -9.429016780305998
+      }
+    }
+  },
+  "10000": {
+    "clean": {
+      "A": {
+        "steps": 32,
+        "world_claim_checkpoints": 10,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 436808,
+            "max": 456624
+          },
+          "Pss": {
+            "min": 435912,
+            "max": 455728
+          }
+        },
+        "n": 32,
+        "mean_ms": 581.35303125,
+        "median_ms": 584.4295,
+        "p95_ms": 990.229,
+        "p99_ms": 1015.021,
+        "max_ms": 1015.021,
+        "repetition_medians_ms": [
+          607.899,
+          550.6775
+        ]
+      },
+      "B": {
+        "steps": 32,
+        "world_claim_checkpoints": 10,
+        "projection_witnesses": 6,
+        "linux_memory_kib": {
+          "Rss": {
+            "min": 442488,
+            "max": 457968
+          },
+          "Pss": {
+            "min": 441529,
+            "max": 457072
+          }
+        },
+        "n": 32,
+        "mean_ms": 563.05275,
+        "median_ms": 590.9705,
+        "p95_ms": 827.008,
+        "p99_ms": 857.058,
+        "max_ms": 857.058,
+        "repetition_medians_ms": [
+          594.566,
+          590.9705
+        ]
+      },
+      "B_vs_A_pct": {
+        "median_ms": 1.119211128117259,
+        "mean_ms": -3.1478774971984813,
+        "p95_ms": -16.483156926327148,
+        "p99_ms": -15.562535159371082,
+        "max_ms": -15.562535159371082
+      }
+    }
+  }
+}

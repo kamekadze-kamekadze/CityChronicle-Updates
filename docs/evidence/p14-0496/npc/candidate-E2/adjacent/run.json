@@ -1,0 +1,29 @@
+{
+  "base": "5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "candidate_sha256": {
+    "host": "dd2b20580e853e480dcc031be9cc80c4c1ca639113ccab6130e213ea666e3b1d",
+    "npc_life_047": "8abade1b824145d394b1192b4b60814eb2d00b22d09141be41e15ea2b6245674",
+    "npc_capacity_0471": "46b520baae5ff77235e9ec22b428d405edd4c5a4ff932c6e0ef12e0a14900cae",
+    "npc_routes_047": "fc0f6296315316eb8b31e2eacdd77b74621b1d92c320f16034f141b29acdc915",
+    "npc_social_047": "fd34c3f1057660d121f5d8f829ee5dc5c36b9eb6081b321ff5039a655179a734"
+  },
+  "matrix": [
+    [
+      176,
+      144
+    ],
+    [
+      200,
+      144
+    ]
+  ],
+  "pairs": 2,
+  "order": [
+    "AA-0",
+    "AB-0",
+    "AB-1",
+    "AA-1"
+  ],
+  "fixture": "fbe8d88d4a9fe8ae180fe57c4a181648c0fa46cf2c40c03be5dcaa19d276a03d"
+}

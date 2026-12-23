@@ -1,0 +1,36 @@
+{
+  "base": "5e3afec3f6f2f5f2390224902c8dfe5e6d2c903b",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "sha256": {
+    "A": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7",
+    "B": "0bf96bf628b3c2510da362d071966f268568098d8cbb9ca32fadd45e37839488",
+    "F": "8daa3b765fcfabac69eb350bbeeb4b266ca2c8084b15ad7f44991ad73c8e9109"
+  },
+  "order": [
+    "0-A",
+    "0-B",
+    "0-F",
+    "1-F",
+    "1-B",
+    "1-A"
+  ],
+  "matrix": [
+    [
+      176,
+      288
+    ],
+    [
+      200,
+      288
+    ],
+    [
+      10000,
+      16
+    ]
+  ],
+  "seeds": [
+    510,
+    511
+  ],
+  "fixture": "06332057a9ea9d3e58570c1e4333d3b6d1d42ab44ae86454420e720579c2d512"
+}
