@@ -33,19 +33,16 @@ static func prepare(java: Object, activity: Object, absolute_path: String, expec
 	# to grant the permission ourselves: open the app's system settings instead.
 	if int(versions.SDK_INT) >= 26:
 		var pm = activity.getPackageManager()
-		var pm_exception = java.get_exception()
-		print("INSTALL_QA PM type=",typeof(pm)," object=",pm," exception=",pm_exception)
-		if pm_exception != null: print("INSTALL_QA PM exception detail=",pm_exception.toString())
-		if pm == null or pm_exception != null:
+		if pm == null or _exception(java):
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
-		print("INSTALL_QA PM canRequestPackageInstalls present=",pm.has_java_method("canRequestPackageInstalls"))
 		var allowed = pm.canRequestPackageInstalls()
-		var allow_exception = java.get_exception()
-		print("INSTALL_QA PERMISSION type=",typeof(allowed)," value=",allowed," exception=",allow_exception)
-		if allow_exception != null: print("INSTALL_QA PERMISSION exception detail=",allow_exception.toString())
-		if allow_exception != null or not allowed is bool:
+		if _exception(java):
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
-		if not allowed:
+		# Godot 4.7.2 JNI returns primitive Java boolean as integer 0/1.
+		# Accept only the exact two representations of a boolean, fail closed otherwise.
+		if not (allowed is bool or (allowed is int and (allowed == 0 or allowed == 1))):
+			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
+		if not bool(allowed):
 			var settings = intents.Intent()
 			var package_uri = uris.parse("package:" + PACKAGE)
 			if settings == null or package_uri == null or _exception(java):
