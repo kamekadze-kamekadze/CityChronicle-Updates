@@ -1,0 +1,32 @@
+[
+  {
+    "artificial_delay_ms": 350,
+    "control_join_us": 29574,
+    "durable": true,
+    "main_thread_wait_us": 395217,
+    "overlap_join_us": 427008,
+    "saved_players": 3,
+    "saved_residents": 176,
+    "worker_active_at_start": true
+  },
+  {
+    "artificial_delay_ms": 350,
+    "control_join_us": 31309,
+    "durable": true,
+    "main_thread_wait_us": 384022,
+    "overlap_join_us": 419089,
+    "saved_players": 3,
+    "saved_residents": 176,
+    "worker_active_at_start": true
+  },
+  {
+    "artificial_delay_ms": 350,
+    "control_join_us": 30881,
+    "durable": true,
+    "main_thread_wait_us": 387618,
+    "overlap_join_us": 424786,
+    "saved_players": 3,
+    "saved_residents": 176,
+    "worker_active_at_start": true
+  }
+]

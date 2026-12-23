@@ -1,0 +1,7 @@
+{
+  "base_commit": "f26bf72a1bbe7196fbb36dcb94c475a7cb58021f",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "environment": "software headless; synthetic data; no physical Android",
+  "world_frames": 1000,
+  "world_repeats": 3
+}

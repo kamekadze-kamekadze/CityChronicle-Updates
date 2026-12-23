@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS durable typed acknowledgement, unrelated sequence, owner privacy, restart and actionable denial
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS 100 deposits, 100 withdrawals, 20 alternating; saved restart, retries, private wallets, reserve and rollback

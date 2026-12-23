@@ -1,0 +1,15 @@
+=== autosave-backup.log ===
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+BACKUP_CONTENTION_0496 elapsed_us=36775 worker_active=true backup_before=ok backup_after=ok
+BACKUP_DEFERRED_0496 elapsed_us=61 delayed_backup=ok
+
+=== save-command.log ===
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS 0491 save contention: delayed worker 300 ms; pending-response elapsed_us=112, local + remote retries durable, no repeated award, backup intact
+
+=== domestic-commit.log ===
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS 0494 domestic durable commit rollback/idempotence/remote guards

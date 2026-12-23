@@ -1,0 +1,1322 @@
+[
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 116,
+    "count": 176,
+    "encode_us": 38420,
+    "geometry_misses": 116,
+    "host_step_us": [
+      15914,
+      41311,
+      34609,
+      11497,
+      14006,
+      7136
+    ],
+    "load_us": 35454,
+    "memory_after": 234672243,
+    "memory_before": 234856496,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 4923
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 1542
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 1496
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      14,
+      98,
+      80,
+      24,
+      38,
+      14
+    ],
+    "route_us": [
+      1138,
+      5329,
+      5017,
+      441,
+      1721,
+      1474
+    ],
+    "save_bytes": 187171,
+    "valid_save": true,
+    "write_us": 1286
+  },
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 116,
+    "count": 176,
+    "encode_us": 26417,
+    "geometry_misses": 116,
+    "host_step_us": [
+      21294,
+      35669,
+      30339,
+      9833,
+      22412,
+      8641
+    ],
+    "load_us": 34818,
+    "memory_after": 234676571,
+    "memory_before": 233707679,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 5236
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 1398
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 972
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      14,
+      98,
+      80,
+      24,
+      38,
+      14
+    ],
+    "route_us": [
+      966,
+      12127,
+      2724,
+      416,
+      1575,
+      330
+    ],
+    "save_bytes": 187171,
+    "valid_save": true,
+    "write_us": 1108
+  },
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 116,
+    "count": 176,
+    "encode_us": 26047,
+    "geometry_misses": 116,
+    "host_step_us": [
+      8981,
+      31019,
+      34715,
+      9837,
+      24751,
+      7610
+    ],
+    "load_us": 36247,
+    "memory_after": 234680819,
+    "memory_before": 233711927,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 7391
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 3032
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 1157
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      14,
+      98,
+      80,
+      24,
+      38,
+      14
+    ],
+    "route_us": [
+      963,
+      6417,
+      6702,
+      756,
+      1627,
+      325
+    ],
+    "save_bytes": 187171,
+    "valid_save": true,
+    "write_us": 831
+  },
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 106,
+    "count": 200,
+    "encode_us": 38109,
+    "geometry_misses": 122,
+    "host_step_us": [
+      27964,
+      75900,
+      31230,
+      33095,
+      14927,
+      28294
+    ],
+    "load_us": 36099,
+    "memory_after": 235026201,
+    "memory_before": 233891991,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 3353
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 4994
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 972
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      16,
+      102,
+      83,
+      30,
+      40,
+      17
+    ],
+    "route_us": [
+      2972,
+      26786,
+      7401,
+      25912,
+      6322,
+      2127
+    ],
+    "save_bytes": 216533,
+    "valid_save": true,
+    "write_us": 1141
+  },
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 106,
+    "count": 200,
+    "encode_us": 44670,
+    "geometry_misses": 122,
+    "host_step_us": [
+      26467,
+      78654,
+      40821,
+      82882,
+      27211,
+      23060
+    ],
+    "load_us": 54240,
+    "memory_after": 235030497,
+    "memory_before": 233928345,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 12821
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 2247
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 3376
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      16,
+      102,
+      83,
+      30,
+      40,
+      17
+    ],
+    "route_us": [
+      2221,
+      37420,
+      5120,
+      66038,
+      8788,
+      370
+    ],
+    "save_bytes": 216533,
+    "valid_save": true,
+    "write_us": 2626
+  },
+  {
+    "actual_disk_roundtrip": true,
+    "catalog_hits": 106,
+    "count": 200,
+    "encode_us": 43842,
+    "geometry_misses": 122,
+    "host_step_us": [
+      27155,
+      83405,
+      40892,
+      42541,
+      22819,
+      15496
+    ],
+    "load_us": 42195,
+    "memory_after": 235034745,
+    "memory_before": 233932593,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 8874
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 1524
+      },
+      {
+        "place": "quay",
+        "rows": 3,
+        "usec": 2523
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      16,
+      102,
+      83,
+      30,
+      40,
+      17
+    ],
+    "route_us": [
+      9493,
+      29716,
+      7349,
+      19922,
+      7114,
+      1190
+    ],
+    "save_bytes": 216533,
+    "valid_save": true,
+    "write_us": 2234
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 102,
+    "count": 352,
+    "encode_us": 44,
+    "geometry_misses": 152,
+    "host_step_us": [
+      93538,
+      219333,
+      87435,
+      28119,
+      40671,
+      23599
+    ],
+    "load_us": 0,
+    "memory_after": 236404256,
+    "memory_before": 235087385,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 6551
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 2233
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 1422
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      39,
+      164,
+      121,
+      39,
+      53,
+      32
+    ],
+    "route_us": [
+      43801,
+      136920,
+      37377,
+      5406,
+      19916,
+      4815
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 102,
+    "count": 352,
+    "encode_us": 56,
+    "geometry_misses": 152,
+    "host_step_us": [
+      57468,
+      198201,
+      70363,
+      26863,
+      41166,
+      112112
+    ],
+    "load_us": 0,
+    "memory_after": 236408504,
+    "memory_before": 234877764,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 6297
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 3451
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 3361
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      39,
+      164,
+      121,
+      39,
+      53,
+      32
+    ],
+    "route_us": [
+      31744,
+      108644,
+      26034,
+      5917,
+      20035,
+      5910
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 102,
+    "count": 352,
+    "encode_us": 40,
+    "geometry_misses": 152,
+    "host_step_us": [
+      53633,
+      166924,
+      74788,
+      22579,
+      38756,
+      30004
+    ],
+    "load_us": 0,
+    "memory_after": 236412752,
+    "memory_before": 234882012,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 5821
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 4253
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 2089
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      39,
+      164,
+      121,
+      39,
+      53,
+      32
+    ],
+    "route_us": [
+      27759,
+      108255,
+      31144,
+      7251,
+      16313,
+      5416
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 99,
+    "count": 880,
+    "encode_us": 40,
+    "geometry_misses": 179,
+    "host_step_us": [
+      119531,
+      268456,
+      173897,
+      55208,
+      79742,
+      64372
+    ],
+    "load_us": 0,
+    "memory_after": 241349764,
+    "memory_before": 238881772,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 13703
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 15355
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 14569
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      73,
+      366,
+      293,
+      60,
+      110,
+      102
+    ],
+    "route_us": [
+      58744,
+      132555,
+      51755,
+      13902,
+      22125,
+      1633
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 99,
+    "count": 880,
+    "encode_us": 36,
+    "geometry_misses": 179,
+    "host_step_us": [
+      128319,
+      271016,
+      164974,
+      62841,
+      74594,
+      69182
+    ],
+    "load_us": 0,
+    "memory_after": 241354012,
+    "memory_before": 238888716,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 14875
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 13173
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 14710
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      73,
+      366,
+      293,
+      60,
+      110,
+      102
+    ],
+    "route_us": [
+      61038,
+      127127,
+      45448,
+      16957,
+      20630,
+      1702
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 99,
+    "count": 880,
+    "encode_us": 50,
+    "geometry_misses": 179,
+    "host_step_us": [
+      124581,
+      309187,
+      172484,
+      56828,
+      77272,
+      69755
+    ],
+    "load_us": 0,
+    "memory_after": 241358260,
+    "memory_before": 238892964,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 14534
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 12923
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 12666
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      73,
+      366,
+      293,
+      60,
+      110,
+      102
+    ],
+    "route_us": [
+      66118,
+      144726,
+      54568,
+      14099,
+      22072,
+      1497
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 91,
+    "count": 1760,
+    "encode_us": 37,
+    "geometry_misses": 193,
+    "host_step_us": [
+      241522,
+      448216,
+      303020,
+      97405,
+      135494,
+      199522
+    ],
+    "load_us": 0,
+    "memory_after": 249416500,
+    "memory_before": 245565012,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 18691
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 20519
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 15163
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      136,
+      670,
+      613,
+      86,
+      201,
+      304
+    ],
+    "route_us": [
+      124872,
+      175576,
+      65236,
+      13484,
+      15039,
+      21725
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 91,
+    "count": 1760,
+    "encode_us": 39,
+    "geometry_misses": 193,
+    "host_step_us": [
+      297545,
+      488049,
+      404644,
+      99507,
+      171335,
+      213177
+    ],
+    "load_us": 0,
+    "memory_after": 249420892,
+    "memory_before": 245572100,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 17211
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 19233
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 13995
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      136,
+      670,
+      613,
+      86,
+      201,
+      304
+    ],
+    "route_us": [
+      149221,
+      191685,
+      79225,
+      11480,
+      14092,
+      22900
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 91,
+    "count": 1760,
+    "encode_us": 78,
+    "geometry_misses": 193,
+    "host_step_us": [
+      248482,
+      461110,
+      338603,
+      145521,
+      258827,
+      409274
+    ],
+    "load_us": 0,
+    "memory_after": 249425140,
+    "memory_before": 245576348,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 31343
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 31811
+      },
+      {
+        "place": "quay",
+        "rows": 4,
+        "usec": 24273
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      136,
+      670,
+      613,
+      86,
+      201,
+      304
+    ],
+    "route_us": [
+      122986,
+      186242,
+      66110,
+      15923,
+      27822,
+      40710
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 76,
+    "count": 4400,
+    "encode_us": 74,
+    "geometry_misses": 193,
+    "host_step_us": [
+      669688,
+      937912,
+      808380,
+      314207,
+      516078,
+      829716
+    ],
+    "load_us": 0,
+    "memory_after": 273922800,
+    "memory_before": 265572864,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 43956
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 40849
+      },
+      {
+        "place": "quay",
+        "rows": 2,
+        "usec": 35334
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      348,
+      1552,
+      1397,
+      187,
+      537,
+      877
+    ],
+    "route_us": [
+      262415,
+      223305,
+      48127,
+      34913,
+      69975,
+      32146
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 76,
+    "count": 4400,
+    "encode_us": 48,
+    "geometry_misses": 193,
+    "host_step_us": [
+      1040259,
+      1506132,
+      1059547,
+      498712,
+      820755,
+      1309116
+    ],
+    "load_us": 0,
+    "memory_after": 273927048,
+    "memory_before": 265579808,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 61009
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 68285
+      },
+      {
+        "place": "quay",
+        "rows": 2,
+        "usec": 57407
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      348,
+      1552,
+      1397,
+      187,
+      537,
+      877
+    ],
+    "route_us": [
+      439470,
+      349891,
+      84043,
+      54439,
+      98728,
+      51365
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 76,
+    "count": 4400,
+    "encode_us": 145,
+    "geometry_misses": 193,
+    "host_step_us": [
+      921313,
+      2030681,
+      752891,
+      291351,
+      480386,
+      637639
+    ],
+    "load_us": 0,
+    "memory_after": 273931296,
+    "memory_before": 265584056,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 34737
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 34795
+      },
+      {
+        "place": "quay",
+        "rows": 2,
+        "usec": 33357
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      348,
+      1552,
+      1397,
+      187,
+      537,
+      877
+    ],
+    "route_us": [
+      394443,
+      491383,
+      56431,
+      28195,
+      59109,
+      28954
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 8800,
+    "encode_us": 232,
+    "geometry_misses": 200,
+    "host_step_us": [
+      1332657,
+      1988008,
+      1316743,
+      503025,
+      859367,
+      1392232
+    ],
+    "load_us": 0,
+    "memory_after": 316197640,
+    "memory_before": 298922764,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 45151
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 50616
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 44775
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      697,
+      3001,
+      2711,
+      308,
+      1030,
+      2028
+    ],
+    "route_us": [
+      427506,
+      316737,
+      65644,
+      25671,
+      31451,
+      57864
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 8800,
+    "encode_us": 52,
+    "geometry_misses": 200,
+    "host_step_us": [
+      835074,
+      1213550,
+      1235600,
+      503042,
+      821198,
+      1433646
+    ],
+    "load_us": 0,
+    "memory_after": 316202104,
+    "memory_before": 298929924,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 62244
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 49592
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 58214
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      697,
+      3001,
+      2711,
+      308,
+      1030,
+      2028
+    ],
+    "route_us": [
+      283218,
+      170147,
+      59012,
+      25789,
+      31806,
+      53394
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 8800,
+    "encode_us": 214,
+    "geometry_misses": 200,
+    "host_step_us": [
+      976220,
+      1645694,
+      1246674,
+      466006,
+      834293,
+      1033846
+    ],
+    "load_us": 0,
+    "memory_after": 316206352,
+    "memory_before": 298934172,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 53216
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 47454
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 46580
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      697,
+      3001,
+      2711,
+      308,
+      1030,
+      2028
+    ],
+    "route_us": [
+      319865,
+      237412,
+      58868,
+      21627,
+      23328,
+      41625
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 10000,
+    "encode_us": 209,
+    "geometry_misses": 200,
+    "host_step_us": [
+      932496,
+      1846576,
+      1389125,
+      505112,
+      981837,
+      1384975
+    ],
+    "load_us": 0,
+    "memory_after": 327858548,
+    "memory_before": 308155248,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 47721
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 51354
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 48218
+      }
+    ],
+    "repeat": 0,
+    "route_calls": [
+      755,
+      3388,
+      3147,
+      342,
+      1150,
+      2302
+    ],
+    "route_us": [
+      295049,
+      254579,
+      68468,
+      8147,
+      33615,
+      48860
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 10000,
+    "encode_us": 199,
+    "geometry_misses": 200,
+    "host_step_us": [
+      934794,
+      1966168,
+      1440312,
+      580641,
+      868859,
+      1411400
+    ],
+    "load_us": 0,
+    "memory_after": 327862796,
+    "memory_before": 308162192,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 76788
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 92035
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 60652
+      }
+    ],
+    "repeat": 1,
+    "route_calls": [
+      755,
+      3388,
+      3147,
+      342,
+      1150,
+      2302
+    ],
+    "route_us": [
+      271797,
+      278047,
+      71801,
+      5971,
+      30550,
+      50338
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  },
+  {
+    "actual_disk_roundtrip": false,
+    "catalog_hits": 75,
+    "count": 10000,
+    "encode_us": 66,
+    "geometry_misses": 200,
+    "host_step_us": [
+      972747,
+      1974496,
+      1640078,
+      553610,
+      953432,
+      2403658
+    ],
+    "load_us": 0,
+    "memory_after": 327867044,
+    "memory_before": 308166440,
+    "projection": [
+      {
+        "place": "square",
+        "rows": 32,
+        "usec": 97758
+      },
+      {
+        "place": "park",
+        "rows": 32,
+        "usec": 97458
+      },
+      {
+        "place": "quay",
+        "rows": 1,
+        "usec": 85970
+      }
+    ],
+    "repeat": 2,
+    "route_calls": [
+      755,
+      3388,
+      3147,
+      342,
+      1150,
+      2302
+    ],
+    "route_us": [
+      298568,
+      273650,
+      90074,
+      9266,
+      26519,
+      91461
+    ],
+    "save_bytes": 0,
+    "valid_save": false,
+    "write_us": 0
+  }
+]
