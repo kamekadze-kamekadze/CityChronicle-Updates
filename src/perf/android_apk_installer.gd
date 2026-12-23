@@ -36,9 +36,13 @@ static func prepare(java: Object, activity: Object, absolute_path: String, expec
 		if pm == null or _exception(java):
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
 		var allowed = pm.canRequestPackageInstalls()
-		if _exception(java) or not allowed is bool:
+		if _exception(java):
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
-		if not allowed:
+		# Godot 4.7.2 JNI returns primitive Java boolean as integer 0/1.
+		# Accept only the exact two representations of a boolean, fail closed otherwise.
+		if not (allowed is bool or (allowed is int and (allowed == 0 or allowed == 1))):
+			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
+		if not bool(allowed):
 			var settings = intents.Intent()
 			var package_uri = uris.parse("package:" + PACKAGE)
 			if settings == null or package_uri == null or _exception(java):
