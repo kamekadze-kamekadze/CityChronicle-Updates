@@ -205,11 +205,12 @@ static func render_html(data:Dictionary)->String:
 		for d in analysis.preliminary:
 			h.append(_row([d.minute,d.factor,d.reps,_fmt(d.frame_gain_ms),_fmt(d.gpu_gain_ms),_fmt(d.min_gain_ms)+" … "+_fmt(d.max_gain_ms),("температура недоступна; " if d.heat_unknown else "")+("изображение требует проверки" if d.quality_needs_review else "")]))
 		h.append(END)
-	h.append("<h2>Одинаковые сцены: контроль качества</h2><p>Снимки сняты отдельно от замера после сброса камеры, клипов, LOD и дождя. exact: A, B и восстановленная A попиксельно совпали в полном RGB8. unstable_controls: даже A/A различаются, вывод о качестве не доказан. review_difference: B отличается от стабильной A, нужна проверка владельца. unavailable: сравнить нельзя. Эти кадры не доказывают эквивалентность всего города. Полные исходные A/B без сжатия доступны в APK после завершения: «Сравнить кадры A/B без сжатия», масштаб 1:1. Миниатюры JPEG в HTML предназначены для ориентира.</p>")
+	h.append("<h2>Одинаковые сцены: контроль качества</h2><p>Снимки сняты отдельно от замера после сброса камеры, клипов, LOD и дождя. exact: A, B и восстановленная A попиксельно совпали в полном RGB8. unstable_controls: даже A/A различаются, вывод о качестве не доказан. review_difference: B отличается от стабильной A, нужна проверка владельца. unavailable: сравнить нельзя. Эти кадры не доказывают эквивалентность всего города. Полные исходные A/B без сжатия доступны в APK после завершения: «Сравнить кадры A/B без сжатия», масштаб 1:1. Миниатюры JPEG в HTML предназначены для ориентира. Размер нативного захвата может соответствовать внутреннему 3D-буферу, а не размеру выходной текстуры; фактические размеры всех трёх кадров отмечены ниже. Для сравнения требуются три одинаковых нативных размера без масштабирования.</p>")
 	var visuals:Dictionary=data.get("visuals",{})
 	for id in visuals:
 		var visual:Dictionary=visuals[id]
 		h.append("<details><summary>"+_txt(id)+" · "+_txt(visual.get("status"))+"</summary><p>Исходный кадр: "+_txt(visual.get("width"))+" × "+_txt(visual.get("height"))+"; метрики различия B/A: "+_txt(visual.get("candidate_metrics","—"))+"; контроль A/A: "+_txt(visual.get("control_metrics","—"))+"</p>")
+		if visual.has("attempts"):h.append("<details><summary>Диагностика захвата и повторов</summary><pre>"+_txt(JSON.stringify(visual.attempts,"  "))+"</pre></details>")
 		for role in ["baseline","variant","restored"]:
 			var jpg:String=visual.get("frames",{}).get(role,"")
 			if not jpg.is_empty():

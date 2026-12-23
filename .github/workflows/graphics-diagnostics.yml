@@ -88,20 +88,64 @@ jobs:
               frame=sorted(finite(r['frame_ms'])); gpu=finite(r.get('gpu_render_ms',[]))
               assert len(frame)==len(r['frame_ms'])
               return dict(n=len(frame),mean_ms=round(statistics.mean(frame),3),fps=round(1000/statistics.mean(frame),2),p95_ms=round(frame[math.ceil(0.95*len(frame))-1],3),p99_ms=round(frame[math.ceil(0.99*len(frame))-1],3),gpu_samples=len(gpu),gpu_median_ms=round(statistics.median(gpu),3) if gpu else None,over_100_ms=sum(x>100 for x in frame))
+          # First retain the timed evidence for every case. A screenshot failure
+          # must not hide later timings or be confused with a proven visual pass.
+          errors=[]
           for key in ready:
-              assert {r['role'] for r in runs if r['pair_id']==key}=={'baseline','variant','restored'}, key
-              sizes={tuple(r['output_size']) for r in runs if r['pair_id']==key}; assert len(sizes)==1, 'output changed inside A/B/A'
-              output=sizes.pop()
-              visual=visuals[key]
-              assert visual['status'] in {'exact','review_difference','unstable_controls'} and (visual['width'],visual['height'])==output, key
-              evidence=dict(platform='software Mesa; 8 frames per run; not device performance',case=key,target_diagnostics=small_metrics(candidates[key].get('active',{})),visual_status=visual['status'],rgb_exact=visual.get('candidate_exact'),restored_rgb_exact=visual.get('restoration_exact'),native_rgb_B_A=small_metrics(visual.get('candidate_metrics',{})),native_rgb_restored_A=small_metrics(visual.get('control_metrics',{})),actual_output=output,actual_render=[640,360],windows={r['role']:role_metrics(r) for r in runs if r['pair_id']==key})
-              print('MESA_SMOKE_EVIDENCE',json.dumps(evidence,separators=(',',':'),allow_nan=False))
+              rows=[r for r in runs if r['pair_id']==key]
+              roles=[r['role'] for r in rows]
+              sizes={tuple(r['output_size']) for r in rows}
+              if len(roles)!=3 or set(roles)!={'baseline','variant','restored'}:
+                  errors.append(f'{key}: incomplete timing A/B/A: {roles}')
+              if len(sizes)!=1:
+                  errors.append(f'{key}: timed output changed: {sizes}')
+              visual=visuals.get(key,{})
+              evidence=dict(platform='software Mesa; 8 frames per run; not device performance',case=key,target_diagnostics=small_metrics(candidates[key].get('active',{})),visual_status=visual.get('status','missing'),rgb_exact=visual.get('candidate_exact'),restored_rgb_exact=visual.get('restoration_exact'),native_rgb_B_A=small_metrics(visual.get('candidate_metrics',{})),native_rgb_restored_A=small_metrics(visual.get('control_metrics',{})),actual_outputs=sorted(sizes),actual_render=[640,360],visual_size=[visual.get('width'),visual.get('height')],visual_attempts=visual.get('attempts',[]),target_prepare=small_metrics(candidates[key].get('prepare',{})),target_disabled=small_metrics(candidates[key].get('disabled',{})),available_roles=sorted(visual.get('frames',{})),windows={r['role']:role_metrics(r) for r in rows})
+              print('MESA_SMOKE_EVIDENCE',json.dumps(evidence,separators=(',',':'),allow_nan=False),flush=True)
+          for key in ready:
+              rows=[r for r in runs if r['pair_id']==key]
+              sizes={tuple(r['output_size']) for r in rows}
+              if len(sizes)!=1: continue
+              output=next(iter(sizes))
+              visual=visuals.get(key,{})
+              status=visual.get('status','missing')
+              claimed=(visual.get('width'),visual.get('height'))
+              rd=(640,360)
+              if status not in {'exact','review_difference','unstable_controls'} or claimed not in {output,rd}:
+                  errors.append(f'{key}: noncomparable visual status={status!r}, reported image={claimed}, expected native image size from output={output} or RD={rd}')
+              attempts=visual.get('attempts',[])
+              last=attempts[-1] if attempts else {}
+              capture_roles=last.get('roles',{})
+              if set(capture_roles)!={'baseline','variant','restored'}:
+                  errors.append(f'{key}: final capture roles incomplete ({list(capture_roles)})')
+              if tuple(last.get('expected_output') or [])!=output:
+                  errors.append(f'{key}: capture expected_output={last.get("expected_output")}, timed output={output}')
               for role in ('baseline','variant','restored'):
-                  raw=base64.b64decode(visual['frames'][role],validate=True)
-                  img=Image.open(io.BytesIO(raw)); assert img.format in ('JPEG','PNG') and img.width>0 and img.height>0; img.load()
-                  if role!='restored':
-                      full=Image.open(io.BytesIO(base64.b64decode(captures.items['CityChronicle-'+key+'-'+role+'.jpg'],validate=True)))
-                      assert full.size==output; full.load()
+                  capture=capture_roles.get(role,{})
+                  # Distinguish output texture getter, measured RD and actual
+                  # native readback. All roles must use the same native pixels;
+                  # do not reinterpret a resized/cropped frame as evidence.
+                  source=capture.get('size_source')
+                  source_size={'output_texture':output,'internal_render_target':rd}.get(source)
+                  if capture.get('error')!='' or tuple(capture.get('size') or [])!=claimed or tuple(capture.get('texture_size') or [])!=output or tuple(capture.get('internal_size') or [])!=rd or source_size!=claimed:
+                      errors.append(f'{key} {role}: capture metadata {capture!r}, expected native={claimed}, texture={output}, RD={rd}')
+                  try:
+                      raw=base64.b64decode(visual['frames'][role],validate=True)
+                      with Image.open(io.BytesIO(raw)) as img:
+                          assert img.format in ('JPEG','PNG') and img.width>0 and img.height>0, 'invalid thumbnail format/size'
+                          img.load()
+                          print(f'MESA_SMOKE_IMAGE {key} {role}: thumbnail {img.format} {img.size}',flush=True)
+                      if role!='restored':
+                          full_data=captures.items['CityChronicle-'+key+'-'+role+'.jpg']
+                          with Image.open(io.BytesIO(base64.b64decode(full_data,validate=True))) as img:
+                              assert img.format=='JPEG' and img.size==claimed, f'full capture actual={img.size}, expected={claimed}'
+                              img.load()
+                              print(f'MESA_SMOKE_IMAGE {key} {role}: full {img.format} {img.size}',flush=True)
+                  except Exception as exc:
+                      errors.append(f'{key} {role}: screenshot not validated ({type(exc).__name__}: {exc})')
+          if errors:
+              for error in errors: print('MESA_SMOKE_ERROR '+error,flush=True)
+              raise SystemExit('Visual/timing smoke failed: '+str(len(errors))+' validation errors above')
           print('PASS packed Linux/Mesa smoke (not Adreno validation):',len(runs),'measured windows;',len(ready),'real candidates with three decodable screenshots each, 640x360 / 4x MSAA')
           PYREPORT
       # Never upload APKs, reports with device metadata, release assets, manifests or signing keys.

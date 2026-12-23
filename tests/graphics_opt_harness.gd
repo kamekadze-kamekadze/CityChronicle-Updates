@@ -24,6 +24,10 @@ func run():
 	check(lab.visual_comparison(a,b,a).status=="review_difference","one changed pixel remains visible to gate")
 	check(lab.visual_comparison(a,b,b).status=="unstable_controls","unmatched visual controls cannot approve graphics")
 	check(lab.visual_comparison(a,null,a).status=="unavailable","unavailable capture is not parity")
+	check(lab.image_capture_issue(a,Vector2i(16,16)).is_empty(),"readback dimensions valid")
+	check(not lab.image_capture_issue(a,Vector2i(17,16)).is_empty(),"unexpected readback width rejected")
+	check(lab.image_capture_issue(a,Vector2i(32,32),Vector2i(16,16)).is_empty(),"actual raw RD dimensions accepted when output texture is larger")
+	check(not lab.image_capture_issue(null,Vector2i(16,16)).is_empty(),"empty readback rejected")
 	check(lab.lane_factors(780,0)==["sun_shadows","vegetation","buildings"],"day individual factors")
 	check(lab.lane_factors(1320,1)==["buildings","vegetation","night_lights"],"night counterbalance")
 	lab.smoke=false

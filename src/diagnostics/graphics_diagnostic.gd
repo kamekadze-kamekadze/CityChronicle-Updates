@@ -387,32 +387,60 @@ func measure_pair(factor:String,rep:int):
 	record.status="measured"
 
 func capture_visual_pair(factor:String,group:String):
-	visual_images.clear()
+	var baseline_size:=Vector2i.ZERO
+	for row in result.runs:
+		if row.get("pair_id")==group and row.get("role")=="baseline":
+			var measured:Array=row.output_size
+			baseline_size=Vector2i(measured[0],measured[1])
+			break
+	var attempts:Array=[]
 	label.hide()
 	cancel_button.modulate.a=0.0
-	visual_images.baseline=await take_image(factor)
-	if abort_reason.is_empty():
-		active_candidate=candidate_for(factor)
-		if active_candidate==null:
-			abort_reason="Не найден кандидат визуального прогона: "+factor
-			return
-		var diag:Dictionary=active_candidate.prepare(game)
-		if diag.get("ready",false) and diag.get("affected",0)>0 and active_candidate.set_enabled(true):
-			frame_sync=active_candidate.has_method("sync_frame")
-			visual_images.variant=await take_image(factor)
-			frame_sync=false
-			if not active_candidate.set_enabled(false):abort_reason="Визуальный прогон не восстановил "+factor
-		dispose_candidate()
-	if abort_reason.is_empty():visual_images.restored=await take_image(factor)
+	# Retry the entire triple only for a readback/activation failure. Never
+	# re-shoot merely because the candidate differs from its control.
+	for retry in 3:
+		visual_images.clear()
+		var attempt:={"attempt":retry+1,"expected_output":[baseline_size.x,baseline_size.y],"roles":{}}
+		attempts.append(attempt)
+		visual_images.baseline=await take_image(factor,"baseline",baseline_size,attempt)
+		if abort_reason.is_empty():
+			active_candidate=candidate_for(factor)
+			if active_candidate==null:
+				attempt.prepare={"ready":false,"reason":"cannot load candidate"}
+			else:
+				var diag:Dictionary=active_candidate.prepare(game)
+				attempt.prepare=diag.duplicate(true)
+				var enabled:bool=false
+				if diag.get("ready",false) and diag.get("affected",0)>0:enabled=active_candidate.set_enabled(true)
+				attempt.enabled=enabled
+				if enabled:
+					frame_sync=active_candidate.has_method("sync_frame")
+					visual_images.variant=await take_image(factor,"variant",baseline_size,attempt)
+					attempt.active=active_candidate.diagnostics().duplicate(true)
+					frame_sync=false
+					attempt.disabled=active_candidate.set_enabled(false)
+					if not attempt.disabled:abort_reason="Визуальный прогон не восстановил "+factor
+			dispose_candidate()
+		if abort_reason.is_empty():visual_images.restored=await take_image(factor,"restored",baseline_size,attempt)
+		var comparison:=visual_comparison(visual_images.get("baseline"),visual_images.get("variant"),visual_images.get("restored"))
+		for role in ["baseline","variant","restored"]:
+			if not attempt.roles.has(role):
+				attempt.roles[role]={"size":null,"error":abort_reason if not abort_reason.is_empty() else "candidate prepare/enable failed; role not captured"}
+		attempt.status=comparison.status
+		print("GRAPHICS_VISUAL ",group," ",JSON.stringify(attempt))
+		if comparison.status!="unavailable" or not abort_reason.is_empty():break
+		# Drain deferred renderer/scene cleanup before next A (outside benchmarks).
+		for i in 4:await RenderingServer.frame_post_draw
 	cancel_button.modulate.a=1.0
 	label.show()
 	var a:Image=visual_images.get("baseline")
 	var b:Image=visual_images.get("variant")
 	var c:Image=visual_images.get("restored")
 	var v:=visual_comparison(a,b,c)
+	v.attempts=attempts
 	v.factor=factor
 	v.minute=current_minute
-	v.scope="One dedicated A/B/A visual triad after all timed repetitions at this minute"
+	v.scope="Dedicated A/B/A visual comparison after timed repetitions; at most 3 complete attempts for failed capture"
 	v.camera_phase=screenshot_phase(factor)
 	v.width=a.get_width() if a else null
 	v.height=a.get_height() if a else null
@@ -494,21 +522,54 @@ func open_gallery():
 func screenshot_phase(factor:String) -> float:
 	return 0.5 if factor=="vegetation" else 0.0
 
-func take_image(factor:String) -> Image:
-	# Reset all presentation lanes independently of timings and replay identical steps.
-	# No UI, GPU readback, thumbnail encoder or image comparison during timed frames.
+func take_image(factor:String,role:String,expected:Vector2i,attempt:Dictionary) -> Image:
+	# Same phase and 8 steps independently of timings. Verify the rendered
+	# viewport, rather than accepting an empty/stale or wrongly sized readback.
+	var detail:={"size":null,"expected":[expected.x,expected.y],"error":""}
+	attempt.roles[role]=detail
+	if expected==Vector2i.ZERO:
+		detail.error="no measured baseline output"
+		return null
+	var required:Vector2i=Vector2i(640,360) if smoke else REQUIRED_SIZE
+	var internal:=await probe_size()
+	detail.internal_size=[internal.x,internal.y]
+	if internal!=required or not quality_matches() or RenderingServer.get_current_rendering_method()!="mobile" or str(RenderingServer.get_current_rendering_driver_name()).to_lower()!="vulkan":
+		detail.error="visual preflight: render target, quality, or Vulkan changed"
+		return null
 	reset_lanes()
 	for i in 8:
 		camera_step(screenshot_phase(factor))
 		await RenderingServer.frame_post_draw
-		if not abort_reason.is_empty():return null
-	var im:=root_view.get_texture().get_image()
-	if im==null or im.is_empty():return null
+		if not abort_reason.is_empty():
+			detail.error=abort_reason
+			return null
+	var texture:ViewportTexture=root_view.get_texture()
+	if texture==null:
+		detail.error="viewport texture unavailable"
+		return null
+	var output:Vector2i=Vector2i(texture.get_size())
+	detail.texture_size=[output.x,output.y]
+	var im:=texture.get_image()
+	if im==null or im.is_empty():
+		detail.error="empty GPU readback"
+		return null
+	detail.size=[im.get_width(),im.get_height()]
+	var problem:=image_capture_issue(im,expected,internal)
+	if output!=expected or not problem.is_empty():
+		detail.error=problem if not problem.is_empty() else "output surface changed since timed runs"
+		return null
+	detail.size_source="output_texture" if im.get_size()==expected else "internal_render_target"
 	im.convert(Image.FORMAT_RGB8)
+	detail.format=im.get_format()
 	return im
 
+func image_capture_issue(im:Image,expected:Vector2i,internal:Vector2i=Vector2i.ZERO)->String:
+	if im==null or im.is_empty():return "empty GPU readback"
+	if im.get_size()!=expected and im.get_size()!=internal:return "readback dimensions differ from both measured output and measured internal render target"
+	return ""
+
 func visual_comparison(a:Image,b:Image,c:Image) -> Dictionary:
-	if a==null or b==null or c==null or a.is_empty() or a.get_size()!=b.get_size() or a.get_size()!=c.get_size():
+	if a==null or b==null or c==null or a.is_empty() or b.is_empty() or c.is_empty() or a.get_size()!=b.get_size() or a.get_size()!=c.get_size():
 		return {"status":"unavailable"}
 	var reference:=a.get_data()
 	var ab_exact:=reference==b.get_data()
