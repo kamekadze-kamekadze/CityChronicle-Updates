@@ -11,6 +11,12 @@ mkdir -p "$XDG_CONFIG_HOME/godot"
 sdk="$RUNNER_TEMP/citychronicle-android-sdk"; godot="$dir/engine/Godot_v4.7.2-stable_linux.x86_64"
 export JAVA_HOME="${JAVA_HOME_21_X64:?}" ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
 export PATH="$JAVA_HOME/bin:$PATH"
+# Reuse the disposable ADB key that was trusted by this emulator during boot.
+export ADB_VENDOR_KEYS="$RUNNER_TEMP/cc-emulator-home/.android/adbkey"
+adb="$sdk/platform-tools/adb"
+"$adb" start-server
+timeout 90 "$adb" wait-for-device
+"$adb" devices -l
 cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.7.tres" <<CONFIG
 [gd_resource type="EditorSettings" format=3]
 [resource]
@@ -32,6 +38,7 @@ window/handheld/orientation=1
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 GODOT
 cat > main.tscn <<'SCENE'
 [gd_scene format=3]
@@ -85,8 +92,9 @@ SCENE
 "$godot" --headless --path . --export-release Android "$dir/probe-unsigned.apk" > "$dir/probe.log" 2>&1 || { tail -100 "$dir/probe.log";exit 1; }
 sign "$dir/probe-unsigned.apk" "$dir/probe.apk"
 # The emulator is a separately installed SDK only for test, not production export.
-adb="$EMULATOR_SDK/platform-tools/adb"
-"$adb" wait-for-device
+"$adb" start-server
+timeout 90 "$adb" wait-for-device
+"$adb" shell getprop sys.boot_completed
 "$adb" shell wm size 720x1280
 "$adb" shell wm density 240
 "$adb" shell settings put global window_animation_scale 0
