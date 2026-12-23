@@ -433,7 +433,6 @@ func tick(dt):
 	if deferred_location_dt > 0.0:
 		dt += deferred_location_dt
 		deferred_location_dt = 0.0
-	if autosave_pending and autosave_thread == null: request_autosave()
 	if primary_uncertain: return
 	var rental_minute = Housing.Market.minute(world)
 	var prev = int(world.seconds / 30)
@@ -486,18 +485,26 @@ func tick(dt):
 	Telemetry.span_end(&"needs",needs_started)
 	interval += dt
 	snapshot += dt
-	if interval >= 5:
-		Telemetry.marker(&"autosave")
-		var auto_started := Telemetry.span_start()
-		request_autosave()
-		Telemetry.span_end(&"autosave",auto_started)
-		interval = 0
-	if snapshot >= 300:
+	# Finish mutations and any synchronous durable operations first. Starting
+	# a queued writer at the beginning of this same tick made rent/business
+	# saves join a freshly started worker, and the five-minute backup could
+	# also wait on an autosave the host had just launched.
+	var periodic_due:bool = interval >= 5
+	var queued_due := autosave_pending
+	if periodic_due: interval = 0
+	# A backup is noncritical; keep its deadline pending until the single
+	# writer is idle instead of blocking the main thread on it.
+	if snapshot >= 300 and autosave_thread == null:
 		var slot = (int(world.get("slot", 0)) + 1) % BACKUP_COUNT
 		var old_copy = Save.read(backup_path(slot))
 		if not dirty and old_copy.status != "future" and save(backup_path(slot)):
 			world.slot = slot
 		snapshot -= 300
+	if periodic_due or (queued_due and autosave_thread == null):
+		if periodic_due:Telemetry.marker(&"autosave")
+		var auto_started := Telemetry.span_start()
+		request_autosave()
+		Telemetry.span_end(&"autosave",auto_started)
 	var now = Time.get_ticks_msec()
 	if listener.is_listening() and listener.is_connection_available() and clients.size() < 16:
 		clients.append({"peer": listener.take_connection(), "buf": PackedByteArray(), "until": now + 4000})
