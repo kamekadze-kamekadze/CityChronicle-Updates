@@ -1,0 +1,107 @@
+{
+  "environment": "Godot 4.7.2 headless; production visibility selection graph, synthetic translated anchor/cell copies with lightweight nodes only, not render or resident resources",
+  "results": [
+    {
+      "factor": 1,
+      "cells": 12,
+      "routes": 600,
+      "old_us": [
+        9712,
+        10894,
+        9909
+      ],
+      "new_us": [
+        8771,
+        9092,
+        9865
+      ],
+      "max_examined": 12,
+      "max_near": 5
+    },
+    {
+      "factor": 2,
+      "cells": 24,
+      "routes": 600,
+      "old_us": [
+        20985,
+        19047,
+        20081
+      ],
+      "new_us": [
+        20594,
+        17062,
+        18412
+      ],
+      "max_examined": 24,
+      "max_near": 5
+    },
+    {
+      "factor": 5,
+      "cells": 60,
+      "routes": 600,
+      "old_us": [
+        49416,
+        48624,
+        47366
+      ],
+      "new_us": [
+        44677,
+        45650,
+        46323
+      ],
+      "max_examined": 60,
+      "max_near": 5
+    },
+    {
+      "factor": 10,
+      "cells": 120,
+      "routes": 600,
+      "old_us": [
+        93077,
+        111745,
+        129189
+      ],
+      "new_us": [
+        7693,
+        8172,
+        9501
+      ],
+      "max_examined": 12,
+      "max_near": 5
+    },
+    {
+      "factor": 25,
+      "cells": 300,
+      "routes": 600,
+      "old_us": [
+        247801,
+        257010,
+        251664
+      ],
+      "new_us": [
+        10479,
+        9868,
+        10627
+      ],
+      "max_examined": 12,
+      "max_near": 5
+    },
+    {
+      "factor": 50,
+      "cells": 600,
+      "routes": 600,
+      "old_us": [
+        589056,
+        555669,
+        554606
+      ],
+      "new_us": [
+        16554,
+        12958,
+        14473
+      ],
+      "max_examined": 12,
+      "max_near": 5
+    }
+  ]
+}
