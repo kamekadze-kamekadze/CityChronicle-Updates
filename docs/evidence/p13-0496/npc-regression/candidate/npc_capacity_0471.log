@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Condition "len == 0" is true. Returning: FAILED
+   at: update (core/crypto/hashing_context.cpp:54)
+   GDScript backtrace (most recent call first):
+       [0] catalog_fingerprint (res://paths.gd:246)
+       [1] reset_for (res://npc_routes_047.gd:57)
+       [2] entrance (res://npc_routes_047.gd:74)
+       [3] sample (res://npc_routes_047.gd:312)
+       [4] position (res://npc_routes_047.gd:318)
+       [5] _initialize (QA/tests/npc_capacity_0471.gd:38)
+PASS café capacity, distinct queue points and cancellation

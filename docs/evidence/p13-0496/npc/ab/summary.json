@@ -1,0 +1,1157 @@
+{
+  "176": {
+    "controls": {
+      "A": {
+        "n": 1152,
+        "mean_ms": 11.56943142361111,
+        "median_ms": 9.2395,
+        "p95_ms": 25.66,
+        "p99_ms": 42.037,
+        "max_ms": 84.211,
+        "repetition_means": [
+          10.151145833333334,
+          12.550597222222223,
+          12.90640625,
+          10.669576388888888
+        ],
+        "world_and_booking_checkpoints": 1156,
+        "projection_witnesses": 12
+      },
+      "B": {
+        "n": 1152,
+        "mean_ms": 10.700810763888889,
+        "median_ms": 8.514,
+        "p95_ms": 24.551,
+        "p99_ms": 35.507,
+        "max_ms": 186.128,
+        "repetition_means": [
+          10.533913194444445,
+          11.069052083333334,
+          10.633211805555554,
+          10.567065972222222
+        ],
+        "world_and_booking_checkpoints": 1156,
+        "projection_witnesses": 12
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -7.507894104022473,
+        "median_ms": -7.852156501975216,
+        "p95_ms": -4.321901792673433,
+        "p99_ms": -15.53393439113162,
+        "max_ms": 121.02575673011837
+      }
+    },
+    "deep": {
+      "A": {
+        "n": 24,
+        "mean_ms": 18.247833333333332,
+        "median_ms": 12.689,
+        "p95_ms": 50.356,
+        "p99_ms": 53.665,
+        "max_ms": 53.665,
+        "repetition_means": [
+          19.67025,
+          16.82541666666667
+        ],
+        "world_and_booking_checkpoints": 26,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.021458333333333333,
+            "mean_exclusive_ms": 0.021458333333333333
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 18.22775,
+            "mean_exclusive_ms": 0.08704166666666667
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 8894,
+            "mean_inclusive_ms": 0.6636666666666667,
+            "mean_exclusive_ms": 0.6636666666666667
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 8296,
+            "mean_inclusive_ms": 2.4856666666666665,
+            "mean_exclusive_ms": 2.4856666666666665
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 636,
+            "mean_inclusive_ms": 0.19841666666666666,
+            "mean_exclusive_ms": 0.17666666666666667
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.4711666666666667,
+            "mean_exclusive_ms": 0.4711666666666667
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.26975,
+            "mean_exclusive_ms": 0.26975
+          },
+          "npc_life_047.activate": {
+            "calls": 472,
+            "mean_inclusive_ms": 0.194875,
+            "mean_exclusive_ms": 0.17708333333333334
+          },
+          "npc_life_047.advance": {
+            "calls": 4224,
+            "mean_inclusive_ms": 12.914208333333333,
+            "mean_exclusive_ms": 1.9394166666666666
+          },
+          "npc_life_047.available_work": {
+            "calls": 578,
+            "mean_inclusive_ms": 0.24441666666666664,
+            "mean_exclusive_ms": 0.15429166666666666
+          },
+          "npc_life_047.duration": {
+            "calls": 1044,
+            "mean_inclusive_ms": 2.0047083333333333,
+            "mean_exclusive_ms": 1.1540833333333333
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.0047083333333333335,
+            "mean_exclusive_ms": 0.0047083333333333335
+          },
+          "npc_life_047.finish": {
+            "calls": 578,
+            "mean_inclusive_ms": 0.0595,
+            "mean_exclusive_ms": 0.057666666666666665
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 4970,
+            "mean_inclusive_ms": 0.21225000000000002,
+            "mean_exclusive_ms": 0.21225000000000002
+          },
+          "npc_life_047.mood": {
+            "calls": 8502,
+            "mean_inclusive_ms": 0.9299583333333333,
+            "mean_exclusive_ms": 0.9299583333333333
+          },
+          "npc_life_047.need_tick": {
+            "calls": 4224,
+            "mean_inclusive_ms": 1.2121250000000001,
+            "mean_exclusive_ms": 1.2121250000000001
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 1300,
+            "mean_inclusive_ms": 0.066,
+            "mean_exclusive_ms": 0.066
+          },
+          "npc_life_047.plan": {
+            "calls": 578,
+            "mean_inclusive_ms": 8.095458333333333,
+            "mean_exclusive_ms": 0.6416666666666667
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 17.090958333333333,
+            "mean_exclusive_ms": 1.15175
+          },
+          "npc_life_047.work_closed": {
+            "calls": 1498,
+            "mean_inclusive_ms": 0.147625,
+            "mean_exclusive_ms": 0.147625
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 302,
+            "mean_inclusive_ms": 0.850625,
+            "mean_exclusive_ms": 0.850625
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.28329166666666666,
+            "mean_exclusive_ms": 0.2785
+          },
+          "plan.build_options": {
+            "calls": 578,
+            "mean_inclusive_ms": 1.023875,
+            "mean_exclusive_ms": 0.7375833333333334
+          },
+          "plan.score_and_sort": {
+            "calls": 578,
+            "mean_inclusive_ms": 4.528416666666667,
+            "mean_exclusive_ms": 3.8865
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 2.192625,
+            "mean_exclusive_ms": 0.42408333333333337
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.020458333333333332,
+            "mean_exclusive_ms": 0.020458333333333332
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.004083333333333334,
+            "mean_exclusive_ms": 0.004083333333333334
+          },
+          "npc_life_047.pricing": {
+            "calls": 20,
+            "mean_inclusive_ms": 0.001875,
+            "mean_exclusive_ms": 0.001875
+          }
+        },
+        "decision_exclusive_ms": 5.26575,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 12.019916666666665,
+          "median_ms": 9.808,
+          "p95_ms": 22.922,
+          "p99_ms": 24.514,
+          "max_ms": 24.514
+        },
+        "mean_probe_effect_pct": 51.81330985378436
+      },
+      "B": {
+        "n": 24,
+        "mean_ms": 14.809166666666666,
+        "median_ms": 11.546,
+        "p95_ms": 30.784,
+        "p99_ms": 37.848,
+        "max_ms": 37.848,
+        "repetition_means": [
+          15.03675,
+          14.581583333333334
+        ],
+        "world_and_booking_checkpoints": 26,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.024333333333333332,
+            "mean_exclusive_ms": 0.024333333333333332
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 14.790458333333333,
+            "mean_exclusive_ms": 0.07829166666666666
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 8894,
+            "mean_inclusive_ms": 1.0170000000000001,
+            "mean_exclusive_ms": 1.0170000000000001
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 8296,
+            "mean_inclusive_ms": 1.3805416666666668,
+            "mean_exclusive_ms": 1.3805416666666668
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 636,
+            "mean_inclusive_ms": 0.21924999999999997,
+            "mean_exclusive_ms": 0.18879166666666666
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.3549166666666667,
+            "mean_exclusive_ms": 0.3549166666666667
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.7200000000000001,
+            "mean_exclusive_ms": 0.7200000000000001
+          },
+          "npc_life_047.activate": {
+            "calls": 472,
+            "mean_inclusive_ms": 0.18100000000000002,
+            "mean_exclusive_ms": 0.16279166666666667
+          },
+          "npc_life_047.advance": {
+            "calls": 4224,
+            "mean_inclusive_ms": 10.14975,
+            "mean_exclusive_ms": 2.0279583333333333
+          },
+          "npc_life_047.available_work": {
+            "calls": 578,
+            "mean_inclusive_ms": 0.251875,
+            "mean_exclusive_ms": 0.17237499999999997
+          },
+          "npc_life_047.duration": {
+            "calls": 1044,
+            "mean_inclusive_ms": 1.2734583333333334,
+            "mean_exclusive_ms": 0.7308333333333333
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.003541666666666667,
+            "mean_exclusive_ms": 0.003541666666666667
+          },
+          "npc_life_047.finish": {
+            "calls": 578,
+            "mean_inclusive_ms": 0.04720833333333333,
+            "mean_exclusive_ms": 0.04558333333333334
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 4970,
+            "mean_inclusive_ms": 0.22054166666666666,
+            "mean_exclusive_ms": 0.22054166666666666
+          },
+          "npc_life_047.mood": {
+            "calls": 8502,
+            "mean_inclusive_ms": 0.872,
+            "mean_exclusive_ms": 0.872
+          },
+          "npc_life_047.need_tick": {
+            "calls": 4224,
+            "mean_inclusive_ms": 1.1629166666666666,
+            "mean_exclusive_ms": 1.1629166666666666
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 1300,
+            "mean_inclusive_ms": 0.05366666666666667,
+            "mean_exclusive_ms": 0.05366666666666667
+          },
+          "npc_life_047.plan": {
+            "calls": 578,
+            "mean_inclusive_ms": 5.49575,
+            "mean_exclusive_ms": 0.5777916666666667
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 13.415333333333335,
+            "mean_exclusive_ms": 1.3136666666666665
+          },
+          "npc_life_047.work_closed": {
+            "calls": 1498,
+            "mean_inclusive_ms": 0.15362499999999998,
+            "mean_exclusive_ms": 0.15362499999999998
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 302,
+            "mean_inclusive_ms": 0.542625,
+            "mean_exclusive_ms": 0.542625
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.19370833333333334,
+            "mean_exclusive_ms": 0.180625
+          },
+          "plan.build_options": {
+            "calls": 578,
+            "mean_inclusive_ms": 0.9728333333333333,
+            "mean_exclusive_ms": 0.6865
+          },
+          "plan.score_and_sort": {
+            "calls": 578,
+            "mean_inclusive_ms": 2.6287083333333334,
+            "mean_exclusive_ms": 1.6421666666666666
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 1.211875,
+            "mean_exclusive_ms": 0.4579583333333333
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.012833333333333334,
+            "mean_exclusive_ms": 0.012833333333333334
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.003875,
+            "mean_exclusive_ms": 0.003875
+          },
+          "npc_life_047.pricing": {
+            "calls": 20,
+            "mean_inclusive_ms": 0.0027083333333333334,
+            "mean_exclusive_ms": 0.0027083333333333334
+          }
+        },
+        "decision_exclusive_ms": 2.906458333333333,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 8.166916666666667,
+          "median_ms": 7.1245,
+          "p95_ms": 14.371,
+          "p99_ms": 19.16,
+          "max_ms": 19.16
+        },
+        "mean_probe_effect_pct": 81.33118373927326
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -18.844246348881597,
+        "median_ms": -9.007802033257162,
+        "p95_ms": -38.8672650726825,
+        "p99_ms": -29.473586136215413,
+        "max_ms": -29.473586136215413,
+        "decision_exclusive_ms": -44.80447546250138
+      }
+    }
+  },
+  "200": {
+    "controls": {
+      "A": {
+        "n": 1152,
+        "mean_ms": 18.715842881944447,
+        "median_ms": 16.3685,
+        "p95_ms": 40.87,
+        "p99_ms": 57.839,
+        "max_ms": 91.171,
+        "repetition_means": [
+          17.779430555555553,
+          18.131753472222222,
+          20.979784722222224,
+          17.972402777777777
+        ],
+        "world_and_booking_checkpoints": 1156,
+        "projection_witnesses": 12
+      },
+      "B": {
+        "n": 1152,
+        "mean_ms": 17.80866579861111,
+        "median_ms": 15.6415,
+        "p95_ms": 40.189,
+        "p99_ms": 48.912,
+        "max_ms": 78.56,
+        "repetition_means": [
+          17.718354166666668,
+          16.99265972222222,
+          17.85776388888889,
+          18.66588541666667
+        ],
+        "world_and_booking_checkpoints": 1156,
+        "projection_witnesses": 12
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -4.84710781692076,
+        "median_ms": -4.441457677856864,
+        "p95_ms": -1.66625886958649,
+        "p99_ms": -15.434222583377998,
+        "max_ms": -13.832249289796106
+      }
+    },
+    "deep": {
+      "A": {
+        "n": 24,
+        "mean_ms": 22.889916666666668,
+        "median_ms": 19.9355,
+        "p95_ms": 51.592,
+        "p99_ms": 58.968,
+        "max_ms": 58.968,
+        "repetition_means": [
+          22.52191666666667,
+          23.257916666666667
+        ],
+        "world_and_booking_checkpoints": 26,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.01941666666666667,
+            "mean_exclusive_ms": 0.01941666666666667
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 22.869375,
+            "mean_exclusive_ms": 0.09499999999999999
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 10358,
+            "mean_inclusive_ms": 0.7271666666666667,
+            "mean_exclusive_ms": 0.7271666666666667
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 9304,
+            "mean_inclusive_ms": 1.5304166666666665,
+            "mean_exclusive_ms": 1.5304166666666665
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 746,
+            "mean_inclusive_ms": 0.20570833333333335,
+            "mean_exclusive_ms": 0.17245833333333335
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.543625,
+            "mean_exclusive_ms": 0.543625
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.27908333333333335,
+            "mean_exclusive_ms": 0.27908333333333335
+          },
+          "npc_life_047.activate": {
+            "calls": 550,
+            "mean_inclusive_ms": 0.2081666666666667,
+            "mean_exclusive_ms": 0.1905416666666667
+          },
+          "npc_life_047.advance": {
+            "calls": 4800,
+            "mean_inclusive_ms": 18.291166666666665,
+            "mean_exclusive_ms": 2.0025833333333334
+          },
+          "npc_life_047.available_work": {
+            "calls": 676,
+            "mean_inclusive_ms": 0.27125,
+            "mean_exclusive_ms": 0.14825
+          },
+          "npc_life_047.duration": {
+            "calls": 1190,
+            "mean_inclusive_ms": 7.256833333333333,
+            "mean_exclusive_ms": 1.1228333333333333
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.004291666666666667,
+            "mean_exclusive_ms": 0.004291666666666667
+          },
+          "npc_life_047.finish": {
+            "calls": 676,
+            "mean_inclusive_ms": 0.062875,
+            "mean_exclusive_ms": 0.0605
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 5708,
+            "mean_inclusive_ms": 0.23391666666666666,
+            "mean_exclusive_ms": 0.23391666666666666
+          },
+          "npc_life_047.mood": {
+            "calls": 9672,
+            "mean_inclusive_ms": 1.0400833333333332,
+            "mean_exclusive_ms": 1.0400833333333332
+          },
+          "npc_life_047.need_tick": {
+            "calls": 4800,
+            "mean_inclusive_ms": 1.316875,
+            "mean_exclusive_ms": 1.316875
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 1526,
+            "mean_inclusive_ms": 0.0675,
+            "mean_exclusive_ms": 0.0675
+          },
+          "npc_life_047.plan": {
+            "calls": 676,
+            "mean_inclusive_ms": 13.174083333333334,
+            "mean_exclusive_ms": 0.8100416666666667
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 21.71120833333333,
+            "mean_exclusive_ms": 1.3235416666666666
+          },
+          "npc_life_047.work_closed": {
+            "calls": 1660,
+            "mean_inclusive_ms": 0.17720833333333333,
+            "mean_exclusive_ms": 0.17720833333333333
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 322,
+            "mean_inclusive_ms": 6.134,
+            "mean_exclusive_ms": 6.134
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.21695833333333334,
+            "mean_exclusive_ms": 0.21116666666666664
+          },
+          "plan.build_options": {
+            "calls": 676,
+            "mean_inclusive_ms": 1.1430416666666667,
+            "mean_exclusive_ms": 0.8300416666666667
+          },
+          "plan.score_and_sort": {
+            "calls": 676,
+            "mean_inclusive_ms": 4.067208333333333,
+            "mean_exclusive_ms": 3.373291666666667
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 1.225125,
+            "mean_exclusive_ms": 0.42170833333333335
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.02829166666666667,
+            "mean_exclusive_ms": 0.02829166666666667
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.004083333333333334,
+            "mean_exclusive_ms": 0.004083333333333334
+          },
+          "npc_life_047.pricing": {
+            "calls": 12,
+            "mean_inclusive_ms": 0.0014583333333333334,
+            "mean_exclusive_ms": 0.0014583333333333334
+          }
+        },
+        "decision_exclusive_ms": 5.013375,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 14.695083333333335,
+          "median_ms": 12.471,
+          "p95_ms": 33.443,
+          "p99_ms": 36.263,
+          "max_ms": 36.263
+        },
+        "mean_probe_effect_pct": 55.76581736521853
+      },
+      "B": {
+        "n": 24,
+        "mean_ms": 18.35216666666667,
+        "median_ms": 16.309,
+        "p95_ms": 37.838,
+        "p99_ms": 41.377,
+        "max_ms": 41.377,
+        "repetition_means": [
+          17.578666666666667,
+          19.125666666666667
+        ],
+        "world_and_booking_checkpoints": 26,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.01958333333333333,
+            "mean_exclusive_ms": 0.01958333333333333
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 18.3335,
+            "mean_exclusive_ms": 0.07541666666666667
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 10358,
+            "mean_inclusive_ms": 0.6895416666666666,
+            "mean_exclusive_ms": 0.6895416666666666
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 9304,
+            "mean_inclusive_ms": 1.3209583333333332,
+            "mean_exclusive_ms": 1.3209583333333332
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 746,
+            "mean_inclusive_ms": 0.197375,
+            "mean_exclusive_ms": 0.17337499999999997
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.5069583333333333,
+            "mean_exclusive_ms": 0.5069583333333333
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.22979166666666664,
+            "mean_exclusive_ms": 0.22979166666666664
+          },
+          "npc_life_047.activate": {
+            "calls": 550,
+            "mean_inclusive_ms": 0.35633333333333334,
+            "mean_exclusive_ms": 0.3382083333333334
+          },
+          "npc_life_047.advance": {
+            "calls": 4800,
+            "mean_inclusive_ms": 14.263125,
+            "mean_exclusive_ms": 1.8474583333333332
+          },
+          "npc_life_047.available_work": {
+            "calls": 676,
+            "mean_inclusive_ms": 0.2648333333333333,
+            "mean_exclusive_ms": 0.14295833333333333
+          },
+          "npc_life_047.duration": {
+            "calls": 1190,
+            "mean_inclusive_ms": 5.398291666666666,
+            "mean_exclusive_ms": 0.7635000000000001
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.0033333333333333335,
+            "mean_exclusive_ms": 0.0033333333333333335
+          },
+          "npc_life_047.finish": {
+            "calls": 676,
+            "mean_inclusive_ms": 0.07529166666666666,
+            "mean_exclusive_ms": 0.06999999999999999
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 5708,
+            "mean_inclusive_ms": 0.20858333333333334,
+            "mean_exclusive_ms": 0.20858333333333334
+          },
+          "npc_life_047.mood": {
+            "calls": 9672,
+            "mean_inclusive_ms": 0.9568333333333333,
+            "mean_exclusive_ms": 0.9568333333333333
+          },
+          "npc_life_047.need_tick": {
+            "calls": 4800,
+            "mean_inclusive_ms": 1.1603333333333332,
+            "mean_exclusive_ms": 1.1603333333333332
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 1526,
+            "mean_inclusive_ms": 0.067375,
+            "mean_exclusive_ms": 0.067375
+          },
+          "npc_life_047.plan": {
+            "calls": 676,
+            "mean_inclusive_ms": 9.569041666666667,
+            "mean_exclusive_ms": 0.6566666666666666
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 17.321291666666667,
+            "mean_exclusive_ms": 1.1295416666666667
+          },
+          "npc_life_047.work_closed": {
+            "calls": 1660,
+            "mean_inclusive_ms": 0.16166666666666665,
+            "mean_exclusive_ms": 0.16166666666666665
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 322,
+            "mean_inclusive_ms": 4.634791666666667,
+            "mean_exclusive_ms": 4.634791666666667
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.17683333333333331,
+            "mean_exclusive_ms": 0.17145833333333335
+          },
+          "plan.build_options": {
+            "calls": 676,
+            "mean_inclusive_ms": 1.019875,
+            "mean_exclusive_ms": 0.7161666666666666
+          },
+          "plan.score_and_sort": {
+            "calls": 676,
+            "mean_inclusive_ms": 2.444375,
+            "mean_exclusive_ms": 1.7788333333333333
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 1.1914583333333333,
+            "mean_exclusive_ms": 0.48270833333333335
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.022625000000000003,
+            "mean_exclusive_ms": 0.022625000000000003
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.0036249999999999998,
+            "mean_exclusive_ms": 0.0036249999999999998
+          },
+          "npc_life_047.pricing": {
+            "calls": 12,
+            "mean_inclusive_ms": 0.0012083333333333334,
+            "mean_exclusive_ms": 0.0012083333333333334
+          }
+        },
+        "decision_exclusive_ms": 3.1516666666666664,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 14.780666666666667,
+          "median_ms": 11.8065,
+          "p95_ms": 33.874,
+          "p99_ms": 43.376,
+          "max_ms": 43.376
+        },
+        "mean_probe_effect_pct": 24.163321455955987
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -19.82423119350223,
+        "median_ms": -18.1911665120012,
+        "p95_ms": -26.65917196464568,
+        "p99_ms": -29.831433998100664,
+        "max_ms": -29.831433998100664,
+        "decision_exclusive_ms": -37.13483099375837
+      }
+    }
+  },
+  "10000": {
+    "controls": {
+      "A": {
+        "n": 192,
+        "mean_ms": 615.0560572916667,
+        "median_ms": 607.9575,
+        "p95_ms": 1006.65,
+        "p99_ms": 1299.906,
+        "max_ms": 1331.784,
+        "repetition_means": [
+          628.2664166666666,
+          599.1817291666666,
+          609.2006458333334,
+          623.5754375
+        ],
+        "world_and_booking_checkpoints": 28,
+        "projection_witnesses": 12
+      },
+      "B": {
+        "n": 192,
+        "mean_ms": 559.9843541666667,
+        "median_ms": 564.435,
+        "p95_ms": 893.958,
+        "p99_ms": 1049.879,
+        "max_ms": 1062.025,
+        "repetition_means": [
+          573.0648125,
+          542.1349583333333,
+          571.490375,
+          553.2472708333333
+        ],
+        "world_and_booking_checkpoints": 28,
+        "projection_witnesses": 12
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -8.95393232407178,
+        "median_ms": -7.158806331034661,
+        "p95_ms": -11.194754880047686,
+        "p99_ms": -19.234236937132376,
+        "max_ms": -20.255461846665824
+      }
+    },
+    "deep": {
+      "A": {
+        "n": 24,
+        "mean_ms": 1054.4833333333333,
+        "median_ms": 995.632,
+        "p95_ms": 1680.016,
+        "p99_ms": 2035.951,
+        "max_ms": 2035.951,
+        "repetition_means": [
+          1051.3330833333332,
+          1057.6335833333333
+        ],
+        "world_and_booking_checkpoints": 8,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.035166666666666666,
+            "mean_exclusive_ms": 0.035166666666666666
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 1054.4587083333333,
+            "mean_exclusive_ms": 0.15654166666666666
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 866494,
+            "mean_inclusive_ms": 114.872,
+            "mean_exclusive_ms": 114.872
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 371296,
+            "mean_inclusive_ms": 53.04575,
+            "mean_exclusive_ms": 53.04575
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 70528,
+            "mean_inclusive_ms": 13.092500000000001,
+            "mean_exclusive_ms": 11.504249999999999
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 26.32875,
+            "mean_exclusive_ms": 26.32875
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 25.397166666666667,
+            "mean_exclusive_ms": 25.397166666666667
+          },
+          "npc_life_047.activate": {
+            "calls": 56506,
+            "mean_inclusive_ms": 11.720833333333333,
+            "mean_exclusive_ms": 11.554499999999999
+          },
+          "npc_life_047.advance": {
+            "calls": 240000,
+            "mean_inclusive_ms": 840.2342916666666,
+            "mean_exclusive_ms": 102.94316666666667
+          },
+          "npc_life_047.available_work": {
+            "calls": 57284,
+            "mean_inclusive_ms": 20.81233333333333,
+            "mean_exclusive_ms": 12.627166666666668
+          },
+          "npc_life_047.duration": {
+            "calls": 99062,
+            "mean_inclusive_ms": 66.31462499999999,
+            "mean_exclusive_ms": 32.0235
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.030041666666666664,
+            "mean_exclusive_ms": 0.030041666666666664
+          },
+          "npc_life_047.finish": {
+            "calls": 57284,
+            "mean_inclusive_ms": 5.1273333333333335,
+            "mean_exclusive_ms": 5.035125
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 403632,
+            "mean_inclusive_ms": 16.763291666666667,
+            "mean_exclusive_ms": 16.763291666666667
+          },
+          "npc_life_047.mood": {
+            "calls": 481164,
+            "mean_inclusive_ms": 50.950625,
+            "mean_exclusive_ms": 50.950625
+          },
+          "npc_life_047.need_tick": {
+            "calls": 240000,
+            "mean_inclusive_ms": 56.32320833333333,
+            "mean_exclusive_ms": 56.32320833333333
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 125006,
+            "mean_inclusive_ms": 5.716375,
+            "mean_exclusive_ms": 5.716375
+          },
+          "npc_life_047.plan": {
+            "calls": 57284,
+            "mean_inclusive_ms": 612.729125,
+            "mean_exclusive_ms": 59.34308333333333
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 993.9402083333333,
+            "mean_exclusive_ms": 64.15004166666667
+          },
+          "npc_life_047.work_closed": {
+            "calls": 63270,
+            "mean_inclusive_ms": 6.445374999999999,
+            "mean_exclusive_ms": 6.445374999999999
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 502,
+            "mean_inclusive_ms": 34.291125,
+            "mean_exclusive_ms": 34.291125
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 8.595458333333333,
+            "mean_exclusive_ms": 8.588625
+          },
+          "plan.build_options": {
+            "calls": 57284,
+            "mean_inclusive_ms": 87.59320833333334,
+            "mean_exclusive_ms": 63.31279166666667
+          },
+          "plan.score_and_sort": {
+            "calls": 57284,
+            "mean_inclusive_ms": 377.4386666666667,
+            "mean_exclusive_ms": 264.1549166666667
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 59.97595833333333,
+            "mean_exclusive_ms": 26.356958333333335
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 2.400375,
+            "mean_exclusive_ms": 2.400375
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.005416666666666667,
+            "mean_exclusive_ms": 0.005416666666666667
+          },
+          "npc_life_047.pricing": {
+            "calls": 832,
+            "mean_inclusive_ms": 0.103375,
+            "mean_exclusive_ms": 0.103375
+          }
+        },
+        "decision_exclusive_ms": 386.81079166666666,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 709.958,
+          "median_ms": 654.6205,
+          "p95_ms": 1235.601,
+          "p99_ms": 1299.906,
+          "max_ms": 1299.906
+        },
+        "mean_probe_effect_pct": 48.52756548039932
+      },
+      "B": {
+        "n": 24,
+        "mean_ms": 840.3183333333334,
+        "median_ms": 775.624,
+        "p95_ms": 1415.946,
+        "p99_ms": 1425.232,
+        "max_ms": 1425.232,
+        "repetition_means": [
+          853.4766666666666,
+          827.16
+        ],
+        "world_and_booking_checkpoints": 8,
+        "projection_witnesses": 6,
+        "scopes": {
+          "business_company_0463.npc_context": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.03329166666666667,
+            "mean_exclusive_ms": 0.03329166666666667
+          },
+          "host._living_city_profiled": {
+            "calls": 24,
+            "mean_inclusive_ms": 840.2940833333333,
+            "mean_exclusive_ms": 0.12283333333333334
+          },
+          "npc_capacity_0471.free_count": {
+            "calls": 866494,
+            "mean_inclusive_ms": 98.19570833333334,
+            "mean_exclusive_ms": 98.19570833333334
+          },
+          "npc_capacity_0471.reserve": {
+            "calls": 371296,
+            "mean_inclusive_ms": 48.287416666666665,
+            "mean_exclusive_ms": 48.287416666666665
+          },
+          "npc_capacity_0471.vacancies": {
+            "calls": 70528,
+            "mean_inclusive_ms": 10.36575,
+            "mean_exclusive_ms": 9.043708333333333
+          },
+          "npc_employment_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 24.809208333333334,
+            "mean_exclusive_ms": 24.809208333333334
+          },
+          "npc_housing_047.reconcile": {
+            "calls": 24,
+            "mean_inclusive_ms": 21.178208333333334,
+            "mean_exclusive_ms": 21.178208333333334
+          },
+          "npc_life_047.activate": {
+            "calls": 56506,
+            "mean_inclusive_ms": 9.770458333333334,
+            "mean_exclusive_ms": 9.599166666666667
+          },
+          "npc_life_047.advance": {
+            "calls": 240000,
+            "mean_inclusive_ms": 643.9805,
+            "mean_exclusive_ms": 90.64283333333333
+          },
+          "npc_life_047.available_work": {
+            "calls": 57284,
+            "mean_inclusive_ms": 19.194625,
+            "mean_exclusive_ms": 11.186916666666667
+          },
+          "npc_life_047.duration": {
+            "calls": 99062,
+            "mean_inclusive_ms": 56.814249999999994,
+            "mean_exclusive_ms": 27.150166666666667
+          },
+          "npc_life_047.ensure": {
+            "calls": 24,
+            "mean_inclusive_ms": 0.009875,
+            "mean_exclusive_ms": 0.009875
+          },
+          "npc_life_047.finish": {
+            "calls": 57284,
+            "mean_inclusive_ms": 4.8152083333333335,
+            "mean_exclusive_ms": 4.722875
+          },
+          "npc_life_047.legacy_wake_due": {
+            "calls": 403632,
+            "mean_inclusive_ms": 15.668875,
+            "mean_exclusive_ms": 15.668875
+          },
+          "npc_life_047.mood": {
+            "calls": 481164,
+            "mean_inclusive_ms": 43.78191666666667,
+            "mean_exclusive_ms": 43.78191666666667
+          },
+          "npc_life_047.need_tick": {
+            "calls": 240000,
+            "mean_inclusive_ms": 50.355333333333334,
+            "mean_exclusive_ms": 50.355333333333334
+          },
+          "npc_life_047.on_calendar": {
+            "calls": 125006,
+            "mean_inclusive_ms": 5.41125,
+            "mean_exclusive_ms": 5.41125
+          },
+          "npc_life_047.plan": {
+            "calls": 57284,
+            "mean_inclusive_ms": 443.1297083333333,
+            "mean_exclusive_ms": 56.443666666666665
+          },
+          "npc_life_047.step": {
+            "calls": 24,
+            "mean_inclusive_ms": 785.8579166666667,
+            "mean_exclusive_ms": 60.351625000000006
+          },
+          "npc_life_047.work_closed": {
+            "calls": 63270,
+            "mean_inclusive_ms": 6.144958333333334,
+            "mean_exclusive_ms": 6.144958333333334
+          },
+          "npc_routes_047._route_cells": {
+            "calls": 502,
+            "mean_inclusive_ms": 29.664083333333334,
+            "mean_exclusive_ms": 29.664083333333334
+          },
+          "npc_social_047.tick": {
+            "calls": 24,
+            "mean_inclusive_ms": 8.287875,
+            "mean_exclusive_ms": 8.281583333333334
+          },
+          "plan.build_options": {
+            "calls": 57284,
+            "mean_inclusive_ms": 77.3755,
+            "mean_exclusive_ms": 55.09679166666667
+          },
+          "plan.score_and_sort": {
+            "calls": 57284,
+            "mean_inclusive_ms": 234.65883333333332,
+            "mean_exclusive_ms": 137.78516666666667
+          },
+          "step.capacity_social_index": {
+            "calls": 24,
+            "mean_inclusive_ms": 55.874249999999996,
+            "mean_exclusive_ms": 24.288666666666668
+          },
+          "step.copy_context_keys": {
+            "calls": 24,
+            "mean_inclusive_ms": 1.9298333333333335,
+            "mean_exclusive_ms": 1.9298333333333335
+          },
+          "workforce_0463.advance_resident_recruitment": {
+            "calls": 10,
+            "mean_inclusive_ms": 0.00475,
+            "mean_exclusive_ms": 0.00475
+          },
+          "npc_life_047.pricing": {
+            "calls": 832,
+            "mean_inclusive_ms": 0.103375,
+            "mean_exclusive_ms": 0.103375
+          }
+        },
+        "decision_exclusive_ms": 249.325625,
+        "control_same_minutes": {
+          "n": 24,
+          "mean_ms": 597.1092083333334,
+          "median_ms": 565.4855,
+          "p95_ms": 1049.879,
+          "p99_ms": 1062.025,
+          "max_ms": 1062.025
+        },
+        "mean_probe_effect_pct": 40.731096021588996
+      },
+      "B_vs_A_pct": {
+        "mean_ms": -20.30994641925745,
+        "median_ms": -22.0973210985585,
+        "p95_ms": -15.718302682831597,
+        "p99_ms": -29.99674353655859,
+        "max_ms": -29.99674353655859,
+        "decision_exclusive_ms": -35.54326033001277
+      }
+    }
+  }
+}

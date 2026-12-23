@@ -1,0 +1,4 @@
+base=f57fbb58783b7ff2faaa7986e31150ba8498873f
+head=f57fbb58783b7ff2faaa7986e31150ba8498873f
+source_sha256=186a119336c26cde3f3bba2aa6e3abc633abc79783b5b70d701f35f29d11b94a
+godot=4.7.2.stable.official.ed1daf0bf

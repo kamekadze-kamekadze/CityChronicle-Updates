@@ -471,6 +471,30 @@ static func wait_in_place(a: Dictionary, m: int) -> void:
 	a.is_inside = a.is_inside or a.place == a.home
 	a.until = m + 6 + int(a.traits.patient)/6 + sample(int(a.id),71)%6
 
+# Built once from immutable game definitions, never from residents/world state.
+# Bounded by TASKS × City.PLACES; a new script load rebuilds the catalog.
+# Live occupancy, closures, retries, funds, mood and route eligibility are
+# intentionally NOT memoized: earlier actors and Host events can change them.
+enum RuleField { KEY, PUBLIC_POOL, PRIVATE_POOL, HOME, DISCRETION, POSITION }
+static var _decision_rules: Dictionary = _build_decision_rules()
+
+static func _build_decision_rules() -> Dictionary:
+	var by_task := {}
+	for task in TASKS:
+		var by_place := {}
+		for goal in City.PLACES:
+			var normal := Capacity.pool(task,goal,false)
+			var hired := Capacity.pool(task,goal,true) if task == "work" and goal == "cafe" else normal
+			normal.make_read_only()
+			if not hired.is_read_only(): hired.make_read_only()
+			var rule := ["%s/%s" % [goal,task],normal,hired,task in HOME_TASKS,task in DISCRETIONARY,City.PLACES[goal][1]]
+			rule.make_read_only()
+			by_place[goal] = rule
+		by_place.make_read_only()
+		by_task[task] = by_place
+	by_task.make_read_only()
+	return by_task
+
 static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	var local := posmod(m,1440)
 	var n: Dictionary = a.needs
@@ -518,36 +542,44 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 	var retries: Dictionary = a.get("activity_retries",{})
 	for key in retries.keys():
 		if m >= int(retries[key]): retries.erase(key)
-	var start_point: Vector2 = City.PLACES[a.place][1]
+	var current_place: String = a.place
+	var current_task: String = a.task
+	var start_point: Vector2 = City.PLACES[current_place][1]
+	var intent: Dictionary = MOOD_INTENT.get(a.get("mood","Спокоен"),{})
+	var closures = context.get("closed",[])
+	if not (closures is Array or closures is Dictionary): closures = []
+	var hired := int(a.get("employment_owner",0)) > 0
 	var ranked: Array = []
 	for option in opts:
 		var task: String = option[0]
 		var goal: String = option[1]
-		var key := "%s/%s" % [goal,task]
-		if retries.has(key) or (closed(context,goal) and task not in HOME_TASKS): continue
+		var rule: Array = _decision_rules[task][goal]
+		var key: String = rule[RuleField.KEY]
+		if retries.has(key) or (not rule[RuleField.HOME] and closures.has(goal)): continue
 		# Completing a discretionary action must not masquerade as a fresh choice
 		# at the same location. A real next destination may still be nearby.
-		if task in DISCRETIONARY and task == a.task and goal == a.place:
+		if rule[RuleField.DISCRETION] and task == current_task and goal == current_place:
 			remember_retry(retries,key,m+20)
 			continue
-		var is_private := private_shift(a,goal)
-		var pool := Capacity.pool(task,goal,is_private)
+		var pool: Array = rule[RuleField.PRIVATE_POOL if hired else RuleField.PUBLIC_POOL]
 		var available := 1
 		if not pool.is_empty():
 			available = Capacity.free_count(book,goal,int(pool[0]),int(pool[1]))
 			if available == 0:
 				remember_retry(retries,key,m+STEP)
 				continue
-		var score := int(option[2])+mood_bias(a,task)
-		score -= mini(26,int(start_point.distance_to(City.PLACES[goal][1])/4))
+		var score := int(option[2])+int(intent.get(task,0))
+		score -= mini(26,int(start_point.distance_to(rule[RuleField.POSITION])/4))
 		if not pool.is_empty(): score -= (int(pool[1])-available)*12/int(pool[1])
-		ranked.append([task,goal,score,key,is_private])
+		# This candidate belongs only to this plan. Preserve insertion and tie order.
+		option[2] = score
+		ranked.append(option)
 	ranked.sort_custom(func(x,y): return int(x[2]) > int(y[2]))
 	for option in ranked:
 		var task: String = option[0]
 		var goal: String = option[1]
 		var next_room := int(a.home_id) if task in HOME_TASKS and goal == a.home and int(a.home_id) >= 1 and int(a.home_id) <= 33 else 0
-		var slots := Capacity.vacancies(book,task,goal,option[4],int(a.id))
+		var slots := Capacity.vacancies(book,task,goal,hired and goal == "cafe",int(a.id))
 		for slot in slots:
 			if a.task == "wait" and task in DISCRETIONARY and goal == a.place and int(slot) == old_slot: continue
 			var route := duration(a.place,goal,context,int(a.id),old_room,next_room,old_slot,int(slot))
@@ -571,7 +603,7 @@ static func plan(a: Dictionary, m: int, context: Dictionary) -> void:
 			if route == 0: activate(a,m,context)
 			else: a.phase = "travel"
 			return
-		remember_retry(retries,option[3],m+(20 if task == "work" else 30)+sample(int(a.id),72)%15)
+		remember_retry(retries,_decision_rules[task][goal][RuleField.KEY],m+(20 if task == "work" else 30)+sample(int(a.id),72)%15)
 	if retries.is_empty(): a.erase("activity_retries")
 	else: a.activity_retries = retries
 	wait_in_place(a,m)

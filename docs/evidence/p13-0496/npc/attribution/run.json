@@ -1,0 +1,31 @@
+{
+  "base": "f57fbb58783b7ff2faaa7986e31150ba8498873f",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "sizes": [
+    [
+      200,
+      12
+    ],
+    [
+      10000,
+      12
+    ]
+  ],
+  "control_pairs": 4,
+  "profile_steps": 12,
+  "profile_pairs": 2,
+  "candidate_sha256": {
+    "npc_life_047.gd": "ec464643655607fb7bceb625e01b31f3129665e960a029842044722656613c65",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  },
+  "order": [
+    "pilot-0-A"
+  ],
+  "scope_protocol": "BASELINE ATTRIBUTION ONLY: direct score-loop helpers & actual sort; heavier probes, do not compare to primary controls/deep.",
+  "base_sha256": {
+    "npc_life_047.gd": "2dadaa1cb55d4be98140c28ef67f2add0fc74c31720349d4b9b14c3fef568f38",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  },
+  "fixture_sha256": "99bb33c812733168f860fea05160fe14e38ba959a0227e1e6d05c79fa2d823d2"
+}

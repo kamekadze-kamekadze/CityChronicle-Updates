@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Condition "len == 0" is true. Returning: FAILED
+   at: update (core/crypto/hashing_context.cpp:54)
+   GDScript backtrace (most recent call first):
+       [0] catalog_fingerprint (res://paths.gd:246)
+       [1] reset_for (res://npc_routes_047.gd:57)
+       [2] entrance (res://npc_routes_047.gd:74)
+       [3] _initialize (QA/tests/npc_city_flow_0471.gd:24)
+ACTIVITY {"1020":[8,25,6],"1050":[0,27,6],"1080":[0,34,6],"1110":[0,38,6],"1140":[0,38,6],"1170":[0,38,6],"1200":[0,55,6],"1230":[0,71,6],"1260":[0,86,6],"1290":[0,98,6],"1320":[0,115,1],"1350":[0,138,1],"1380":[0,155,3],"1410":[0,162,2],"510":[10,22,0],"540":[59,20,2],"570":[74,23,6],"600":[76,24,5],"630":[75,24,6],"660":[71,32,5],"690":[52,32,5],"720":[37,18,6],"750":[31,33,6],"780":[30,43,6],"810":[31,33,6],"840":[43,30,6],"870":[45,28,6],"900":[40,20,6],"930":[23,15,6],"960":[14,24,5],"990":[18,29,6]}
+PERF {"elapsed_ms":3798.308,"median_ms":4.865,"p95_ms":6.852,"peak_cafe":6,"ticks":768}
+PASS blocked-route recovery, real bench slots, paired facing, mass shifts and 176 residents over 3 nights

@@ -1,0 +1,35 @@
+{
+  "base": "f57fbb58783b7ff2faaa7986e31150ba8498873f",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "sizes": [
+    [
+      176,
+      288
+    ],
+    [
+      200,
+      288
+    ],
+    [
+      10000,
+      48
+    ]
+  ],
+  "control_pairs": 4,
+  "profile_steps": 12,
+  "profile_pairs": 2,
+  "candidate_sha256": {
+    "npc_life_047.gd": "1fa37969fee88684e0f224babf326ed110cd487da8274a0419f021e20fbd172a",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  },
+  "order": [
+    "pilot-0-A"
+  ],
+  "scope_protocol": "p12_npc.instrument (identical functions and region boundaries), exclusive microseconds",
+  "base_sha256": {
+    "npc_life_047.gd": "2dadaa1cb55d4be98140c28ef67f2add0fc74c31720349d4b9b14c3fef568f38",
+    "npc_capacity_0471.gd": "0a76df6f84d7ba1ebf5caa0ce914e20466c1d3dde2118e345f68d46d0e37f7d7"
+  },
+  "fixture_sha256": "53dc8d3c07f55cd48473448c900ae7e7bc3cd3226d627f338d47484d33084f1b"
+}
