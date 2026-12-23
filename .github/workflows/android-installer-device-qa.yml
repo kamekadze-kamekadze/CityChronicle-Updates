@@ -20,6 +20,8 @@ jobs:
           echo "EMULATOR_SDK=$sdk" >> "$GITHUB_ENV"
           test -c /dev/kvm
           sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libnss3 libx11-xcb1 libxcb-cursor0 libxkbcommon-x11-0 libgbm1 libasound2t64
           df -h
           free -m
           "$sdk/emulator/emulator" -accel-check || true
@@ -27,6 +29,7 @@ jobs:
           timeout 600 "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
           echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n CityChronicleQA -k "system-images;android-35;google_apis;x86_64" --force
           "$sdk/emulator/emulator" -accel-check
+          ldd "$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64" | grep "not found" || true
           "$sdk/emulator/emulator" -version
           "$sdk/platform-tools/adb" start-server
           nohup "$sdk/emulator/emulator" -avd CityChronicleQA -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -memory 3072 -cores 2 -accel on -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 < /dev/null &
