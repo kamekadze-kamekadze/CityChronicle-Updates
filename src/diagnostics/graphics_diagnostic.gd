@@ -5,7 +5,9 @@ const Flags = preload("res://original_graphics_flags_049.gd")
 const Character = preload("res://character_visual.gd")
 const OWNER := "004900490049004900490049004900490049004900490049"
 const FIXTURE_SEED := 496735
-const FACTORS := ["render_scale_60pct","sun_shadows","local_shadows","local_lights","msaa","visibility_distance","mesh_lod","architecture_lod_detail","vegetation","buildings","transport","npc_geometry","npc_animation_playback","normal_maps","roughness_maps","transparent_objects","window_emission","fog","glow","rain"]
+const FACTORS := ["night_lights","sun_shadows","vegetation","buildings"]
+const REQUIRED_SIZE := Vector2i(2712,1220)
+const ROOT_CANDIDATES := "res://diagnostics/optimizations/"
 const WARM_FRAMES := 48
 const SAMPLE_FRAMES := 180
 const REPEATS := 3
@@ -16,6 +18,47 @@ class FixtureHost extends "res://host.gd":
 	func save(_path = PATH):
 		dirty=false
 		return true
+
+# In a frozen single-camera fixture these candidates operate on separate resources:
+# shadows: per-mesh shadow stream; lights: terrain tiles; vegetation: far MultiMeshes;
+# buildings: additive occluders. All prepares see the same unmodified source scene.
+class CombinedCandidate extends RefCounted:
+	var paths:Array=[]
+	var members:Array=[]
+	var sync_members:Array=[]
+	func prepare(target:Node) -> Dictionary:
+		var out:={"ready":false,"affected":0,"components":{}}
+		for name in paths:
+			var script:Script=load("res://diagnostics/optimizations/"+str(name)+".gd")
+			if not script or not script.can_instantiate():return out
+			var instance=script.new()
+			members.append(instance)
+			var detail:Dictionary=instance.prepare(target)
+			out.components[name]=detail
+			if not detail.get("ready",false) or int(detail.get("affected",0))<=0:return out
+			out.affected+=int(detail.affected)
+			if instance.has_method("sync_frame"):sync_members.append(instance)
+		out.ready=members.size()==paths.size() and not members.is_empty()
+		return out
+	func set_enabled(on:bool)->bool:
+		var ok:=true
+		if on:
+			for m in members:
+				if not m.set_enabled(true):return false
+		else:
+			for i in range(members.size()-1,-1,-1):
+				if not members[i].set_enabled(false):ok=false
+		return ok
+	func sync_frame(camera:Camera3D):
+		for m in sync_members:m.sync_frame(camera)
+	func diagnostics()->Dictionary:
+		var out:={}
+		for i in members.size():out[paths[i]]=members[i].diagnostics()
+		return out
+	func dispose():
+		for i in range(members.size()-1,-1,-1):members[i].dispose()
+		sync_members.clear()
+		members.clear()
 
 # Capture only metadata for the actual render buffers. No image readback. Use
 # during warm-up then detach before timed frames (compositors can split passes).
@@ -50,17 +93,19 @@ var abort_reason := ""
 var interruptions := 0
 var fixture_id := ""
 var expected_resolution := Vector2i.ZERO
-var geometry: Array = []
-var materials: Dictionary = {}
+var active_candidate: RefCounted
+var frame_sync: bool = false
+var local_pictures:Dictionary={}
+var picture_dir:=""
+var visual_images := {}
 var clips: Array = []
 var population := {}
-var result := {"metadata":{}, "runs":[]}
+var result := {"metadata":{}, "runs":[], "visuals":{}, "candidates":{}, "full_screenshots":{}, "combination_gates":{}}
 
-func factor_order(rep: int) -> Array:
-	var o := FACTORS.duplicate()
+func lane_factors(minute:int,rep:int) -> Array:
+	var o := ["sun_shadows","vegetation","buildings"] if minute==780 else ["night_lights","vegetation","buildings"]
 	if rep % 3 == 1: o.reverse()
-	elif rep % 3 == 2:
-		for i in range(o.size()/2): o.push_back(o.pop_front())
+	elif rep % 3 == 2: o.push_back(o.pop_front())
 	return o
 
 func camera_pose(phase:float) -> Transform3D:
@@ -100,10 +145,10 @@ func _notification(what:int):
 func guard() -> bool:
 	if OS.get_name()=="Android":
 		if not OS.has_feature("city_graphics_diagnostic") or not Flags.active():return false
-		if ProjectSettings.get_setting("application/config/custom_user_dir_name","")!="CityChronicleGraphicsDiagnostics" or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false):return false
+		if ProjectSettings.get_setting("application/config/custom_user_dir_name","")!="CityChronicleGraphicsCompare" or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false):return false
 		if not Engine.has_singleton("AndroidRuntime"):return false
 		var activity=Engine.get_singleton("AndroidRuntime").getActivity()
-		return activity!=null and str(activity.getPackageName())=="org.citychronicle.firstday.graphicsdiagnostics"
+		return activity!=null and str(activity.getPackageName())=="org.citychronicle.firstday.graphicscompare"
 	smoke = "--graphics-diag-smoke" in OS.get_cmdline_user_args()
 	return smoke and Flags.active() and OS.get_environment("XDG_DATA_HOME").get_file()=="citychronicle-graphics-diagnostic" and DisplayServer.get_name()!="headless"
 
@@ -123,13 +168,14 @@ func run():
 		monitor.process_mode=Node.PROCESS_MODE_DISABLED
 		if "_panel" in monitor and is_instance_valid(monitor._panel): monitor._panel.set_mode("hidden")
 	DisplayServer.screen_set_keep_on(true)
-	result.metadata={"version":"0.4.9.6","build_source":"f26bf72a1bbe7196fbb36dcb94c475a7cb58021f","engine":Engine.get_version_info().string,"platform":OS.get_name(),"device":OS.get_model_name(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"adapter":RenderingServer.get_video_adapter_name(),"display_px":str(DisplayServer.screen_get_size()),"seed":FIXTURE_SEED,"started_utc":Time.get_datetime_string_from_system(true),"fixture":"Авторитетная игровая сцена, 176 реальных жителей. Замороженный снимок: логика Host, перемещения, ввод, UI, сетевые запросы и сохранения не измеряются. Фиксированный маршрут камеры и шаг воспроизведения активных скелетных клипов.","order":"baseline → variant → restored; прямой, обратный, со сдвигом; контроль дрейфа по соседним базам","mode":"desktop smoke" if smoke else "device","warm_frames":4 if smoke else WARM_FRAMES,"frames_per_run":8 if smoke else SAMPLE_FRAMES,"repetitions":1 if smoke else REPEATS,"vsync_mode":DisplayServer.window_get_vsync_mode(),"factor_ids":FACTORS,"frame_source":"monotonic frame_post_draw intervals (paced application frames, not Android SurfaceFlinger present timestamps)","timing_source":"Godot viewport render times, latest reported, not necessarily same frame. TIME_PROCESS is not total CPU frame time.","memory_source":"AndroidMetrics at trial boundaries, not peak during trial","size_source":"RD actual internal 3D target sampled before timing via transient CompositorEffect; unobservable on unsupported renderers"}
+	picture_dir="user://compare_captures/latest" # bounded private gallery: replace only fixed lab-owned filenames
+	result.metadata={"version":"0.4.9.6","fixture_source_base":"7266afb9006887e6f01a95324eba71aca152d33b","engine":Engine.get_version_info().string,"platform":OS.get_name(),"device":OS.get_model_name(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"adapter":RenderingServer.get_video_adapter_name(),"display_px":str(DisplayServer.screen_get_size()),"seed":FIXTURE_SEED,"started_utc":Time.get_datetime_string_from_system(true),"fixture":"Авторитетная игровая сцена, 176 реальных жителей. Замороженный снимок: логика Host, перемещения, ввод, UI, сетевые запросы и сохранения не измеряются. Фиксированный маршрут камеры и шаг воспроизведения активных скелетных клипов.","order":"baseline → variant → restored; прямой, обратный, со сдвигом; контроль дрейфа по соседним базам","mode":"desktop smoke" if smoke else "device","warm_frames":4 if smoke else WARM_FRAMES,"frames_per_run":8 if smoke else SAMPLE_FRAMES,"repetitions":1 if smoke else REPEATS,"vsync_mode":DisplayServer.window_get_vsync_mode(),"factor_ids":FACTORS,"frame_source":"monotonic frame_post_draw intervals (paced application frames, not Android SurfaceFlinger present timestamps)","timing_source":"Godot viewport render times, latest reported, not necessarily same frame. TIME_PROCESS is not total CPU frame time.","memory_source":"AndroidMetrics at trial boundaries, not peak during trial","size_source":"RD actual internal 3D target sampled before timing via transient CompositorEffect; unobservable on unsupported renderers"}
 	if FileAccess.file_exists("res://build_identity.json"):
 		var ident=JSON.parse_string(FileAccess.get_file_as_string("res://build_identity.json"))
 		if ident is Dictionary:result.metadata.build_identity=ident
-	result.metadata.package="org.citychronicle.firstday.graphicsdiagnostics" if OS.get_name()=="Android" else null
+	result.metadata.package="org.citychronicle.firstday.graphicscompare" if OS.get_name()=="Android" else null
 	result.metadata.method_limits="Замороженная логика и фиксированная проекция не доказывают наличие или отсутствие утечки, прогрева драйвера, рывков ввода или фризов в продолжительной живой игре. Н/д total CPU frame и SurfaceFlinger. Число активных эффектов не равно их стоимости."
-	say("Подготовка города… Полная серия может занять 30–60 мин. Можно остановить с сохранением отчёта.")
+	say("Подготовка города… Серия завершится автоматически. Можно остановить раньше и сохранить неполный отчёт.")
 	seed(FIXTURE_SEED)
 	var packed:=load("res://main.tscn") as PackedScene
 	if not packed:abort_reason="Не загружена основная сцена"
@@ -156,7 +202,7 @@ func run():
 		game.ui.hide()
 		sampling_started=true
 		Metrics.configure_viewport_timing(root_view,true)
-		for minute in ([780] if smoke else [780,1320]):
+		for minute in [780,1320]:
 			current_minute=minute
 			for m in range(int(host.world.npc_047.minute)+5,minute+1,5):
 				host.world.seconds=(m-480)/0.8
@@ -165,38 +211,33 @@ func run():
 			game.show_world(host.request({"key":OWNER,"npc_view_047":true}))
 			game.ui.hide()
 			fixture_id=JSON.stringify(host.world.npc_047).sha256_text()
-			# Nominal presets, with adaptive off in every comparison. Isolate
-			# scale and FPS cap by separate minimum run at extreme's settings.
-			var profiles:Array=["extreme"] if smoke else ["minimum","minimum_matched","ultra","extreme","extreme","ultra","minimum_matched","minimum"]
-			var endpoint_rep:=0
-			for config in profiles:
-				await configure(config)
-				if not abort_reason.is_empty():break
-				await capture("preset:"+config,"standalone","preset:"+config,endpoint_rep/4,1,[],false)
-				endpoint_rep+=1
-				if not abort_reason.is_empty():break
-			if not abort_reason.is_empty():break
-			if not smoke:await configure("extreme")
+			await configure_extreme()
 			if not abort_reason.is_empty():break
 			for rep in (1 if smoke else REPEATS):
-				for factor in (["sun_shadows"] if smoke else factor_order(rep)):
-					var rows:=effects(factor)
-					var group:="%d:%d:%s"%[minute,rep,factor]
-					if rows.is_empty():
-						result.runs.append({"role":"standalone","factor":factor,"case":factor,"pair_id":group,"affected":0,"valid":false,"reason":"В фиксированной сцене нет активной цели","repetition":rep,"frame_ms":[]})
-						continue
-					await capture(group,"baseline",factor,rep,rows.size(),rows,false)
-					if not abort_reason.is_empty():break
-					for row in rows:row[0].set(row[1],row[3])
-					await capture(group,"variant",factor,rep,rows.size(),rows,true)
-					for row in rows:row[0].set(row[1],row[2])
-					for row in rows:
-						if not equal_value(row[0].get(row[1]),row[2]):abort_reason="Не восстановлено исходное состояние: "+factor
-					if not abort_reason.is_empty():break
-					await capture(group,"restored",factor,rep,rows.size(),rows,false)
+				for factor in lane_factors(minute,rep):
+					await measure_pair(factor,rep)
 					if not abort_reason.is_empty():break
 				if not abort_reason.is_empty():break
 			if not abort_reason.is_empty():break
+			# Pixel readback and encoding are confined to a separate pass AFTER every
+			# timed A/B/A for this time of day, with no growing Image buffers in B.
+			for factor in lane_factors(minute,0):
+				var visual_key:="%d:0:%s"%[minute,factor]
+				if result.candidates.get(visual_key,{}).get("status","")=="measured":
+					await capture_visual_pair(factor,visual_key)
+				if not abort_reason.is_empty():break
+			if not abort_reason.is_empty():break
+			var why:=combined_blocker(minute)
+			result.combination_gates[str(minute)]="Runnable only after individual visual gates; not additive" if why.is_empty() else why
+			if why.is_empty():
+				for rep in REPEATS:
+					await measure_pair("combined",rep)
+					if not abort_reason.is_empty():break
+				if abort_reason.is_empty() and result.candidates.get("%d:0:combined"%minute,{}).get("status")=="measured":
+					await capture_visual_pair("combined","%d:0:combined"%minute)
+			if not abort_reason.is_empty():break
+	dispose_candidate()
+
 	sampling_started=false
 	cancel_button.hide()
 	root_view.disable_3d=true
@@ -216,18 +257,14 @@ func run():
 			path="HTML создан во внутренней папке. Не удалось сохранить в Загрузки: "+str(written.get("error",""))
 		else:path=str(written.get("path",""))
 	say(("Завершено" if abort_reason.is_empty() else "Остановлено: "+abort_reason)+"\n"+(path if written.get("ok",false) else "Ошибка HTML: "+str(written)))
+	if not smoke and not local_pictures.is_empty():gallery_button()
 	DisplayServer.screen_set_keep_on(false)
 	if smoke:get_tree().quit(0 if abort_reason.is_empty() and written.get("ok",false) else 3)
 
-func configure(config:String):
-	var preset: String="minimum" if config=="minimum_matched" else config
+func configure_extreme():
 	var graphics=game.graphics_settings
-	graphics.mode=preset
-	graphics.values=graphics.PRESETS[preset].duplicate()
-	graphics.values.adaptive=0
-	if config=="minimum_matched":
-		graphics.values.scale=100
-		graphics.values.fps=60
+	graphics.mode="extreme"
+	graphics.values=graphics.PRESETS.extreme.duplicate(true)
 	game.camera.global_transform=camera_pose(0.0)
 	game.camera.current=true
 	game.apply_graphics()
@@ -259,13 +296,7 @@ func configure(config:String):
 	population={"registry":host.world.npc_047.agents.size(),"crowd_visible":crowd.visible_ids.size(),"professional":crowd.professional_visible,"visible_ids":crowd.visible_ids.duplicate(),"active_poses":crowd.active_pose_count}
 	if crowd.visible_ids.is_empty() or crowd.professional_visible!=crowd.visible_ids.size():
 		abort_reason="Не подготовлены профессиональные модели жителей";return
-	geometry=game.find_children("*","GeometryInstance3D",true,false)
-	materials.clear()
 	clips.clear()
-	for n in geometry:
-		if not n.is_visible_in_tree():continue
-		for mat in active_materials(n):
-			if mat is StandardMaterial3D:materials[mat.get_instance_id()]=mat
 	for cv in game.find_children("CharacterVisual","Node3D",true,false):
 		if not cv.is_visible_in_tree() or cv.get_script()!=Character or cv.animation==null or cv.get_parent() in game.people.values():continue
 		cv._process(1.0/60)
@@ -295,95 +326,218 @@ func probe_size() -> Vector2i:
 	game.camera.compositor=old
 	return probe.read()
 
-func active_materials(n) -> Array:
-	if n.material_override:return [n.material_override]
-	var mesh:Mesh
-	if n is MeshInstance3D:mesh=n.mesh
-	elif n is MultiMeshInstance3D and n.multimesh:mesh=n.multimesh.mesh
-	var found:Array=[]
-	if mesh:
-		for i in mesh.get_surface_count():
-			var mat=n.get_active_material(i) if n is MeshInstance3D else mesh.surface_get_material(i)
-			if mat:found.append(mat)
-	return found
+func quality_matches() -> bool:
+	var g=game.graphics_settings
+	return g.mode=="extreme" and g.values==g.PRESETS.extreme and g.values.adaptive==0 and is_equal_approx(root_view.scaling_3d_scale,1.0) and root_view.msaa_3d==Viewport.MSAA_4X and Engine.max_fps==60 and game.camera.far==float(g.PRESETS.extreme.distance)
 
-func row(out:Array,object,property:String,value):
-	if not is_instance_valid(object):return
-	var before=object.get(property)
-	if before!=value:out.append([object,property,before,value])
+func dispose_candidate():
+	if active_candidate:
+		active_candidate.dispose()
+		active_candidate=null
+	frame_sync=false
 
-func hide_visible(rows:Array, nodes:Array):
-	for node in nodes:
-		if is_instance_valid(node) and node.is_visible_in_tree():row(rows,node,"visible",false)
+func combined_blocker(minute:int)->String:
+	if smoke:return "Software smoke: individual implementations only."
+	for f in lane_factors(minute,0):
+		var first:="%d:0:%s"%[minute,f]
+		if result.visuals.get(first,{}).get("status","missing")!="exact":
+			return "Не запущена: нет точного совпадения изображений для "+f
+		for i in REPEATS:
+			if result.candidates.get("%d:%d:%s"%[minute,i,f],{}).get("status","missing")!="measured":
+				return "Не запущена: не завершены независимые серии для "+f
+	return ""
 
-func effects(key:String) -> Array:
-	var rows:Array=[]
-	var street=game.original_street_049
-	var env:Environment=game.camera.environment
-	match key:
-		"sun_shadows","local_shadows","local_lights":
-			for n in game.find_children("*","Light3D",true,false):
-				if not n.is_visible_in_tree() or n.light_energy<=0:continue
-				if n is DirectionalLight3D:
-					if key=="sun_shadows":row(rows,n,"shadow_enabled",false)
-				elif key=="local_shadows":row(rows,n,"shadow_enabled",false)
-				elif key=="local_lights":row(rows,n,"visible",false)
-		"render_scale_60pct":row(rows,root_view,"scaling_3d_scale",0.6)
-		"msaa":row(rows,root_view,"msaa_3d",Viewport.MSAA_DISABLED)
-		"visibility_distance":row(rows,game.camera,"far",98.0)
-		"mesh_lod":row(rows,root_view,"mesh_lod_threshold",4.0)
-		"architecture_lod_detail":
-			for n in geometry:
-				if n.visible and int(n.get_meta("lod_detail",0))>0:row(rows,n,"visible",false)
-		"vegetation":
-			hide_visible(rows,street.street_trees)
-			for n in geometry:
-				if n.is_visible_in_tree() and (n.has_meta("original_049_pine_lod") or n.has_meta("original_049_garden_asset")):row(rows,n,"visible",false)
-		"buildings":
-			var roots:Array=[street.house,street.cafe]
-			roots.append_array(street.residential)
-			roots.append_array(street.commercial_shops.values())
-			roots.append_array(street.landscape_art.buildings)
-			roots.append_array(game.find_children("Original483_Skyline","Node3D",true,false))
-			hide_visible(rows,roots)
-		"transport":
-			for n in game.find_children("*","Node3D",true,false):
-				if n.has_meta("original_483_vehicle"):hide_visible(rows,[n.get_meta("original_483_vehicle")])
-		"npc_geometry":
-			# Geometry only: do not remove an actor or its animation work.
-			for cv in game.find_children("CharacterVisual","Node3D",true,false):
-				if cv.get_script()==Character and cv.is_visible_in_tree() and cv.get_parent() not in game.people.values():
-					hide_visible(rows,[cv])
-		"npc_animation_playback":
-			for entry in clips:row(rows,entry[0],"active",false)
-		"normal_maps","roughness_maps":
-			for mat in materials.values():
-				if key=="normal_maps":row(rows,mat,"normal_enabled",false)
-				else:row(rows,mat,"roughness_texture",null)
-		"transparent_objects":
-			for n in geometry:
-				if not n.is_visible_in_tree():continue
-				var blend:=false
-				for mat in active_materials(n):
-					blend=mat is StandardMaterial3D and mat.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA,BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS]
-					if not blend:break
-				if blend:row(rows,n,"visible",false)
-		"window_emission":
-			for mat in street.window_materials:row(rows,mat,"emission_enabled",false)
-		"fog":row(rows,env,"fog_enabled",false)
-		"glow":row(rows,env,"glow_enabled",false)
-		"rain":
-			if game.district.rain.emitting:row(rows,game.district.rain,"visible",false)
-	return rows
+func candidate_for(factor:String)->RefCounted:
+	if factor=="combined":
+		var combined:=CombinedCandidate.new()
+		combined.paths=lane_factors(current_minute,0)
+		return combined
+	if factor not in FACTORS or not ResourceLoader.exists(ROOT_CANDIDATES+factor+".gd"):return null
+	var script:Script=load(ROOT_CANDIDATES+factor+".gd")
+	return script.new() if script and script.can_instantiate() else null
+
+func measure_pair(factor:String,rep:int):
+	var group:="%d:%d:%s"%[current_minute,rep,factor]
+	var record:={"factor":factor,"status":"pending","minute":current_minute,"repetition":rep}
+	result.candidates[group]=record
+	visual_images.clear()
+	# A is sampled BEFORE any new nodes, cached resources or candidates exist.
+	await capture(group,"baseline",factor,rep,0)
+	if not abort_reason.is_empty():return
+	active_candidate=candidate_for(factor)
+	if active_candidate==null:record.status="missing";return
+	var summary:Dictionary=active_candidate.prepare(game)
+	record.prepare=summary
+	var count:=int(summary.get("affected",0))
+	if not summary.get("ready",false) or count<=0:
+		record.status="not applicable / zero targets";dispose_candidate();return
+	if not active_candidate.set_enabled(true):
+		record.status="activation failed";dispose_candidate();abort_reason="Не включён кандидат "+factor;return
+	frame_sync=active_candidate.has_method("sync_frame")
+	await capture(group,"variant",factor,rep,count)
+	record.active=active_candidate.diagnostics().duplicate(true)
+	frame_sync=false
+	var reverted:bool=active_candidate.set_enabled(false)
+	record.disabled=active_candidate.diagnostics().duplicate(true)
+	dispose_candidate()
+	if not reverted:record.status="restore failed";abort_reason="Не восстановлен исходный режим: "+factor;return
+	if not abort_reason.is_empty():return
+	await capture(group,"restored",factor,rep,0)
+	if not abort_reason.is_empty():return
+	record.status="measured"
+
+func capture_visual_pair(factor:String,group:String):
+	visual_images.clear()
+	label.hide()
+	cancel_button.modulate.a=0.0
+	visual_images.baseline=await take_image(factor)
+	if abort_reason.is_empty():
+		active_candidate=candidate_for(factor)
+		if active_candidate==null:
+			abort_reason="Не найден кандидат визуального прогона: "+factor
+			return
+		var diag:Dictionary=active_candidate.prepare(game)
+		if diag.get("ready",false) and diag.get("affected",0)>0 and active_candidate.set_enabled(true):
+			frame_sync=active_candidate.has_method("sync_frame")
+			visual_images.variant=await take_image(factor)
+			frame_sync=false
+			if not active_candidate.set_enabled(false):abort_reason="Визуальный прогон не восстановил "+factor
+		dispose_candidate()
+	if abort_reason.is_empty():visual_images.restored=await take_image(factor)
+	cancel_button.modulate.a=1.0
+	label.show()
+	var a:Image=visual_images.get("baseline")
+	var b:Image=visual_images.get("variant")
+	var c:Image=visual_images.get("restored")
+	var v:=visual_comparison(a,b,c)
+	v.factor=factor
+	v.minute=current_minute
+	v.scope="One dedicated A/B/A visual triad after all timed repetitions at this minute"
+	v.camera_phase=screenshot_phase(factor)
+	v.width=a.get_width() if a else null
+	v.height=a.get_height() if a else null
+	v.frames={}
+	v.lossless_local={}
+	if not visual_images.is_empty():
+		for role in ["baseline","variant","restored"]:
+			var im:Image=visual_images.get(role)
+			if im!=null:
+				if role!="restored":
+					var err:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(picture_dir))
+					var image_path:=picture_dir.path_join(group.replace(":","-")+"-"+role+".png")
+					if err==OK:err=im.save_png(image_path)
+					if err==OK:local_pictures[group+" / "+role]=image_path
+					v.lossless_local[role]="available in app gallery" if err==OK else error_string(err)
+				var thumbnail:Image=im.duplicate()
+				thumbnail.resize(mini(480,im.get_width()),maxi(1,roundi(480.0*im.get_height()/im.get_width())) if im.get_width()>480 else im.get_height(),Image.INTERPOLATE_LANCZOS)
+				v.frames[role]=Marshalls.raw_to_base64(thumbnail.save_jpg_to_buffer(0.84))
+				# Budget full-size previews independently of lossless timings and pixel comparisons.
+				if role!="restored":
+					for q in [0.87,0.70,0.51,0.35,0.22]:
+						var jpg:=im.save_jpg_to_buffer(q)
+						if jpg.size()<=145*1024:
+							result.full_screenshots[group+"/"+role]=Marshalls.raw_to_base64(jpg)
+							break
+	result.visuals[group]=v
+	for run_row in result.runs:
+		if run_row.get("factor")==factor and run_row.get("minute")==current_minute:
+			run_row.visual_gate=v.status
+			run_row.visual_reference=group
+	visual_images.clear()
+
+func gallery_button():
+	var button:=Button.new()
+	label.get_parent().add_child(button)
+	button.position=Vector2(12,170)
+	button.text="Сравнить кадры A/B без сжатия"
+	button.pressed.connect(open_gallery)
+
+func open_gallery():
+	var panel:=PanelContainer.new()
+	label.get_parent().add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column:=VBoxContainer.new()
+	panel.add_child(column)
+	var bar:=HBoxContainer.new()
+	column.add_child(bar)
+	var selector:=OptionButton.new()
+	var keys:=local_pictures.keys()
+	for key in keys:selector.add_item(str(key))
+	bar.add_child(selector)
+	var zoom:=CheckButton.new()
+	zoom.text="1:1";bar.add_child(zoom)
+	var close:=Button.new()
+	close.text="Закрыть";bar.add_child(close)
+	var scroller:=ScrollContainer.new()
+	scroller.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	column.add_child(scroller)
+	var pic:=TextureRect.new()
+	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pic.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroller.add_child(pic)
+	var update_zoom:=func():
+		pic.custom_minimum_size=pic.texture.get_size() if zoom.button_pressed and pic.texture!=null else Vector2.ZERO
+	var show_image:=func(index:int):
+		var decoded:=Image.load_from_file(local_pictures[keys[index]])
+		if decoded==null or decoded.is_empty():
+			pic.texture=null
+			selector.tooltip_text="Не удалось открыть снимок"
+		else:pic.texture=ImageTexture.create_from_image(decoded)
+		update_zoom.call()
+	show_image.call(0)
+	selector.item_selected.connect(show_image)
+	zoom.toggled.connect(func(_on:bool):update_zoom.call())
+	close.pressed.connect(panel.queue_free)
+
+func screenshot_phase(factor:String) -> float:
+	return 0.5 if factor=="vegetation" else 0.0
+
+func take_image(factor:String) -> Image:
+	# Reset all presentation lanes independently of timings and replay identical steps.
+	# No UI, GPU readback, thumbnail encoder or image comparison during timed frames.
+	reset_lanes()
+	for i in 8:
+		camera_step(screenshot_phase(factor))
+		await RenderingServer.frame_post_draw
+		if not abort_reason.is_empty():return null
+	var im:=root_view.get_texture().get_image()
+	if im==null or im.is_empty():return null
+	im.convert(Image.FORMAT_RGB8)
+	return im
+
+func visual_comparison(a:Image,b:Image,c:Image) -> Dictionary:
+	if a==null or b==null or c==null or a.is_empty() or a.get_size()!=b.get_size() or a.get_size()!=c.get_size():
+		return {"status":"unavailable"}
+	var reference:=a.get_data()
+	var ab_exact:=reference==b.get_data()
+	var ac_exact:=reference==c.get_data()
+	var d:={"status":("unstable_controls" if not ac_exact else ("exact" if ab_exact else "review_difference")),"candidate_exact":ab_exact,"restoration_exact":ac_exact}
+	# Native, full-resolution unsigned 8-bit RGB comparisons BEFORE JPEG thumbnails.
+	# Built-in mean includes constant alpha, so expose a direct named native statistic.
+	if not ab_exact:
+		var metrics:=a.compute_image_metrics(b,false)
+		d.candidate_metrics=finite_metrics(metrics)
+	if not ac_exact:d.control_metrics=finite_metrics(a.compute_image_metrics(c,false))
+	return d
+
+func finite_metrics(source:Dictionary) -> Dictionary:
+	var clean:={}
+	for key in source:
+		var val:float=source[key]
+		clean[key]=val if is_finite(val) else null
+	return clean
 
 func camera_step(phase:float):
 	game.camera.global_transform=camera_pose(phase)
 	game.original_street_049.skyline_lod.update(game.camera.global_position)
+	if frame_sync: active_candidate.sync_frame(game.camera)
 	for entry in clips:
 		var animation:AnimationPlayer=entry[0]
 		if animation.active:animation.advance(1.0/60.0)
 
-func capture(group:String,role:String,factor:String,rep:int,affected:int,rows:Array,changed:bool):
+func capture(group:String,role:String,factor:String,rep:int,affected:int):
 	progress+=1
 	say("Тест %d · %02d:%02d · %s · %s"%[progress,int(current_minute/60),current_minute%60,factor,role])
 	var begin_interruptions:=interruptions
@@ -395,8 +549,63 @@ func capture(group:String,role:String,factor:String,rep:int,affected:int,rows:Ar
 	var vp_size:Vector2i=root_view.get_texture().get_size()
 	var scale0:=root_view.scaling_3d_scale
 	var internal:=await probe_size()
-	var size_verified:=internal!=Vector2i.ZERO and (internal==expected_resolution or (changed and factor=="render_scale_60pct" and internal.x<expected_resolution.x and internal.y<expected_resolution.y))
-	var r:Dictionary={"case":factor,"pair_id":group,"role":role,"factor":factor,"affected":affected,"repetition":rep,"order":progress,"valid":true,"condition_key":str([fixture_id,current_minute,game.district.weather,population.visible_ids,"center_park_loop_v1",n,warm]),"route":"center_park_loop_v1","renderer":RenderingServer.get_current_rendering_method(),"render_size":[internal.x,internal.y] if internal!=Vector2i.ZERO else null,"render_size_source":"RenderSceneBuffersRD.get_internal_size during preflight" if internal!=Vector2i.ZERO else "unavailable: no rendered RD probe result","resolution_verified":size_verified,"output_size":[vp_size.x,vp_size.y],"output_size_source":"root viewport output texture","scale":scale0,"profile":game.graphics_settings.mode,"adaptive":game.graphics_settings.values.adaptive,"fps_cap":Engine.max_fps,"settings":game.graphics_settings.values.duplicate(),"minute":current_minute,"weather":game.district.weather,"population":population.duplicate(true),"thermal_start":sample0.thermal_status,"memory_start":sample0,"frame_ms":[],"cpu_render_ms":[],"cpu_process_ms":[],"gpu_render_ms":[],"draws":[],"primitives":[],"shadow_primitives":[],"objects":[],"visible_draws":[],"visible_primitives":[],"shadow_draws":[],"gpu_memory_mib":[],"pss_mib":[],"rss_mib":[]}
+	var required:Vector2i=Vector2i(640,360) if smoke else REQUIRED_SIZE
+	var size_verified:=internal==required and internal==expected_resolution and vp_size.x>0 and vp_size.y>0 and internal!=Vector2i.ZERO
+	var driver:=str(RenderingServer.get_current_rendering_driver_name()).to_lower()
+	if not size_verified or not quality_matches() or RenderingServer.get_current_rendering_method()!="mobile" or driver!="vulkan":
+		abort_reason="Неверные условия: Extreme 100%, 4× MSAA, 60 FPS, Mobile, 3D=%s, вывод=%s (требуется %s)"%[internal,vp_size,required]
+		return
+	var r:Dictionary={"comparison":"extreme_implementation_v1","driver":driver,"actual_msaa":root_view.msaa_3d,"required_size":[required.x,required.y],"case":factor,"pair_id":group,"role":role,"factor":factor,"affected":affected,"repetition":rep,"order":progress,"valid":true,"condition_key":str([fixture_id,current_minute,game.district.weather,population.visible_ids,"center_park_loop_v1",n,warm]),"route":"center_park_loop_v1","renderer":RenderingServer.get_current_rendering_method(),"render_size":[internal.x,internal.y] if internal!=Vector2i.ZERO else null,"render_size_source":"RenderSceneBuffersRD.get_internal_size during preflight" if internal!=Vector2i.ZERO else "unavailable: no rendered RD probe result","resolution_verified":size_verified,"output_size":[vp_size.x,vp_size.y],"output_size_source":"root viewport output texture","scale":scale0,"profile":game.graphics_settings.mode,"adaptive":game.graphics_settings.values.adaptive,"fps_cap":Engine.max_fps,"settings":game.graphics_settings.values.duplicate(),"minute":current_minute,"weather":game.district.weather,"population":population.duplicate(true),"thermal_start":sample0.thermal_status,"memory_start":sample0,"frame_ms":[],"cpu_render_ms":[],"cpu_process_ms":[],"gpu_render_ms":[],"draws":[],"primitives":[],"shadow_primitives":[],"objects":[],"visible_draws":[],"visible_primitives":[],"shadow_draws":[],"gpu_memory_mib":[],"pss_mib":[],"rss_mib":[]}
+	reset_lanes()
+	label.hide()
+	cancel_button.modulate.a=1.0 # cancel remains visible/interactive while sampling
+	for i in warm:
+		if not abort_reason.is_empty():break
+		camera_step(float(i)/maxi(1,warm-1))
+		await RenderingServer.frame_post_draw
+	var t:=Time.get_ticks_usec()
+	var pass_accounting:=RenderingServer.get_current_rendering_method() in ["mobile","forward_plus"]
+	var rid:=root_view.get_viewport_rid()
+	var critical_surface_change:=false
+	for i in n:
+		if not abort_reason.is_empty():break
+		camera_step(float(i)/maxi(1,n-1))
+		await RenderingServer.frame_post_draw
+		var now:=Time.get_ticks_usec()
+		r.frame_ms.append(float(now-t)/1000.0)
+		t=now
+		r.cpu_render_ms.append(Metrics.positive_or_null(RenderingServer.viewport_get_measured_render_time_cpu(rid)))
+		r.gpu_render_ms.append(Metrics.positive_or_null(RenderingServer.viewport_get_measured_render_time_gpu(rid)))
+		r.cpu_process_ms.append(Metrics.positive_or_null(Performance.get_monitor(Performance.TIME_PROCESS)*1000.0))
+		r.draws.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		r.primitives.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		r.visible_draws.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
+		r.visible_primitives.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+		r.shadow_draws.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) if pass_accounting else null)
+		r.shadow_primitives.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) if pass_accounting else null)
+		r.objects.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_OBJECTS_IN_FRAME))
+		if Vector2i(root_view.get_texture().get_size())!=vp_size or not is_equal_approx(scale0,root_view.scaling_3d_scale):critical_surface_change=true
+	var sample1:=Metrics.sample()
+	r.memory_end=sample1
+	r.thermal_end=sample1.thermal_status
+	for snap in [sample0,sample1]:
+		r.pss_mib.append(float(snap.pss_bytes)/1048576.0 if snap.pss_bytes!=null else null)
+		r.rss_mib.append(float(snap.rss_bytes)/1048576.0 if snap.rss_bytes!=null else null)
+	var gpu_memory=Metrics.positive_or_null(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
+	r.gpu_memory_mib.append(float(gpu_memory)/1048576.0 if gpu_memory!=null else null)
+	var hash_ok:bool=fixture_id==JSON.stringify(host.world.npc_047).sha256_text() and host.world.npc_047.agents.size()==176 and game.boulevard.crowd.visible_ids==population.visible_ids and game.boulevard.crowd.professional_visible==population.professional
+	var frame_data_ok:bool=not r.visible_primitives.is_empty() and r.visible_primitives.max()>0 and r.visible_draws.max()>0 and r.frame_ms.size()==n
+	r.resolution_verified=size_verified and not critical_surface_change
+	r.valid=size_verified and quality_matches() and hash_ok and frame_data_ok and not critical_surface_change and interruptions==begin_interruptions and game.graphics_settings.values.adaptive==0
+	r.state_verified=hash_ok
+	r.reason="" if r.valid else "Смена поверхности/активности, изменение фикстуры или неготовая отрисовка."
+	result.runs.append(r)
+	if not r.valid and abort_reason.is_empty():abort_reason=r.reason
+	if sample1.critical:abort_reason="Остановка: критический нагрев или нехватка памяти"
+
+	label.show()
+
+func reset_lanes():
 	# Reset all mutable presentation lanes/seed/phase before each route. Population,
 	# local lamp selection and model references remain fixed during the trial.
 	var skyline=game.original_street_049.skyline_lod
@@ -422,54 +631,3 @@ func capture(group:String,role:String,factor:String,rep:int,affected:int,rows:Ar
 		rain.seed=FIXTURE_SEED
 		rain.restart(true)
 		rain.request_particles_process(1.0,1.0/60.0)
-	label.hide()
-	for i in warm:
-		camera_step(float(i)/maxi(1,warm-1))
-		await RenderingServer.frame_post_draw
-	var t:=Time.get_ticks_usec()
-	var pass_accounting:=RenderingServer.get_current_rendering_method() in ["mobile","forward_plus"]
-	var rid:=root_view.get_viewport_rid()
-	var critical_surface_change:=false
-	for i in n:
-		if not abort_reason.is_empty():break
-		camera_step(float(i)/maxi(1,n-1))
-		await RenderingServer.frame_post_draw
-		var now:=Time.get_ticks_usec()
-		r.frame_ms.append(float(now-t)/1000.0)
-		t=now
-		r.cpu_render_ms.append(Metrics.positive_or_null(RenderingServer.viewport_get_measured_render_time_cpu(rid)))
-		r.gpu_render_ms.append(Metrics.positive_or_null(RenderingServer.viewport_get_measured_render_time_gpu(rid)))
-		r.cpu_process_ms.append(Metrics.positive_or_null(Performance.get_monitor(Performance.TIME_PROCESS)*1000.0))
-		r.draws.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
-		r.primitives.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
-		r.visible_draws.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
-		r.visible_primitives.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
-		r.shadow_draws.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) if pass_accounting else null)
-		r.shadow_primitives.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) if pass_accounting else null)
-		r.objects.append(root_view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_OBJECTS_IN_FRAME))
-		if Vector2i(root_view.get_texture().get_size())!=vp_size or not is_equal_approx(scale0,root_view.scaling_3d_scale):critical_surface_change=true
-	label.show()
-	var sample1:=Metrics.sample()
-	r.memory_end=sample1
-	r.thermal_end=sample1.thermal_status
-	for snap in [sample0,sample1]:
-		r.pss_mib.append(float(snap.pss_bytes)/1048576.0 if snap.pss_bytes!=null else null)
-		r.rss_mib.append(float(snap.rss_bytes)/1048576.0 if snap.rss_bytes!=null else null)
-	var gpu_memory=Metrics.positive_or_null(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
-	r.gpu_memory_mib.append(float(gpu_memory)/1048576.0 if gpu_memory!=null else null)
-	var unchanged:=true
-	for x in rows:
-		if not equal_value(x[0].get(x[1]),(x[3] if changed else x[2])):unchanged=false
-	var hash_ok:=fixture_id==JSON.stringify(host.world.npc_047).sha256_text()
-	var frame_data_ok:bool=not r.visible_primitives.is_empty() and r.visible_primitives.max()>0 and r.visible_draws.max()>0 and r.frame_ms.size()==n
-	r.resolution_verified=size_verified and not critical_surface_change
-	r.valid=unchanged and hash_ok and frame_data_ok and not critical_surface_change and interruptions==begin_interruptions and game.graphics_settings.values.adaptive==0
-	r.state_verified=hash_ok
-	r.reason="" if r.valid else "Смена поверхности/активности, изменение фикстуры или неготовая отрисовка."
-	result.runs.append(r)
-	if not r.valid and abort_reason.is_empty():abort_reason=r.reason
-	if sample1.critical:abort_reason="Остановка: критический нагрев или нехватка памяти"
-
-func equal_value(a:Variant,b:Variant)->bool:
-	if a is float and b is float:return is_equal_approx(a,b)
-	return a==b

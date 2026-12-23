@@ -28,10 +28,16 @@ static func summarize(run:Dictionary)->Dictionary:
 	var frames:Variant=run.get("frame_ms",[])
 	var a:=_values(frames,false)
 	var n:=a.size()
-	var out:={"frames":n,"fps":null,"low1":null,"p95":null,"p99":null,"max":null,"mean_ms":null,"coverage":{}}
+	var out:={"frames":n,"fps":null,"low1":null,"p95":null,"p99":null,"max":null,"mean_ms":null,"over_33":null,"over_50":null,"over_100":null,"over_250":null,"coverage":{}}
 	if n>0 and n==frames.size():
 		var total:=0.0
-		for x in a:total+=x
+		out.over_33=0;out.over_50=0;out.over_100=0;out.over_250=0
+		for x in a:
+			total+=x
+			if x>33.3:out.over_33+=1
+			if x>50.0:out.over_50+=1
+			if x>100.0:out.over_100+=1
+			if x>250.0:out.over_250+=1
 		out.mean_ms=total/n;out.fps=1000.0/out.mean_ms
 		out.p95=_q(a,0.95);out.p99=_q(a,0.99);out.max=a[-1]
 		if n>=100:
@@ -85,6 +91,10 @@ static func _judge(rows:Array)->Dictionary:
 			if not _number(t) or int(t)<0 or int(t)>6:unknown_heat=true
 			elif int(t)>=3 or (heat!=-1 and heat!=int(t)):return {"reason":"изменился термальный класс или зафиксирован сильный нагрев"}
 			else:heat=int(t)
+	if b.get("comparison")=="extreme_implementation_v1":
+		for r in [a,b,c]:
+			if r.get("profile")!="extreme" or r.get("actual_msaa")!=Viewport.MSAA_4X or r.get("scale")!=1.0 or r.get("renderer")!="mobile" or str(r.get("driver","")).to_lower()!="vulkan" or not _same_positive_size(r.get("required_size"),r.get("render_size")) or r.get("settings")!=a.get("settings") or r.get("fps_cap")!=60:
+				return {"reason":"нарушены фактические условия Extreme"}
 	var sa:=summarize(a);var sb:=summarize(b);var sc:=summarize(c)
 	if sa.mean_ms==null or sb.mean_ms==null or sc.mean_ms==null or sa.frames!=sb.frames or sc.frames!=sb.frames:return {"reason":"повреждённая или разная выборка кадров"}
 	var baseline:float=(sa.mean_ms+sc.mean_ms)/2.0
@@ -95,7 +105,7 @@ static func _judge(rows:Array)->Dictionary:
 		if absf(sa.gpu_render_ms-sc.gpu_render_ms)<=MAX_CONTROL_DRIFT*gc:gpu=gc-sb.gpu_render_ms
 		else:gpu_note="дрейф GPU > 10%"
 	else:gpu_note="GPU-таймер отсутствует или покрытие < 80%"
-	return {"reason":"","factor":b.factor,"condition":b.condition_key,"renderer":b.renderer,"render_size":b.render_size,"output_size":b.output_size,"fps_cap":b.fps_cap,"minute":b.get("minute"),"repetition":b.repetition,"frame_gain_ms":baseline-sb.mean_ms,"gpu_gain_ms":gpu,"gpu_note":gpu_note,"heat_unknown":unknown_heat,"thermal":null if unknown_heat else heat,"frames":sb.frames,"scale_test":scale_test,"baseline_size":a.render_size,"wall_control_difference_ms":absf(sa.mean_ms-sc.mean_ms)}
+	return {"reason":"","visual":b.get("visual_gate","not measured"),"comparison":b.get("comparison","legacy"),"factor":b.factor,"condition":b.condition_key,"renderer":b.renderer,"render_size":b.render_size,"output_size":b.output_size,"fps_cap":b.fps_cap,"minute":b.get("minute"),"repetition":b.repetition,"frame_gain_ms":baseline-sb.mean_ms,"gpu_gain_ms":gpu,"gpu_note":gpu_note,"heat_unknown":unknown_heat,"thermal":null if unknown_heat else heat,"frames":sb.frames,"scale_test":scale_test,"baseline_size":a.render_size,"wall_control_difference_ms":absf(sa.mean_ms-sc.mean_ms)}
 
 static func analyze(runs:Array)->Dictionary:
 	var pairs:={};var groups:={};var details:=[]
@@ -111,7 +121,7 @@ static func analyze(runs:Array)->Dictionary:
 		var key:=JSON.stringify([d.factor,d.condition,d.renderer,d.render_size,d.output_size,d.baseline_size,d.fps_cap,d.minute,d.thermal])
 		if not groups.has(key):groups[key]=[]
 		groups[key].append(d)
-	var ranking:=[];var scale_comparisons:=[]
+	var ranking:=[];var preliminary:=[];var scale_comparisons:=[]
 	for k in groups:
 		var g:Array=groups[k];var seen:={};var wall:=[];var gpu:=[];var jitter:=[];var duplicate:=false
 		for d in g:
@@ -119,13 +129,15 @@ static func analyze(runs:Array)->Dictionary:
 			seen[d.repetition]=true;wall.append(d.frame_gain_ms);jitter.append(d.wall_control_difference_ms)
 			if d.gpu_gain_ms!=null:gpu.append(d.gpu_gain_ms)
 		wall.sort();gpu.sort();jitter.sort()
-		if duplicate or seen.size()<MIN_REPETITIONS or g[0].heat_unknown:continue
-		var bucket:Array=scale_comparisons if g[0].scale_test else ranking
-		bucket.append({"baseline_size":g[0].baseline_size,"factor":g[0].factor,"condition":g[0].condition,"renderer":g[0].renderer,"render_size":g[0].render_size,"output_size":g[0].output_size,"minute":g[0].minute,"fps_cap":g[0].fps_cap,"thermal":g[0].thermal,"reps":g.size(),"frame_gain_ms":_median(wall),"gpu_gain_ms":_median(gpu) if gpu.size()==g.size() else null,"min_gain_ms":wall[0],"max_gain_ms":wall[-1],"median_control_difference_ms":_median(jitter),"mixed":wall[0]<0 and wall[-1]>0})
+		if duplicate or seen.size()<MIN_REPETITIONS:continue
+		var visual_unverified:bool=g.any(func(d):return d.comparison=="extreme_implementation_v1" and d.visual!="exact")
+		var bucket:Array=preliminary if (g[0].heat_unknown or visual_unverified) else (scale_comparisons if g[0].scale_test else ranking)
+		bucket.append({"quality_needs_review":visual_unverified,"heat_unknown":g[0].heat_unknown,"baseline_size":g[0].baseline_size,"factor":g[0].factor,"condition":g[0].condition,"renderer":g[0].renderer,"render_size":g[0].render_size,"output_size":g[0].output_size,"minute":g[0].minute,"fps_cap":g[0].fps_cap,"thermal":g[0].thermal,"reps":g.size(),"frame_gain_ms":_median(wall),"gpu_gain_ms":_median(gpu) if gpu.size()==g.size() else null,"min_gain_ms":wall[0],"max_gain_ms":wall[-1],"median_control_difference_ms":_median(jitter),"mixed":wall[0]<0 and wall[-1]>0})
 	ranking.sort_custom(func(x,y):return float(x.frame_gain_ms)>float(y.frame_gain_ms))
 	var gpu_ranking:Array=ranking.filter(func(d):return d.gpu_gain_ms!=null)
 	gpu_ranking.sort_custom(func(x,y):return float(x.gpu_gain_ms)>float(y.gpu_gain_ms))
-	return {"ranking":ranking,"gpu_ranking":gpu_ranking,"scale_comparisons":scale_comparisons,"pairs":details}
+	preliminary.sort_custom(func(x,y):return float(x.frame_gain_ms)>float(y.frame_gain_ms))
+	return {"ranking":ranking,"preliminary":preliminary,"gpu_ranking":gpu_ranking,"scale_comparisons":scale_comparisons,"pairs":details}
 
 static func _group_rank(rows:Array)->Dictionary:
 	var groups:={}
@@ -160,7 +172,8 @@ static func render_html(data:Dictionary)->String:
 	var h:=PackedStringArray()
 	h.append("<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>CityChronicle: диагностика графики</title><style>body{font:16px system-ui;background:#f6f8fa;color:#162735;max-width:1120px;margin:auto;padding:1em}h1,h2{color:#183f50}table{border-collapse:collapse;background:white}th,td{padding:.4em .6em;border:1px solid #cad5da;text-align:left}th{background:#e5eef2}.scroll{overflow:auto;margin:1em 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}details{margin:.6em 0}</style><h1>CityChronicle: диагностика графики</h1>")
 	h.append("<p>Это контролируемый тест отрисовки основной сцены, не показатель FPS всей игры. Только замеры на физическом POCO F6 относятся к этому устройству. Стенд, программный GPU и эмулятор не заменяют аппаратный тест.</p><h2>Условия запуска</h2><pre>"+_txt(JSON.stringify(data.get("metadata",{}),"  "))+"</pre>")
-	h.append("<h2>Результат изоляции подсистем</h2><p>Штатные минимальный и максимальный пресеты различаются сразу несколькими настройками, включая масштаб и лимит FPS. В диагностике автоматика качества выключена и на минимуме. preset:minimum сохраняет 30 FPS и масштаб 60%; preset:minimum_matched устанавливает 60 FPS и масштаб 100%. У Ultra и Extreme штатно 60 FPS и масштаб 100%. Сводные прогоны пресетов (standalone) показывают общий результат; даже сравнение при одинаковом разрешении не изолирует остальные различия. В ранги включаются только одиночные факторы с контрольными кадрами, одним фактическим размером 3D и рендерером. Намеренная смена разрешения рассматривается отдельно от этой серии.</p><p>Эффект в мс = среднее контрольных A до и после B минус B. Для кадров сравниваются средние времена, для GPU — медианы доступных таймеров рендера. В итоговой таблице медиана пар, порядок по выигрышу кадра внутри одних условий; отдельные времена суток, рендереры и поверхности не объединяются. Плюс: без компонента быстрее; минус: медленнее. Эффекты не складываются. При лимите FPS эффект может скрываться в GPU-времени. Смешанный знак не подтверждает устойчивое улучшение.</p>")
+	h.append("<h2>Extreme: исходная реализация A и новый кандидат B</h2><p>Ни одна подсистема не выключается ради результата. Каждая тройка: A, затем B, затем восстановленная A. Прогоны повторяются в изменённом порядке. Сравниваются один маршрут, состав города, время, 100% разрешения и MSAA 4×. На устройстве обязательны Mobile Vulkan и фактические 2712×1220. Программный прогон проверяет стенд при размере его окна.</p><p>Δ мс = среднее двух контролей минус B (для GPU сначала берутся медианы); плюс означает ускорение, минус — замедление. Это отдельные эксперименты, их результаты нельзя складывать. Значения в пределах шума или смешанного знака не подтверждают выигрыш. В подтверждённый ранг не попадают серии без совпадения контрольных изображений и варианта, без трёх повторов или с неизвестной температурой.</p>")
+
 	if analysis.ranking.is_empty():h.append("<p><b>Данных для подтверждённого ранжирования пока недостаточно.</b> Оценки отдельных пар — ниже.</p>")
 	else:
 		var wall_groups:=_group_rank(analysis.ranking)
@@ -185,15 +198,40 @@ static func render_html(data:Dictionary)->String:
 		h.append(_table(["Условия","Размер A → B","Терм. класс","Повторы","Δ кадра, мс","Δ GPU, мс"]))
 		for d in analysis.scale_comparisons:h.append(_row([d.condition,str(d.baseline_size)+" → "+str(d.render_size),d.thermal,d.reps,_fmt(d.frame_gain_ms),_fmt(d.gpu_gain_ms)]))
 		h.append(END)
+	h.append("<h2>Предварительные результаты: только измерения, не приёмка</h2>")
+	if analysis.preliminary.is_empty():h.append("<p>Нет троек с достаточным числом сопоставимых повторов.</p>")
+	else:
+		h.append(_table(["Время, мин","Фактор","Повторы","Δ кадра мс","Δ GPU мс","Диапазон кадра","Ограничение"]))
+		for d in analysis.preliminary:
+			h.append(_row([d.minute,d.factor,d.reps,_fmt(d.frame_gain_ms),_fmt(d.gpu_gain_ms),_fmt(d.min_gain_ms)+" … "+_fmt(d.max_gain_ms),("температура недоступна; " if d.heat_unknown else "")+("изображение требует проверки" if d.quality_needs_review else "")]))
+		h.append(END)
+	h.append("<h2>Одинаковые сцены: контроль качества</h2><p>Снимки сняты отдельно от замера после сброса камеры, клипов, LOD и дождя. exact: A, B и восстановленная A попиксельно совпали в полном RGB8. unstable_controls: даже A/A различаются, вывод о качестве не доказан. review_difference: B отличается от стабильной A, нужна проверка владельца. unavailable: сравнить нельзя. Эти кадры не доказывают эквивалентность всего города. Полные исходные A/B без сжатия доступны в APK после завершения: «Сравнить кадры A/B без сжатия», масштаб 1:1. Миниатюры JPEG в HTML предназначены для ориентира.</p>")
+	var visuals:Dictionary=data.get("visuals",{})
+	for id in visuals:
+		var visual:Dictionary=visuals[id]
+		h.append("<details><summary>"+_txt(id)+" · "+_txt(visual.get("status"))+"</summary><p>Исходный кадр: "+_txt(visual.get("width"))+" × "+_txt(visual.get("height"))+"; метрики различия B/A: "+_txt(visual.get("candidate_metrics","—"))+"; контроль A/A: "+_txt(visual.get("control_metrics","—"))+"</p>")
+		for role in ["baseline","variant","restored"]:
+			var jpg:String=visual.get("frames",{}).get(role,"")
+			if not jpg.is_empty():
+				var full:String=data.get("full_screenshots",{}).get(str(id)+"/"+role,"")
+				h.append("<figure><figcaption>"+_txt(role)+"</figcaption>")
+				if not full.is_empty():h.append("<a download='CityChronicle-"+_txt(id)+"-"+role+".jpg' href='data:image/jpeg;base64,"+_txt(full)+"'>")
+				h.append("<img style='max-width:100%' alt='"+role+"' src='data:image/jpeg;base64,"+_txt(jpg)+"'>")
+				if not full.is_empty():h.append("</a><small>Нажмите для полноразмерного JPEG</small>")
+				elif role!="restored":h.append("<small>Полноразмерный JPEG не встроен: бюджет пересылки; PNG в APK: "+_txt(visual.get("lossless_local",{}).get(role,"н/д"))+"</small>")
+				h.append("</figure>")
+		h.append("</details>")
+	h.append("<h2>Совместная проверка</h2><p>Не сумма отдельных эффектов. Выполняется только после сопоставимых отдельных кадров при совпадении всех трёх пар данной сцены. Общая конфигурация проверяется отдельно.</p><pre>"+_txt(JSON.stringify(data.get("combination_gates",{}),"  "))+"</pre>")
+	h.append("<h2>Статусы кандидатов</h2><pre>"+_txt(JSON.stringify(data.get("candidates",{}),"  "))+"</pre>")
 	h.append("<h2>Парные сравнения</h2><p>Для ранга нужны не менее трёх независимых повторов с теми же условиями, положительным числом целей и сопоставимым термальным классом ниже 3. Дрейф контроля свыше 10%, разные размеры, ошибки и отсутствие цели исключают сравнение. Недоступный термальный статус допускает только предварительную оценку.</p>")
 	h.append(_table(["Пара","Статус/причина","Δ кадра, мс","Δ GPU, мс","Оговорки GPU"]))
 	for d in analysis.pairs:h.append(_row([d.pair_id,d.reason if not d.reason.is_empty() else ("предварительно: нагрев неизвестен" if d.heat_unknown else "сопоставимая пара"),_fmt(d.get("frame_gain_ms")),_fmt(d.get("gpu_gain_ms")),d.get("gpu_note","")]))
 	h.append(END)
 	h.append("<h2>Все прогоны в порядке выполнения</h2><p>FPS = число кадров / время. 1% Low = 1000 / среднее время самых медленных ⌈1%⌉ кадров (при N ≥ 100). P95/P99 — порядковые квантили времени кадра. Накладные расходы, VSync и ожидания входят в межкадровое время. Недоступные таймеры — н/д, не ноль. CPU Render измеряет рендер на CPU, а Process — работу одного раздела движка; ни одно не равно полному времени CPU-кадра без трассировки. Остальные счётчики — медианы доступных наблюдений конкретного прогона.</p>")
-	h.append(_table(["№","Случай","Роль","Повтор","Цели","Рендерер","Размер 3D","Кадры","FPS","1% Low","P95 мс","P99 мс","Макс. мс","CPU render мс","Process мс","GPU render мс","Draw calls","Примитивы","Теневые прим.","Объекты","PSS МиБ","RSS МиБ","Терм. начало/конец","Валиден"]))
+	h.append(_table(["№","Случай","Роль","Повтор","Цели","Рендерер","Размер 3D","Кадры","FPS","1% Low","P95 мс","P99 мс","Макс. мс","Кадры >33,3 / >50 / >100 / >250 мс","CPU render мс","Process мс","GPU render мс","Draw calls","Примитивы","Теневые прим.","Объекты","PSS МиБ","RSS МиБ","Терм. начало/конец","Валиден"]))
 	for r in runs:
 		var s:=summarize(r)
-		h.append(_row([r.get("order","?"),r.get("case","?"),r.get("role","?"),r.get("repetition","?"),r.get("affected","н/д"),r.get("renderer","н/д"),r.get("render_size","н/д"),s.frames,_fmt(s.fps),_fmt(s.low1),_fmt(s.p95),_fmt(s.p99),_fmt(s.max),_fmt(s.cpu_render_ms),_fmt(s.cpu_process_ms),_fmt(s.gpu_render_ms),_fmt(s.draws),_fmt(s.primitives),_fmt(s.shadow_primitives),_fmt(s.objects),_fmt(s.pss_mib),_fmt(s.rss_mib),_fmt(r.get("thermal_start"))+" / "+_fmt(r.get("thermal_end")),"да" if r.get("valid",false) else "нет"]))
+		h.append(_row([r.get("order","?"),r.get("case","?"),r.get("role","?"),r.get("repetition","?"),r.get("affected","н/д"),r.get("renderer","н/д"),r.get("render_size","н/д"),s.frames,_fmt(s.fps),_fmt(s.low1),_fmt(s.p95),_fmt(s.p99),_fmt(s.max),str([s.over_33,s.over_50,s.over_100,s.over_250]),_fmt(s.cpu_render_ms),_fmt(s.cpu_process_ms),_fmt(s.gpu_render_ms),_fmt(s.draws),_fmt(s.primitives),_fmt(s.shadow_primitives),_fmt(s.objects),_fmt(s.pss_mib),_fmt(s.rss_mib),_fmt(r.get("thermal_start"))+" / "+_fmt(r.get("thermal_end")),"да" if r.get("valid",false) else "нет"]))
 	h.append(END)
 	h.append("<h2>Контроль размеров, памяти и доступности счётчиков</h2><p>Выходной размер поверхности и внутреннее разрешение 3D не взаимозаменяемы. Пики памяти — максимумы доступных сэмплов данного прогона, не непрерывный аппаратный пик. Покрытие — число валидных измерений, а не гарантия их синхронности с конкретным кадром. Пропуски GPU не заполняются.</p>")
 	h.append(_table(["№","Случай","Поверхность, px","Внутренний 3D, px","Источник размеров 3D","N кадров","CPU/GPU: N","Draw/прим./тени: N","PSS: N/пик МиБ","RSS: N/пик МиБ","GPU память, МиБ","Видимые draws/прим.","Draws теней","Причина пропуска"]))
@@ -202,7 +240,9 @@ static func render_html(data:Dictionary)->String:
 		h.append(_row([r.get("order","?"),r.get("case","?"),r.get("output_size","н/д"),r.get("render_size","н/д"),r.get("render_size_source","н/д"),s.frames,"%d / %d"%[s.coverage.cpu_render_ms,s.coverage.gpu_render_ms],"%d / %d / %d"%[s.coverage.draws,s.coverage.primitives,s.coverage.shadow_primitives],str(s.coverage.pss_mib)+" / "+_fmt(s.peak_pss_mib),str(s.coverage.rss_mib)+" / "+_fmt(s.peak_rss_mib),_fmt(s.gpu_memory_mib),_fmt(s.visible_draws)+" / "+_fmt(s.visible_primitives),_fmt(s.shadow_draws),r.get("reason","")]))
 	h.append(END)
 	h.append("<p>Полные исходные прогоны и контекст находятся в отдельном невыполняемом блоке graphics-diagnostic-data. Кодировка: UTF-8 JSON → GZIP → Base64, без удаления или усечения замеров. Для извлечения прочитайте текст этого блока, уберите внешние теги, декодируйте Base64 и распакуйте GZIP. Таблицы выше доступны без распаковки и сети. Длинные кадры не исключаются. GPU/CPU viewport-таймеры могут приходить с задержкой.</p>")
-	var raw:=JSON.stringify(data,"",true,true).to_utf8_buffer()
+	var archive:=data.duplicate(false)
+	archive.erase("full_screenshots") # full-size JPEGs are separate HTML data URIs; measurement data is lossless
+	var raw:=JSON.stringify(archive,"",true,true).to_utf8_buffer()
 	var compressed:=raw.compress(FileAccess.COMPRESSION_GZIP)
 	if not compressed.is_empty():
 		h.append("<script id='graphics-diagnostic-data' type='application/octet-stream' data-encoding='gzip+base64'>"+Marshalls.raw_to_base64(compressed)+"</script></html>")
@@ -219,7 +259,7 @@ static func write_report(data:Dictionary)->Dictionary:
 	var err:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(root))
 	if err!=OK:failure.error=error_string(err);return failure
 	var stamp:=Time.get_datetime_string_from_system(true).replace(":","-")
-	var name:="CityChronicle-GraphicsDiagnostics-%s-%d"%[stamp,Time.get_ticks_usec()]
+	var name:="CityChronicle-GraphicsCompare-%s-%d"%[stamp,Time.get_ticks_usec()]
 	var path:=root.path_join(name+".html")
 	var n:=0
 	while FileAccess.file_exists(path) or FileAccess.file_exists(path+".tmp"):
@@ -227,6 +267,11 @@ static func write_report(data:Dictionary)->Dictionary:
 	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if f==null:failure.error=error_string(FileAccess.get_open_error());return failure
 	var html:=render_html(data);var bytes:=html.to_utf8_buffer()
+	if bytes.size()>5*1024*1024 and not data.get("full_screenshots",{}).is_empty():
+		var compact:=data.duplicate(false)
+		compact.full_screenshots={}
+		html=render_html(compact)
+		bytes=html.to_utf8_buffer() # never drop a timing, gate, or comparable thumbnail
 	f.store_buffer(bytes);f.flush()
 	var wrote:bool=f.get_error()==OK and f.get_length()==bytes.size()
 	f.close()

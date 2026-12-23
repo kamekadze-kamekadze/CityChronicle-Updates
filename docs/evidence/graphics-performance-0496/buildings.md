@@ -1,0 +1,24 @@
+# Building candidate: conservative wall occlusion (diagnostics only)
+
+The POCO F6's reported 7.00 ms building ablation is the delta obtained by hiding buildings, not a prediction of this candidate's gain. Rendering them remains mandatory. This new candidate lets the Mobile renderer omit fully hidden objects behind verified solid parts of the original facades; it never substitutes zero buildings, invisible walls across openings, lower-detail meshes, or a cheaper material.
+
+Dependency check: Graphify's available default-branch graph (f26bf72) found the earlier opt-in wall experiment, src/original_wall_occlusion_0491.gd. Local inspection at the working base (7266afb) confirmed the actual production street roots, per-surface material overrides, cutaways, skyline cells and building group in the original diagnostic fixture. No production manager or game code is changed by this candidate. The earlier prototype did not verify the coverage of every imported LOD or require two-sided opacity. It is NOT activated.
+
+## Design and safety constraints
+
+- Allow only five known static facade surface names on the professional house, cafe, residential, commercial and landscape building roots. Exclude skyline/MultiMesh, detail groups, signs, windows, transparent/one-sided/fading/warped materials, skin/blend shapes, camera-excluded layers and per-object visibility ranges. No shadow or light budgets are changed.
+- A candidate triangle must be large and close to vertical using the actual world scale. Inspect the actual render-server mesh and intersect sets of triangle **index triples** across every LOD. Only retain unchanged triangles; no box proxies, convex hulls, approximate vertex matching or reconstruction. A 2.5% inset pulls each vertex toward its triangle's centroid; holes remain holes. Maximum 1,500 occlusion triangles citywide.
+- Each auxiliary occluder is attached to the original surface and starts hidden. Its visibility follows that surface and every ancestor, including building cutaways. Only the fixture's viewport setting changes in mode B; revert restores its previous value. Disposal frees the auxiliary nodes. No new persistent data or gameplay state. Unavailable geometry is reported rather than counted as a performance improvement.
+- This is a **viewport-wide** visibility pass, so physically occluded NPCs or vegetation behind an opaque wall may also be rejected. It does not stop simulations or change population/vegetation. Timing is not solely the GPU time of a building mesh, and removing a different subsystem can interact with this pass. Pairs must include CPU cost; do not add the ablation deltas.
+- Godot documents the CPU rasterization cost and support for the Mobile renderer: [Occlusion culling](https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html). Exact behavior/performance on the production phone cannot be inferred from headless checks.
+
+## Verification, Godot 4.7.2.stable.official.ed1daf0bf (software/headless)
+
+1. The regression test initially failed explicitly because the candidate did not exist. It passes with the implementation. Two disjoint wall faces, one absent in an imported LOD: only the common face remains as inset coverage. Other cases: disabled baseline; transparent, cutaway, clip-scaled and one-sided surfaces; wrong camera layer; wall visibility inheritance; restoring viewport, original mesh and material identity; destroying the auxiliary nodes.
+2. Production main scene, graphics candidate enabled, fresh isolated user directory: **96** named wall surfaces inspected, **8** eligible, **120** conservative triangles. During on/off/dispose, all **2,162** MeshInstance3D records compared equal (same mesh, active material resources, transform, local visibility, layers and shadow setting). Skyline reported 12 cells, 144 far batches, 434,816 triangles. Setup took **79.255 ms** in this run, outside frame sampling. This is offline setup/structural evidence, not a POCO benchmark. Headless does not rasterize or demonstrate zero pixel difference.
+3. Real eight-asset probe, separately from main: 32 named surfaces, 6 eligible, 84 occlusion triangles. Fewer results than the old wall-only filter is intentional.
+4. Reproduce with an empty XDG_DATA_HOME and the pinned binary: `godot --headless --path src --script "$PWD/tests/graphics_opt_buildings.gd" -- --city-graphics-candidate-049 --check-real-city`.
+
+## Acceptance still open
+
+Compare paired fixed-camera Extreme day/night captures, including windows/doorways, partially visible actors, roof cutaways and skyline, at 2712×1220 and original MSAA. Look for holes, unintended popping, and objects incorrectly absent behind openings. Evaluate frame and GPU time, tail latency, hitches, thermal state and CPU overhead; only accept if actual equivalent-looking pairs consistently benefit. A hardware timing delta, screenshot parity or stable 60 FPS is not established by this work.

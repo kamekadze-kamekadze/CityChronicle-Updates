@@ -1,15 +1,15 @@
-name: Graphics diagnostics (no release)
+name: Graphics comparison (private test binary, no release)
 on:
   push:
-    branches: [graphics-diagnostics-0496]
+    branches: [graphics-performance-0496]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   isolated-android:
-    if: github.ref == 'refs/heads/graphics-diagnostics-0496'
+    if: github.ref == 'refs/heads/graphics-performance-0496'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -30,41 +30,78 @@ jobs:
           git diff --exit-code f26bf72a1bbe7196fbb36dcb94c475a7cb58021f HEAD -- src ':!src/diagnostics' update.json update-v2.json .github/citychronicle-release-request.json .github/workflows/citychronicle-android-release.yml
           bash tools/graphics_lab/build.sh "$RUNNER_TEMP/lab-output"
       - name: Packed software rendering smoke (Mesa Vulkan, not POCO FPS)
-        timeout-minutes: 10
+        timeout-minutes: 22
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers python3-pil
           dir="$RUNNER_TEMP/lab-packed-smoke"
-          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-GraphicsDiagnostics.apk" "$dir"
+          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-GraphicsCompare.apk" "$dir"
           export XDG_DATA_HOME="$RUNNER_TEMP/citychronicle-graphics-diagnostic"
-          for case in graphics_diag_contract graphics_diagnostic_report graphics_diag_fixture performance_reports_0484 performance_formats_0485; do
-            timeout 240 "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$dir" --script "$PWD/tests/$case.gd" -- --city-graphics-candidate-049
+          for test in tests/graphics_opt_*.gd tests/performance_reports_0484.gd tests/performance_formats_0485.gd; do
+            timeout 240 "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$dir" --script "$PWD/$test" -- --city-graphics-candidate-049
           done
           export LIBGL_ALWAYS_SOFTWARE=1
           ICD="$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
           test -n "$ICD"; export VK_DRIVER_FILES="$ICD" VK_ICD_FILENAMES="$ICD"
           log="$RUNNER_TEMP/lab-packed-smoke.log"
-          timeout 420 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
+          timeout 1100 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
           grep -F 'GRAPHICS_DIAG Завершено' "$log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$log"; then exit 1; fi
           tail -35 "$log"
-          python3 - <<'PYREPORT'
-          import base64, gzip, json, os, re
+          /usr/bin/python3 - <<'PYREPORT'
+          import base64, gzip, io, json, math, os, re, statistics
           from pathlib import Path
-          files=list(Path(os.environ['XDG_DATA_HOME']).rglob('CityChronicle-GraphicsDiagnostics-*.html'))
-          assert files, 'missing HTML report'
+          from PIL import Image
+          from html.parser import HTMLParser
+          files=list(Path(os.environ['XDG_DATA_HOME']).rglob('CityChronicle-GraphicsCompare-*.html'))
+          assert files, 'missing comparison HTML report'
           path=max(files,key=lambda p:p.stat().st_mtime_ns)
-          data=path.read_text()
-          match=re.search(r"data-encoding='gzip\+base64'>([^<]+)</script>",data)
+          html=path.read_text()
+          class Captures(HTMLParser):
+              def __init__(self): super().__init__(); self.items={}
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='a' and a.get('href','').startswith('data:image/jpeg;base64,') and a.get('download'):
+                      assert a['download'] not in self.items, 'duplicate screenshot'
+                      self.items[a['download']]=a['href'].split(',',1)[1]
+          captures=Captures(); captures.feed(html)
+          match=re.search(r"data-encoding='gzip\+base64'>([^<]+)</script>",html)
           assert match, 'missing compressed diagnostic telemetry'
-          payload=json.loads(gzip.decompress(base64.b64decode(match.group(1))))
-          runs=payload['runs']
-          assert len(runs)>=4, len(runs)
-          assert all(r.get('valid') and r.get('state_verified') and len(r.get('frame_ms',[]))==8 for r in runs), runs
-          assert all(r.get('renderer')=='mobile' and r.get('resolution_verified') and r.get('render_size') for r in runs), runs
+          payload=json.loads(gzip.decompress(base64.b64decode(match.group(1),validate=True)))
           assert not payload['metadata'].get('abort_reason'), payload['metadata']
-          print('PASS packed rendered smoke: actual renderer and internal size:',[(r['role'], r['render_size'],len(r['frame_ms'])) for r in runs])
+          runs=payload['runs']
+          assert runs and all(r.get('valid') and r.get('state_verified') and len(r.get('frame_ms',[]))==8 for r in runs), 'actual valid samples required'
+          assert all(r.get('renderer')=='mobile' and r.get('resolution_verified') and all(r.get(k)==[640,360] for k in ('required_size','render_size')) and len(r['output_size'])==2 and min(r['output_size'])>0 and r.get('actual_msaa')==2 for r in runs), 'renderer, actual render dimensions or 4x MSAA changed'
+          assert {r['minute'] for r in runs}=={780,1320}, 'both day and night are required'
+          candidates=payload['candidates']; visuals=payload['visuals']
+          assert {k.rsplit(':',1)[-1] for k in candidates}=={'sun_shadows','night_lights','vegetation','buildings'}
+          assert len(candidates)==6 and {v['status'] for v in candidates.values()}<={'measured','not applicable / zero targets'}, 'missing or failed candidate'
+          ready=[key for key,v in candidates.items() if v['status']=='measured']
+          assert {candidates[key]['factor'] for key in ready}=={'sun_shadows','night_lights','vegetation','buildings'}, 'every requested subsystem needs at least one real measured target'
+          def finite(values):
+              return [float(x) for x in values if type(x) in (int,float) and math.isfinite(x) and x>0]
+          def small_metrics(values):
+              return {str(k)[:64]:v for k,v in sorted(values.items())[:28] if v is None or type(v) in (int,float,bool)}
+          def role_metrics(r):
+              frame=sorted(finite(r['frame_ms'])); gpu=finite(r.get('gpu_render_ms',[]))
+              assert len(frame)==len(r['frame_ms'])
+              return dict(n=len(frame),mean_ms=round(statistics.mean(frame),3),fps=round(1000/statistics.mean(frame),2),p95_ms=round(frame[math.ceil(0.95*len(frame))-1],3),p99_ms=round(frame[math.ceil(0.99*len(frame))-1],3),gpu_samples=len(gpu),gpu_median_ms=round(statistics.median(gpu),3) if gpu else None,over_100_ms=sum(x>100 for x in frame))
+          for key in ready:
+              assert {r['role'] for r in runs if r['pair_id']==key}=={'baseline','variant','restored'}, key
+              sizes={tuple(r['output_size']) for r in runs if r['pair_id']==key}; assert len(sizes)==1, 'output changed inside A/B/A'
+              output=sizes.pop()
+              visual=visuals[key]
+              assert visual['status'] in {'exact','review_difference','unstable_controls'} and (visual['width'],visual['height'])==output, key
+              evidence=dict(platform='software Mesa; 8 frames per run; not device performance',case=key,target_diagnostics=small_metrics(candidates[key].get('active',{})),visual_status=visual['status'],rgb_exact=visual.get('candidate_exact'),restored_rgb_exact=visual.get('restoration_exact'),native_rgb_B_A=small_metrics(visual.get('candidate_metrics',{})),native_rgb_restored_A=small_metrics(visual.get('control_metrics',{})),actual_output=output,actual_render=[640,360],windows={r['role']:role_metrics(r) for r in runs if r['pair_id']==key})
+              print('MESA_SMOKE_EVIDENCE',json.dumps(evidence,separators=(',',':'),allow_nan=False))
+              for role in ('baseline','variant','restored'):
+                  raw=base64.b64decode(visual['frames'][role],validate=True)
+                  img=Image.open(io.BytesIO(raw)); assert img.format in ('JPEG','PNG') and img.width>0 and img.height>0; img.load()
+                  if role!='restored':
+                      full=Image.open(io.BytesIO(base64.b64decode(captures.items['CityChronicle-'+key+'-'+role+'.jpg'],validate=True)))
+                      assert full.size==output; full.load()
+          print('PASS packed Linux/Mesa smoke (not Adreno validation):',len(runs),'measured windows;',len(ready),'real candidates with three decodable screenshots each, 640x360 / 4x MSAA')
           PYREPORT
-      # Deliberately do not upload APKs, release assets, manifests, or signing keys.
+      # Never upload APKs, reports with device metadata, release assets, manifests or signing keys.
