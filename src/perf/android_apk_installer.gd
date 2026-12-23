@@ -33,10 +33,17 @@ static func prepare(java: Object, activity: Object, absolute_path: String, expec
 	# to grant the permission ourselves: open the app's system settings instead.
 	if int(versions.SDK_INT) >= 26:
 		var pm = activity.getPackageManager()
-		if pm == null or _exception(java):
+		var pm_exception = java.get_exception()
+		print("INSTALL_QA PM type=",typeof(pm)," object=",pm," exception=",pm_exception)
+		if pm_exception != null: print("INSTALL_QA PM exception detail=",pm_exception.toString())
+		if pm == null or pm_exception != null:
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
+		print("INSTALL_QA PM canRequestPackageInstalls present=",pm.has_java_method("canRequestPackageInstalls"))
 		var allowed = pm.canRequestPackageInstalls()
-		if _exception(java) or not allowed is bool:
+		var allow_exception = java.get_exception()
+		print("INSTALL_QA PERMISSION type=",typeof(allowed)," value=",allowed," exception=",allow_exception)
+		if allow_exception != null: print("INSTALL_QA PERMISSION exception detail=",allow_exception.toString())
+		if allow_exception != null or not allowed is bool:
 			return _failure(ERR_UNAVAILABLE,"Не удалось проверить право установки.")
 		if not allowed:
 			var settings = intents.Intent()
