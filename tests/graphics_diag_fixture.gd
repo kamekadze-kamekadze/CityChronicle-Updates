@@ -33,9 +33,10 @@ func run():
 		var hash_before=JSON.stringify(host.world.npc_047).sha256_text()
 		var rosters:={}
 		for preset in ["minimum","minimum_matched","ultra","extreme"]:
-			# probe_size() returns unsupported for compatibility/headless without render frames.
+			# A packed Mobile configuration must still skip the dummy headless probe.
 			await lab.configure(preset)
 			if not lab.abort_reason.is_empty():printerr("FAIL ",lab.abort_reason," ",minute," ",preset);quit(2);return
+			if DisplayServer.get_name()=="headless" and lab.expected_resolution!=Vector2i.ZERO:printerr("FAIL falsely measured headless size");quit(2);return
 			rosters[preset]=lab.population.visible_ids.duplicate()
 			print("PRESET ",minute,"/",preset," population=",lab.population," weather=",game.district.weather," clips=",lab.clips.size())
 		if rosters.minimum!=rosters.minimum_matched or rosters.ultra!=rosters.extreme:printerr("FAIL visual replay history");quit(2);return

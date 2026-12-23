@@ -49,5 +49,22 @@ jobs:
           timeout 420 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
           grep -F 'GRAPHICS_DIAG Завершено' "$log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$log"; then exit 1; fi
-          test -n "$(find "$XDG_DATA_HOME" -type f -name 'CityChronicle-*.html' -size +0c -print -quit)"
+          tail -35 "$log"
+          python3 - <<'PYREPORT'
+          import base64, gzip, json, os, re
+          from pathlib import Path
+          files=list(Path(os.environ['XDG_DATA_HOME']).rglob('CityChronicle-GraphicsDiagnostics-*.html'))
+          assert files, 'missing HTML report'
+          path=max(files,key=lambda p:p.stat().st_mtime_ns)
+          data=path.read_text()
+          match=re.search(r"data-encoding='gzip\+base64'>([^<]+)</script>",data)
+          assert match, 'missing compressed diagnostic telemetry'
+          payload=json.loads(gzip.decompress(base64.b64decode(match.group(1))))
+          runs=payload['runs']
+          assert len(runs)>=4, len(runs)
+          assert all(r.get('valid') and r.get('state_verified') and len(r.get('frame_ms',[]))==8 for r in runs), runs
+          assert all(r.get('renderer')=='mobile' and r.get('resolution_verified') and r.get('render_size') for r in runs), runs
+          assert not payload['metadata'].get('abort_reason'), payload['metadata']
+          print('PASS packed rendered smoke: actual renderer and internal size:',[(r['role'], r['render_size'],len(r['frame_ms'])) for r in runs])
+          PYREPORT
       # Deliberately do not upload APKs, release assets, manifests, or signing keys.

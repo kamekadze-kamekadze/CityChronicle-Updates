@@ -275,7 +275,9 @@ func configure(config:String):
 	expected_resolution=await probe_size()
 
 func probe_size() -> Vector2i:
-	if RenderingServer.get_current_rendering_method() not in ["mobile","forward_plus"]:return Vector2i.ZERO
+	# A packed Mobile project can retain its method name under the dummy
+	# Headless driver; frame_post_draw is not guaranteed in that mode.
+	if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method() not in ["mobile","forward_plus"]:return Vector2i.ZERO
 	var old:Compositor=game.camera.compositor
 	var compositor:=Compositor.new()
 	var probe:=SizeProbe.new()
@@ -284,9 +286,12 @@ func probe_size() -> Vector2i:
 	all.append(probe)
 	compositor.compositor_effects=all
 	game.camera.compositor=compositor
-	for i in 8:
-		await RenderingServer.frame_post_draw
-		if probe.read()!=Vector2i.ZERO:break
+	# Poll on bounded process frames, never wait solely for an absent draw
+	# signal (e.g. Android loses its drawable surface during a pause).
+	var deadline:=Time.get_ticks_msec()+2000
+	for i in 120:
+		await get_tree().process_frame
+		if probe.read()!=Vector2i.ZERO or not abort_reason.is_empty() or Time.get_ticks_msec()>=deadline:break
 	game.camera.compositor=old
 	return probe.read()
 
