@@ -31,7 +31,7 @@ class FakeIntent extends RefCounted:
 class FakeJava extends RefCounted:
 	var exception
 	var SDK_INT:=35
-	var allowed:=true
+	var allowed = true
 	var apk_size:=SIZE
 	var descriptor_denied:=false
 	var bad_authority:=false
@@ -84,6 +84,16 @@ func run():
 	j.allowed=false
 	var settings:Dictionary=Installer.prepare(j,a,P,SIZE)
 	check(settings.error==OK and settings.permission_required and settings.intent.action==Installer.SETTINGS and settings.intent.data.raw=="package:"+Installer.PACKAGE and settings.intent.flags==0,"permission settings limited to install source")
+	# Real Godot 4.7.2 Java boolean was returned as int in Android QA.
+	j.allowed=0
+	var int_denied:Dictionary=Installer.prepare(j,a,P,SIZE)
+	check(int_denied.error==OK and int_denied.permission_required and int_denied.intent.action==Installer.SETTINGS,"JNI integer zero opens only permission settings")
+	j.allowed=1
+	var int_allowed:Dictionary=Installer.prepare(j,a,P,SIZE)
+	check(int_allowed.error==OK and not int_allowed.permission_required and int_allowed.intent.action==Installer.INSTALL,"JNI integer one prepares verified installer")
+	for invalid in [-1,2,0.0,1.0,"0","1",null]:
+		j.allowed=invalid
+		check(Installer.prepare(j,a,P,SIZE).error!=OK,"unexpected permission representation fails closed: %s"%[invalid])
 	j.allowed=true
 	var pair:Dictionary=Installer.prepare(j,a,P,SIZE)
 	check(pair.error==OK and not pair.permission_required and pair.intent.action==Installer.INSTALL and pair.fallback.action==Installer.VIEW and pair.fallback.mime==Installer.MIME,"both system installer intent forms")

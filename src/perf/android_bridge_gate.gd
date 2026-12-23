@@ -36,7 +36,12 @@ class IntentRequest extends RefCounted:
 	func queue_locked() -> Error:
 		if not is_instance_valid(runtime) or not is_instance_valid(activity) or not is_instance_valid(intent):
 			return ERR_UNAVAILABLE
-		if not runtime.has_method("createRunnableFromGodotCallable"):
+		var runnable_available := runtime.has_method("createRunnableFromGodotCallable")
+		# AndroidRuntime is a JNISingleton. Its Java methods are dynamic and
+		# are not listed by Object.has_method() on real Android (Godot 4.7.2).
+		if not runnable_available and runtime.has_method("has_java_method"):
+			runnable_available = bool(runtime.has_java_method("createRunnableFromGodotCallable"))
+		if not runnable_available:
 			return ERR_UNAVAILABLE
 		# Capture the request so its lifetime covers Java's queued callback.
 		var request := self
