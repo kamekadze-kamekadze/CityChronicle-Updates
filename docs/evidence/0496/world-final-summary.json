@@ -1,0 +1,395 @@
+{
+  "warning": "Headless 600 frame fixed-tick runs; not physical GPU FPS; static and logic modes leave child processing",
+  "runs": {
+    "full-1": {
+      "sample_count": 600,
+      "elapsed_us": 903832,
+      "boot_us": 3881127,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299980774,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.163,
+        "0.95": 2.114,
+        "0.99": 9.133
+      }
+    },
+    "full-2": {
+      "sample_count": 600,
+      "elapsed_us": 998297,
+      "boot_us": 4570469,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299968722,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.29,
+        "0.95": 3.004,
+        "0.99": 9.261
+      }
+    },
+    "full-3": {
+      "sample_count": 600,
+      "elapsed_us": 959551,
+      "boot_us": 4288887,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299981534,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.232,
+        "0.95": 2.409,
+        "0.99": 9.652
+      }
+    },
+    "ui-1": {
+      "sample_count": 600,
+      "elapsed_us": 1084847,
+      "boot_us": 3797266,
+      "residents": 176,
+      "nodes": 5335,
+      "meshes": 2351,
+      "memory_static": 305479188,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.26,
+        "0.95": 3.742,
+        "0.99": 12.699
+      }
+    },
+    "ui-2": {
+      "sample_count": 600,
+      "elapsed_us": 1102413,
+      "boot_us": 4007761,
+      "residents": 176,
+      "nodes": 5335,
+      "meshes": 2351,
+      "memory_static": 305480252,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.199,
+        "0.95": 5.513,
+        "0.99": 12.563
+      }
+    },
+    "ui-3": {
+      "sample_count": 600,
+      "elapsed_us": 1100499,
+      "boot_us": 4368035,
+      "residents": 176,
+      "nodes": 5335,
+      "meshes": 2351,
+      "memory_static": 305463640,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.377,
+        "0.95": 3.501,
+        "0.99": 11.38
+      }
+    },
+    "logic-1": {
+      "sample_count": 600,
+      "elapsed_us": 310174,
+      "boot_us": 4202869,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285919159,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.432,
+        "0.95": 0.841,
+        "0.99": 1.787
+      }
+    },
+    "logic-2": {
+      "sample_count": 600,
+      "elapsed_us": 358955,
+      "boot_us": 4605671,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285919015,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.464,
+        "0.95": 1.155,
+        "0.99": 2.558
+      }
+    },
+    "logic-3": {
+      "sample_count": 600,
+      "elapsed_us": 326644,
+      "boot_us": 4995555,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285919015,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.43,
+        "0.95": 0.971,
+        "0.99": 2.141
+      }
+    },
+    "static-1": {
+      "sample_count": 600,
+      "elapsed_us": 249624,
+      "boot_us": 4126476,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285621430,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": false
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.365,
+        "0.95": 0.708,
+        "0.99": 0.986
+      }
+    },
+    "static-2": {
+      "sample_count": 600,
+      "elapsed_us": 216192,
+      "boot_us": 3764354,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285621502,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": false
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.329,
+        "0.95": 0.539,
+        "0.99": 0.712
+      }
+    },
+    "static-3": {
+      "sample_count": 600,
+      "elapsed_us": 272153,
+      "boot_us": 4357208,
+      "residents": 176,
+      "nodes": 5117,
+      "meshes": 2249,
+      "memory_static": 285640190,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": false
+      },
+      "frame_quantiles_ms": {
+        "0.5": 0.37,
+        "0.95": 0.8,
+        "0.99": 1.687
+      }
+    },
+    "monitor_off-1": {
+      "sample_count": 600,
+      "elapsed_us": 958905,
+      "boot_us": 4141166,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299884598,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.282,
+        "0.95": 2.482,
+        "0.99": 8.05
+      }
+    },
+    "monitor_off-2": {
+      "sample_count": 600,
+      "elapsed_us": 827400,
+      "boot_us": 3774581,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299884598,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.097,
+        "0.95": 1.806,
+        "0.99": 6.614
+      }
+    },
+    "monitor_off-3": {
+      "sample_count": 600,
+      "elapsed_us": 1038090,
+      "boot_us": 4302571,
+      "residents": 176,
+      "nodes": 5293,
+      "meshes": 2351,
+      "memory_static": 299883182,
+      "features": {
+        "android_runtime": false,
+        "engine": "4.7.2-stable (official)",
+        "graphics_cli": true,
+        "hardware_attested": false,
+        "npc_creation_budget": true,
+        "presentation_cache": true,
+        "production_graphics": false,
+        "professional_city_active": true,
+        "resource_retirement": true,
+        "route_catalog_active": true
+      },
+      "frame_quantiles_ms": {
+        "0.5": 1.332,
+        "0.95": 3.386,
+        "0.99": 10.271
+      }
+    }
+  }
+}

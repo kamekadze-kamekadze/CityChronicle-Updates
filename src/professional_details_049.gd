@@ -146,6 +146,23 @@ static func attach_mesh(parent:BoneAttachment3D,rig:Skeleton3D,mesh:Mesh,materia
 	n.transform=rig.get_bone_global_rest(parent.bone_idx).affine_inverse()
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(n);return n
+const PREPARED_HEADWEAR_0496:="res://assets/city_original_049/characters/prepared_headwear_0496_"
+static var prepared_headwear:Dictionary={}
+static func _valid_prepared_mesh(value)->bool:
+	return value is Mesh and value.get_surface_count()>0
+static func _headwear(key:String,fallback:Callable):
+	var kind:="glasses" if key.ends_with(":glasses") else "hat_"+key.get_slice(":",3)
+	if not prepared_headwear.has(kind):
+		var path:=PREPARED_HEADWEAR_0496+kind+".res"
+		if ResourceLoader.exists(path):prepared_headwear[kind]=ResourceLoader.load(path)
+	var resource=prepared_headwear.get(kind)
+	if resource!=null and resource.get("template") is Dictionary:
+		var result=resource.get("template").get(key)
+		if kind=="glasses":
+			if result is Array and result.size()==2 and _valid_prepared_mesh(result[0]) and _valid_prepared_mesh(result[1]):return result
+		elif _valid_prepared_mesh(result):return result
+	return fallback.call()
+
 static func attach(model:Node3D,rig:Skeleton3D,look:Dictionary,lod:int):
 	var style:=int(look.get("hat",0))
 	var face:=int(look.get("face",0))
@@ -157,12 +174,14 @@ static func attach(model:Node3D,rig:Skeleton3D,look:Dictionary,lod:int):
 	rig.add_child(attachment)
 	if style!=0:
 		var key:=variant+":hat:"+str(style)
-		if not mesh_cache.has(key):mesh_cache[key]=hat_mesh(model,rig,style)
+		if not mesh_cache.has(key):
+			mesh_cache[key]=_headwear(variant+":"+str(0 if lod==0 else 1)+":hat:"+str(style),func():return hat_mesh(model,rig,style))
 		var n:=attach_mesh(attachment,rig,mesh_cache[key],hat_material(style,look.hat_color),"ProfessionalHat")
 		n.set_meta("saved_hat_style",style)
 	if face==1:
 		var key:=variant+":glasses"
-		if not mesh_cache.has(key):mesh_cache[key]=glasses(rig)
+		if not mesh_cache.has(key):
+			mesh_cache[key]=_headwear(variant+":"+str(0 if lod==0 else 1)+":glasses",func():return glasses(rig))
 		var parts:Array=mesh_cache[key]
 		if parts.size()!=2:return
 		if frame_material==null:
@@ -235,6 +254,19 @@ static func anchor(rig:Skeleton3D,semantic:String,name:String)->BoneAttachment3D
 	var index:=Pose.bone_index(rig,semantic)
 	if index<0:return null
 	var bone:=BoneAttachment3D.new();bone.name=name;bone.bone_idx=index;rig.add_child(bone);return bone
+# Original procedural generators are used at asset preparation time; only
+# immutable geometry is shared. Materials, poses and bone attachment ownership
+# remain per the existing renderer. Fail back to original construction.
+const PREPARED_GARMENTS_0496:="res://assets/city_original_049/characters/prepared_garments_0496.res"
+static var prepared_garments:Resource
+static func _garment_mesh(key:String,fallback:Callable)->Mesh:
+	if prepared_garments==null and ResourceLoader.exists(PREPARED_GARMENTS_0496):
+		prepared_garments=ResourceLoader.load(PREPARED_GARMENTS_0496)
+	if prepared_garments!=null and prepared_garments.get("template") is Dictionary:
+		var result=prepared_garments.get("template").get(key)
+		if _valid_prepared_mesh(result):return result
+	return fallback.call()
+
 static func attach_clothing(model:Node3D,rig:Skeleton3D,look:Dictionary):
 	if not str(look.get("uniform","")).is_empty():return
 	var variant:String=str(model.get_meta("professional_049_variant","female_young"))
@@ -250,7 +282,7 @@ static func attach_clothing(model:Node3D,rig:Skeleton3D,look:Dictionary):
 		var bone:=anchor(rig,"chest","ProfessionalCasualTop049")
 		if bone!=null:
 			var key:=variant+":top:"+str(top)
-			if not mesh_cache.has(key):mesh_cache[key]=torso_overlay(top,variant)
+			if not mesh_cache.has(key):mesh_cache[key]=_garment_mesh(("male" if variant.begins_with("male") else "female")+":top:"+str(top),func():return torso_overlay(top,variant))
 			var n:=attach_mesh(bone,rig,mesh_cache[key],garment_material(look.top.darkened(.09),"shirt"),"ProfessionalCasualTop")
 			n.set_meta("saved_top_style",top)
 	if int(look.get("pants_shape",0))==2:
@@ -258,6 +290,8 @@ static func attach_clothing(model:Node3D,rig:Skeleton3D,look:Dictionary):
 			var bone:=anchor(rig,"thigh.L" if s==1 else "thigh.R","ProfessionalCargo049")
 			if bone==null:continue
 			var key:=variant+":cargo:"+str(s)
-			if not mesh_cache.has(key):mesh_cache[key]=cargo_mesh(float(s),variant)
+			if not mesh_cache.has(key):
+				var category:="male" if variant.begins_with("male") else ("female_child" if variant.ends_with("child") else "female_adult")
+				mesh_cache[key]=_garment_mesh(category+":cargo:"+str(s),func():return cargo_mesh(float(s),variant))
 			var n:=attach_mesh(bone,rig,mesh_cache[key],garment_material(look.pants.darkened(.12),"cargo"),"ProfessionalCargoPocket")
 			n.set_meta("saved_pants_style",2)

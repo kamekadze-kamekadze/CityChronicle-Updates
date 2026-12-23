@@ -169,6 +169,39 @@ static func decode_catalog(key: Vector4i, data) -> Array[Vector2i]:
 	if cells[-1]!=Vector2i(key.z,key.w):return []
 	return cells
 
+# Build the exact runtime route record from the trusted RLE corpus in one
+# pass. The previous path expanded every cell, then scanned that array
+# again to rediscover segment boundaries already represented in the runs.
+# Preserve the actual directed cell array, float32 cumulative segment
+# lengths, rounding and the cache's reverse-path behavior.
+static func catalog_record(key: Vector4i, data: Variant) -> Dictionary:
+	if data == null:return {"valid":true,"record":{}}
+	if not data is Array or data.size()%3!=0:return {"valid":false,"record":{}}
+	var cell:=Vector2i(key.x,key.y)
+	var cells:Array[Vector2i]=[cell]
+	var corners:=PackedVector2Array([Vector2(cell)/4.0])
+	var lengths:=PackedFloat32Array([0.0])
+	var total:=0.0
+	var prior_direction:=Vector2i.ZERO
+	for i in range(0,data.size(),3):
+		var direction:=Vector2i(data[i],data[i+1])
+		var run_length:=int(data[i+2])
+		if direction==Vector2i.ZERO or maxi(absi(direction.x),absi(direction.y))!=1 or run_length<=0 or cells.size()+run_length>249885:return {"valid":false,"record":{}}
+		if i>0 and direction!=prior_direction:
+			var point:=Vector2(cell)/4.0
+			total+=corners[-1].distance_to(point)
+			corners.append(point);lengths.append(total)
+		for _j in run_length:
+			cell+=direction
+			cells.append(cell)
+		prior_direction=direction
+	if cell!=Vector2i(key.z,key.w):return {"valid":false,"record":{}}
+	if cells.size()>1:
+		var point:=Vector2(cell)/4.0
+		total+=corners[-1].distance_to(point)
+		corners.append(point);lengths.append(total)
+	return {"valid":true,"record":{"cells":cells,"corners":corners,"distance":total,"lengths":lengths}}
+
 func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
 	# Plans that map to the same walkable cells share the route. Walking is
 	# symmetric on this unweighted grid, so a known return path needs no A*.
@@ -180,18 +213,15 @@ func _route_cells(a: Vector2i, b: Vector2i) -> Dictionary:
 		var prior: Dictionary = cache[reverse]
 		result = reverse_route_record(prior)
 	else:
-		var cells: Array[Vector2i]
-		var use_catalog := catalog_matches and StaticCatalog.PATHS.has(key)
-		if use_catalog:
-			var encoded = StaticCatalog.PATHS[key]
-			cells = decode_catalog(key,encoded)
-			use_catalog = encoded == null or (not cells.is_empty() and cells[0]==a and cells[-1]==b)
-		if use_catalog:
-			catalog_hits += 1
+		var decoded:Dictionary={}
+		if catalog_matches and StaticCatalog.PATHS.has(key):decoded=catalog_record(key,StaticCatalog.PATHS[key])
+		if decoded.get("valid",false):
+			catalog_hits+=1
+			result=decoded.record
 		else:
-			cells = active_grid.get_id_path(a,b)
-			if catalog_capture_requested and (catalog_capture.size()<CATALOG_CAPTURE_LIMIT or catalog_capture.has(key)): catalog_capture[key] = cells
-		result = route_record(cells)
+			var cells:Array[Vector2i]=active_grid.get_id_path(a,b)
+			if catalog_capture_requested and (catalog_capture.size()<CATALOG_CAPTURE_LIMIT or catalog_capture.has(key)):catalog_capture[key]=cells
+			result=route_record(cells)
 	cache[key] = result
 	route_keys.append(key)
 	if route_keys.size() > CACHE_LIMIT: cache.erase(route_keys.pop_front())

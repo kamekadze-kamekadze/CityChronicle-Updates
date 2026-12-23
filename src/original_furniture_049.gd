@@ -35,13 +35,13 @@ static func apply_style_material(material:StandardMaterial3D,item:String,style:i
 		material.albedo_color=material.albedo_color.lerp(Color(Styles.FRAME[style]),.18)
 	elif name=="warm":
 		material.albedo_color=material.albedo_color.lerp(Color(Styles.LIGHT[style]),.45)
-static func install(stage:Node3D,item:String,footprint:Vector2,quality:Dictionary,style:=0)->Dictionary:
+static func install(stage:Node3D,item:String,footprint:Vector2,quality:Dictionary,style:=0,direct_quality:=true)->Dictionary:
 	if not HEIGHTS.has(item):return {}
 	var path:=ASSETS+String(ALIASES.get(item,item))+".glb"
 	var variant:=style>0 and style<=4 and item in PAID_GEOMETRY and not (item=="bed" and style==4)
 	if variant:path=ASSETS+"style%d_%s.glb"%[style,String(ALIASES.get(item,item))]
 	if not ResourceLoader.exists(path):return {}
-	var model:=Arch._instantiate("furniture_"+item,path)
+	var model:=Arch._instantiate("furniture_"+item,path,int(quality.texture_tier) if direct_quality else 2,int(quality.textures) if direct_quality else 0)
 	var source:=CityArt.bounds(CityArt.local_meshes(model))
 	if minf(source.size.x,minf(source.size.y,source.size.z))<.001:
 		model.free()
@@ -49,7 +49,7 @@ static func install(stage:Node3D,item:String,footprint:Vector2,quality:Dictionar
 	if item=="bed" and style==4:
 		var extra_path:=ASSETS+"style4_bed_canopy.glb"
 		if not ResourceLoader.exists(extra_path):model.free();return {}
-		var addon:=Arch._instantiate("furniture_bed_canopy",extra_path)
+		var addon:=Arch._instantiate("furniture_bed_canopy",extra_path,int(quality.texture_tier) if direct_quality else 2,int(quality.textures) if direct_quality else 0)
 		if CityArt.local_meshes(addon).is_empty():addon.free();model.free();return {}
 		model.add_child(addon)
 		# Preserve original base-bed fit and contact, but verify the complete
@@ -86,7 +86,7 @@ static func install(stage:Node3D,item:String,footprint:Vector2,quality:Dictionar
 		elif item=="bed":result.bed_surface=local.y
 		elif item=="shower":result.shower_tray=local.y
 		elif item in ["lamp","pendant"]:result.fixture_y=local.y
-	Arch.set_material_quality(model,int(quality.texture_tier),int(quality.textures))
+	if not direct_quality:Arch.set_material_quality(model,int(quality.texture_tier),int(quality.textures))
 	stage.add_child(model)
 	for mesh in meshes:
 		var t:Transform3D=mesh.transform
