@@ -1,0 +1,53 @@
+name: Graphics diagnostics (no release)
+on:
+  push:
+    branches: [graphics-diagnostics-0496]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-android:
+    if: github.ref == 'refs/heads/graphics-diagnostics-0496'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare exact build environment
+        run: |
+          set -eu
+          export XDG_DATA_HOME="$RUNNER_TEMP/lab-data"
+          bash tools/release_ci/install_sdk.sh
+          bash tools/release_ci/install_engine.sh "$RUNNER_TEMP/lab-godot" build
+      - name: Check sandbox, export release-template lab APK, audit resulting binary
+        run: |
+          set -eu
+          export XDG_DATA_HOME="$RUNNER_TEMP/lab-data" ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
+          export JAVA_HOME="$JAVA_HOME_21_X64" GODOT_BIN="$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64"
+          python3 tools/graphics_lab/test_stage.py
+          git fetch --no-tags --depth=1 origin f26bf72a1bbe7196fbb36dcb94c475a7cb58021f
+          git diff --exit-code f26bf72a1bbe7196fbb36dcb94c475a7cb58021f HEAD -- src ':!src/diagnostics' update.json update-v2.json .github/citychronicle-release-request.json .github/workflows/citychronicle-android-release.yml
+          bash tools/graphics_lab/build.sh "$RUNNER_TEMP/lab-output"
+      - name: Packed software rendering smoke (Mesa Vulkan, not POCO FPS)
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers
+          dir="$RUNNER_TEMP/lab-packed-smoke"
+          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-GraphicsDiagnostics.apk" "$dir"
+          export XDG_DATA_HOME="$RUNNER_TEMP/citychronicle-graphics-diagnostic"
+          for case in graphics_diag_contract graphics_diagnostic_report graphics_diag_fixture performance_reports_0484 performance_formats_0485; do
+            timeout 240 "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$dir" --script "$PWD/tests/$case.gd" -- --city-graphics-candidate-049
+          done
+          export LIBGL_ALWAYS_SOFTWARE=1
+          ICD="$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
+          test -n "$ICD"; export VK_DRIVER_FILES="$ICD" VK_ICD_FILENAMES="$ICD"
+          log="$RUNNER_TEMP/lab-packed-smoke.log"
+          timeout 420 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
+          grep -F 'GRAPHICS_DIAG Завершено' "$log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$log"; then exit 1; fi
+          test -n "$(find "$XDG_DATA_HOME" -type f -name 'CityChronicle-*.html' -size +0c -print -quit)"
+      # Deliberately do not upload APKs, release assets, manifests, or signing keys.

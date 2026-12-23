@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ORIGINAL_LANDSCAPE { &"north_lamps": 8, &"named": 2, &"garden_houses": 2, &"garden_pines": 6, &"trail_pines": 58, &"forest_pines": 1574, "north_pavement": 11, "north_road": 3, &"lilac_benches": 4, &"lilac_lamps": 2, "north_planters": 10, "south_planters": 10 }
+SKYLINE_BAKED_READY cells=12 batch=144 tris=434816
+SKYLINE_OPT far_cells=12 far_batches=144 far_triangles=434816
+PRESET 780/minimum population={ "registry": 176, "crowd_visible": 8, "professional": 8, "visible_ids": [97, 157, 60, 111, 18, 70, 12, 44], "active_poses": 8 } weather=Дождь clips=4
+PRESET 780/minimum_matched population={ "registry": 176, "crowd_visible": 8, "professional": 8, "visible_ids": [97, 157, 60, 111, 18, 70, 12, 44], "active_poses": 8 } weather=Дождь clips=4
+PRESET 780/ultra population={ "registry": 176, "crowd_visible": 24, "professional": 24, "visible_ids": [97, 157, 60, 111, 18, 70, 12, 44, 136, 47, 28, 54, 32, 81, 89, 8, 118, 105, 120, 124, 73, 10, 34, 72], "active_poses": 24 } weather=Дождь clips=19
+PRESET 780/extreme population={ "registry": 176, "crowd_visible": 24, "professional": 24, "visible_ids": [97, 157, 60, 111, 18, 70, 12, 44, 136, 47, 28, 54, 32, 81, 89, 8, 118, 105, 120, 124, 73, 10, 34, 72], "active_poses": 24 } weather=Дождь clips=19
+EFFECTS 780: { "render_scale_60pct": 1, "sun_shadows": 1, "local_shadows": 0, "local_lights": 0, "msaa": 1, "visibility_distance": 1, "mesh_lod": 1, "architecture_lod_detail": 323, "vegetation": 1306, "buildings": 25, "transport": 10, "npc_geometry": 27, "npc_animation_playback": 19, "normal_maps": 258, "roughness_maps": 213, "transparent_objects": 108, "window_emission": 0, "fog": 1, "glow": 0, "rain": 1 }
+PRESET 1320/minimum population={ "registry": 176, "crowd_visible": 2, "professional": 2, "visible_ids": [60, 161], "active_poses": 2 } weather=Ясно clips=2
+PRESET 1320/minimum_matched population={ "registry": 176, "crowd_visible": 2, "professional": 2, "visible_ids": [60, 161], "active_poses": 2 } weather=Ясно clips=2
+PRESET 1320/ultra population={ "registry": 176, "crowd_visible": 22, "professional": 22, "visible_ids": [60, 161, 126, 113, 150, 111, 49, 92, 99, 155, 75, 25, 133, 3, 15, 31, 121, 91, 55, 14, 46, 41], "active_poses": 22 } weather=Ясно clips=21
+PRESET 1320/extreme population={ "registry": 176, "crowd_visible": 22, "professional": 22, "visible_ids": [60, 161, 126, 113, 150, 111, 49, 92, 99, 155, 75, 25, 133, 3, 15, 31, 121, 91, 55, 14, 46, 41], "active_poses": 22 } weather=Ясно clips=21
+EFFECTS 1320: { "render_scale_60pct": 1, "sun_shadows": 0, "local_shadows": 0, "local_lights": 8, "msaa": 1, "visibility_distance": 1, "mesh_lod": 1, "architecture_lod_detail": 323, "vegetation": 1306, "buildings": 25, "transport": 10, "npc_geometry": 23, "npc_animation_playback": 21, "normal_maps": 247, "roughness_maps": 213, "transparent_objects": 103, "window_emission": 24, "fog": 1, "glow": 0, "rain": 0 }
+PASS real game production-asset fixture, both weather/time lanes, 176 host residents, reversible graphic interventions; no rendered performance measured
