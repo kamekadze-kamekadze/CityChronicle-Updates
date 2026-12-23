@@ -105,7 +105,8 @@ static func _load_prepared_hair(rig:Skeleton3D,lod:int,look:Dictionary)->Diction
 		if not ResourceLoader.exists(HAIR_PREPARED_PATH):return {}
 		prepared_hair_catalog=ResourceLoader.load(HAIR_PREPARED_PATH)
 	if prepared_hair_catalog==null or not prepared_hair_catalog.get("template") is Dictionary:return {}
-	var value:Dictionary=prepared_hair_catalog.get("template").get(key,{})
+	var value=prepared_hair_catalog.get("template").get(key,{})
+	if not value is Dictionary:return {}
 	var head:=rig.find_bone("Head")
 	if head<0 or not value.get("rest") is Transform3D or not rig.get_bone_global_rest(head).is_equal_approx(value.rest) or not value.get("meshes") is Array or value.meshes.is_empty():return {}
 	var packed:=_hair_pack(lod,look)
@@ -113,7 +114,7 @@ static func _load_prepared_hair(rig:Skeleton3D,lod:int,look:Dictionary)->Diction
 	var state:=packed.get_state()
 	var rows:Array[Dictionary]=[]
 	for row in value.meshes:
-		if not row is Dictionary or not row.get("skin") is Skin or not row.get("transform") is Transform3D:return {}
+		if not row is Dictionary or not row.get("skin") is Skin or not row.get("transform") is Transform3D or not row.transform.is_finite() or not row.get("name") is String or row.name.is_empty() or row.skin.get_bind_count()==0:return {}
 		var mesh:Mesh
 		for i in state.get_node_count():
 			if str(state.get_node_path(i))!=row.get("path",""):continue

@@ -148,6 +148,8 @@ static func attach_mesh(parent:BoneAttachment3D,rig:Skeleton3D,mesh:Mesh,materia
 	parent.add_child(n);return n
 const PREPARED_HEADWEAR_0496:="res://assets/city_original_049/characters/prepared_headwear_0496_"
 static var prepared_headwear:Dictionary={}
+static func _valid_prepared_mesh(value)->bool:
+	return value is Mesh and value.get_surface_count()>0
 static func _headwear(key:String,fallback:Callable):
 	var kind:="glasses" if key.ends_with(":glasses") else "hat_"+key.get_slice(":",3)
 	if not prepared_headwear.has(kind):
@@ -156,7 +158,9 @@ static func _headwear(key:String,fallback:Callable):
 	var resource=prepared_headwear.get(kind)
 	if resource!=null and resource.get("template") is Dictionary:
 		var result=resource.get("template").get(key)
-		if result is Mesh or result is Array:return result
+		if kind=="glasses":
+			if result is Array and result.size()==2 and _valid_prepared_mesh(result[0]) and _valid_prepared_mesh(result[1]):return result
+		elif _valid_prepared_mesh(result):return result
 	return fallback.call()
 
 static func attach(model:Node3D,rig:Skeleton3D,look:Dictionary,lod:int):
@@ -260,7 +264,7 @@ static func _garment_mesh(key:String,fallback:Callable)->Mesh:
 		prepared_garments=ResourceLoader.load(PREPARED_GARMENTS_0496)
 	if prepared_garments!=null and prepared_garments.get("template") is Dictionary:
 		var result=prepared_garments.get("template").get(key)
-		if result is Mesh:return result
+		if _valid_prepared_mesh(result):return result
 	return fallback.call()
 
 static func attach_clothing(model:Node3D,rig:Skeleton3D,look:Dictionary):
