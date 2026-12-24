@@ -66,11 +66,10 @@ def repair(apk):
 
 # Require code and both entry scenes rather than .uid names or dangling remaps.
 PACKED_REQUIRED = (
-    'diagnostics/graphics_diagnostic.tscn', 'diagnostics/graphics_diagnostic.gd',
-    'diagnostics/graphics_report.gd', 'diagnostics/optimizations/night_lights.gd',
-    'diagnostics/deep/night_probe.gd', 'diagnostics/deep/shadow_probe.gd',
+    'diagnostics/deep/live_matrix.tscn', 'diagnostics/deep/live_matrix.gd',
+    'crowd.gd','character_visual.gd','professional_character_049.gd','professional_details_049.gd','professional_clothing.gd','npc_rig_trace.gd','npc_rig_prefetch.gd',
     'diagnostics/deep/live_probe.gd', 'diagnostics/deep/live_probe.tscn',
-    'diagnostics/deep/internal_size_probe.gd',
+    'diagnostics/deep/internal_size_probe.gd','diagnostics/deep/cafe_probe.gd','diagnostics/deep/cafe_static_prefix.gd',
 )
 
 def require_candidates(names,read=lambda _:b""):
@@ -102,12 +101,12 @@ def verify(apk,bt,sha):
             align=[struct.unpack_from('<Q',d,off+i*size+48)[0] for i in range(count) if struct.unpack_from('<I',d,off+i*size)[0]==1]
             require(align and min(align)>=16384,"ELF alignment")
         p=z.read("assets/project.binary")
-        for val in ['city_graphics_diagnostic','city_graphics_049_candidate',NAMESPACE,SCENE]:
+        for val in ['city_graphics_diagnostic','city_graphics_049_candidate','city_live_stutter_lab',NAMESPACE,SCENE]:
             require(val.encode() in p,"missing packed project setting: "+val)
         require_candidates(names,z.read)
         ident=json.loads(z.read("assets/build_identity.json"))
-        require(ident['source_commit']==sha and ident['kind']=='offline-light-shadow-lab',"wrong source identity")
-        require(any(n.startswith('assets/diagnostics/graphics_diagnostic.tscn') for n in names),"packed lab main scene absent")
+        require(ident['source_commit']==sha and ident['kind']=='offline-live-stutter-lab',"wrong source identity")
+        require(any(n.startswith('assets/diagnostics/deep/live_matrix.tscn') for n in names),"packed lab main scene absent")
     with apk.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
     print(json.dumps(dict(package=PACKAGE,version=VERSION,code=84,source_commit=sha,bytes=apk.stat().st_size,sha256=digest,certificate_sha256=cert[0],abi="arm64-v8a",aligned_16k=True,production_certificate=False),indent=2))
 if __name__=="__main__":

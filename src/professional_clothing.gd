@@ -1,4 +1,5 @@
 extends RefCounted
+const RigTrace=preload("res://npc_rig_trace.gd")
 ## Original workwear trim geometry in the citizen's neutral Godot coordinates.
 ## Existing shirt/leg/shoe surfaces supply the fabric underneath the overlay.
 const OUTFITS := {
@@ -148,7 +149,7 @@ static func attach(model: Node3D, skeleton: Skeleton3D, role: String, lod: int):
 		if lab_cloth_material==null:
 			lab_cloth_material=cloth_material.duplicate() as StandardMaterial3D
 			lab_cloth_material.normal_enabled=true
-			lab_cloth_material.normal_texture=load("res://benchmark/character482_assets/normal_weave.png")
+			lab_cloth_material.normal_texture=RigTrace.load_exact("res://benchmark/character482_assets/normal_weave.png")
 			lab_cloth_material.normal_scale=.24
 		mesh.material_override=lab_cloth_material
 	else:mesh.material_override=cloth_material

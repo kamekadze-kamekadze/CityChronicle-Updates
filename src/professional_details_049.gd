@@ -1,4 +1,5 @@
 extends RefCounted
+const RigTrace=preload("res://npc_rig_trace.gd")
 ## Saved headwear/face options for the original 48-bone character.
 ## Real bevelled rim/lens geometry and shaped cloth panels, head-rigid,
 ## cached per anatomical base, not primitive stand-ins.
@@ -137,7 +138,7 @@ static func hat_material(style:int,tint:Color)->StandardMaterial3D:
 		if material_cache.size()>=TINT_LIMIT:material_cache.erase(material_cache.keys().front())
 		var m:=StandardMaterial3D.new()
 		m.albedo_color=tint;m.roughness=.85
-		m.normal_enabled=true;m.normal_texture=load("res://benchmark/character482_assets/normal_weave.png");m.normal_scale=.21
+		m.normal_enabled=true;m.normal_texture=RigTrace.load_exact("res://benchmark/character482_assets/normal_weave.png");m.normal_scale=.21
 		m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		material_cache[key]=m
 	return material_cache[key]
@@ -154,7 +155,7 @@ static func _headwear(key:String,fallback:Callable):
 	var kind:="glasses" if key.ends_with(":glasses") else "hat_"+key.get_slice(":",3)
 	if not prepared_headwear.has(kind):
 		var path:=PREPARED_HEADWEAR_0496+kind+".res"
-		if ResourceLoader.exists(path):prepared_headwear[kind]=ResourceLoader.load(path)
+		if ResourceLoader.exists(path):prepared_headwear[kind]=RigTrace.load_exact(path)
 	var resource=prepared_headwear.get(kind)
 	if resource!=null and resource.get("template") is Dictionary:
 		var result=resource.get("template").get(key)
@@ -261,7 +262,7 @@ const PREPARED_GARMENTS_0496:="res://assets/city_original_049/characters/prepare
 static var prepared_garments:Resource
 static func _garment_mesh(key:String,fallback:Callable)->Mesh:
 	if prepared_garments==null and ResourceLoader.exists(PREPARED_GARMENTS_0496):
-		prepared_garments=ResourceLoader.load(PREPARED_GARMENTS_0496)
+		prepared_garments=RigTrace.load_exact(PREPARED_GARMENTS_0496)
 	if prepared_garments!=null and prepared_garments.get("template") is Dictionary:
 		var result=prepared_garments.get("template").get(key)
 		if _valid_prepared_mesh(result):return result

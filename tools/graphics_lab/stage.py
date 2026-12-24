@@ -2,11 +2,11 @@
 import json, os, re, sys
 from pathlib import Path
 
-PACKAGE = "org.citychronicle.firstday.lightshadowlab"
-LABEL = "CityChronicle Light & Shadow Lab"
-SCENE = "res://diagnostics/graphics_diagnostic.tscn"
-NAMESPACE = "CityChronicleLightShadowLab"
-VERSION = "0.4.9.6-light-shadow-lab"
+PACKAGE = "org.citychronicle.firstday.livestutterlab"
+LABEL = "CityChronicle Live Stutter Lab"
+SCENE = "res://diagnostics/deep/live_matrix.tscn"
+NAMESPACE = "CityChronicleLiveStutterLab"
+VERSION = "0.4.9.6-live-stutter-lab"
 
 def replace_once(value, old, new):
     if value.count(old) != 1: raise ValueError("Expected exactly one baseline setting: " + old)
@@ -28,8 +28,8 @@ def stage(dst, commit):
     preset = dst/"export_presets.cfg"
     data = preset.read_text().split('[preset.1]',1)[0]
     for old,new in [
-        ('name="Android"', 'name="Light Shadow Lab"'),
-        ('custom_features="city_graphics_049_candidate"', 'custom_features="city_graphics_049_candidate,city_graphics_diagnostic"'),
+        ('name="Android"', 'name="Live Stutter Lab"'),
+        ('custom_features="city_graphics_049_candidate"', 'custom_features="city_graphics_049_candidate,city_graphics_diagnostic,city_live_stutter_lab"'),
         ('version/name="0.4.9.6"', f'version/name="{VERSION}"'),
         ('package/unique_name="org.citychronicle.firstday"', f'package/unique_name="{PACKAGE}"\npackage/name="{LABEL}"'),
         ('permissions/internet=true','permissions/internet=false'),
@@ -48,6 +48,6 @@ def stage(dst, commit):
         source=replace_once(source,signature+'\n',signature+'\n\tif OS.has_feature("city_graphics_diagnostic"): return\n')
     updater.write_text(source)
     store=dst/'perf/android_report_storage.gd'
-    store.write_text(replace_once(store.read_text(),'Download/CityChronicle/Reports/','Download/CityChronicle/LightShadowLab/'))
-    (dst/"build_identity.json").write_text(json.dumps(dict(source_commit=commit, ci_run=os.environ.get("GITHUB_RUN_ID", "local"), version=VERSION, version_code=84, kind="offline-light-shadow-lab")))
+    store.write_text(replace_once(store.read_text(),'Download/CityChronicle/Reports/','Download/CityChronicle/LiveStutterLab/'))
+    (dst/"build_identity.json").write_text(json.dumps(dict(source_commit=commit, ci_run=os.environ.get("GITHUB_RUN_ID", "local"), version=VERSION, version_code=84, kind="offline-live-stutter-lab")))
 if __name__ == '__main__': stage(Path(sys.argv[1]),sys.argv[2])

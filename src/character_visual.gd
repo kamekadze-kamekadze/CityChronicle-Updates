@@ -3,6 +3,7 @@ extends Node3D
 const AnimationPacing = preload("res://npc_animation_pacing_0491.gd")
 var animation_pacing := AnimationPacing.new()
 var remote_animation_lod := false
+const RigTrace=preload("res://npc_rig_trace.gd")
 const Appearance = preload("res://character_appearance.gd")
 const Workwear = preload("res://professional_clothing.gd")
 const InteractionPose = preload("res://character_pose.gd")
@@ -77,7 +78,7 @@ func stride_ratio(speed: float, running: bool) -> float:
 static func scene_for(index: int) -> PackedScene:
 	if index < 0 or index >= PATHS.size(): return null
 	if not scenes.has(index):
-		scenes[index] = (load(PATHS[index]) as PackedScene) if ResourceLoader.exists(PATHS[index], "PackedScene") else null
+		scenes[index] = (RigTrace.load_exact(PATHS[index]) as PackedScene) if ResourceLoader.exists(PATHS[index], "PackedScene") else null
 	return scenes[index] as PackedScene
 
 static func tint(base: Material, color: Color, source_name: String) -> StandardMaterial3D:
@@ -249,7 +250,9 @@ func refresh_now(allow_hidden := false):
 		if instance:
 			if instance is Node3D:
 				model = instance
+				var stage:=RigTrace.start()
 				add_child(model)
+				RigTrace.end(&"rig_scene_attach",stage)
 				var players := model.find_children("*", "AnimationPlayer", true, false)
 				if not players.is_empty(): animation = players[0] as AnimationPlayer
 				if not animation or not animation.has_animation("idle") or model.find_children("*", "Skeleton3D", true, false).is_empty() or model.find_children("*", "MeshInstance3D", true, false).is_empty():
@@ -259,7 +262,10 @@ func refresh_now(allow_hidden := false):
 					professional_active = false
 				else:
 					animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+					stage=RigTrace.start()
 					interaction.bind(model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D)
+					RigTrace.end(&"skeleton_bind",stage)
+					stage=RigTrace.start()
 					if not professional_active:
 						paint(model, shadows > 0 and lod < 2)
 						personalize_head()
@@ -269,6 +275,7 @@ func refresh_now(allow_hidden := false):
 						Details049.attach_clothing(model,interaction.rig,look)
 						if Workwear.OUTFITS.has(str(look.get("uniform",""))):
 							Workwear.attach(model,interaction.rig,str(look.uniform),lod)
+					RigTrace.end(&"clothing_details",stage)
 					if old_phase >= 0.0 and animation.has_animation(old_clip):
 						_play(old_clip, old_ratio, old_phase, 0.0)
 			else: instance.free()

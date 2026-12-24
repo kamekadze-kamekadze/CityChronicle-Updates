@@ -26,15 +26,15 @@ export/android/android_sdk_path = "$sdk"
 CONFIG
 run_logged(){ local file="$1"; shift; if ! timeout 900 "$@" >"$out/$file" 2>&1; then tail -80 "$out/$file"; return 1; fi; if grep -Ei 'SCRIPT ERROR|Parse Error|Compilation failed|^ERROR:' "$out/$file"; then return 1; fi; }
 run_logged import.log "$godot" --headless --editor --path "$proj" --import
-run_logged export.log "$godot" --headless --path "$proj" --export-release 'Light Shadow Lab' "$tmp/unsigned.apk"
+run_logged export.log "$godot" --headless --path "$proj" --export-release 'Live Stutter Lab' "$tmp/unsigned.apk"
 python3 "$tool/apk.py" repair "$tmp/unsigned.apk"
 "$bt/zipalign" -f -P 16 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
 # Fresh per-build lab identity; private key never leaves disposable build dir.
 openssl rand -hex 32 > "$tmp/pass"
-"$java/bin/keytool" -genkeypair -keystore "$tmp/lab.p12" -storetype PKCS12 -storepass:file "$tmp/pass" -alias lab -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=CityChronicle Offline Light Shadow Lab'
-apk="$tmp/CityChronicle-LightShadowLab.apk"
+"$java/bin/keytool" -genkeypair -keystore "$tmp/lab.p12" -storetype PKCS12 -storepass:file "$tmp/pass" -alias lab -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=CityChronicle Offline Live Stutter Lab'
+apk="$tmp/CityChronicle-LiveStutterLab.apk"
 "$bt/apksigner" sign --ks "$tmp/lab.p12" --ks-pass "file:$tmp/pass" --out "$apk" "$tmp/aligned.apk"
 python3 "$tool/apk.py" verify "$apk" --build-tools "$bt" --commit "$commit" > "$tmp/verification.json"
 cat "$tmp/verification.json"
 cp "$tmp/verification.json" "$out/verification.json"
-cp "$apk" "$out/CityChronicle-LightShadowLab.apk"
+cp "$apk" "$out/CityChronicle-LiveStutterLab.apk"

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared approved lab assets. This is an internal integration candidate only;
 ## no public switch until all existing appearances, roles and crowd lanes pass.
+const RigTrace=preload("res://npc_rig_trace.gd")
 const FULL := "res://benchmark/character483_assets/arianna_483.glb"
 const LOD := "res://benchmark/character483_assets/arianna_483_lod.glb"
 const MOTION := "res://assets/characters/arianna_483_motion.res"
@@ -36,11 +37,11 @@ static func supports(look: Dictionary) -> bool:
 static func _motion_for(look:Dictionary={}) -> AnimationLibrary:
 	var key:=variant_key(look)
 	if key=="female_young":
-		if motion==null and ResourceLoader.exists(MOTION,"AnimationLibrary"):motion=load(MOTION) as AnimationLibrary
+		if motion==null and ResourceLoader.exists(MOTION,"AnimationLibrary"):motion=RigTrace.load_exact(MOTION) as AnimationLibrary
 		return motion
 	if not variant_motions.has(key):
 		var path:=VARIANTS+key+"/motion.res"
-		variant_motions[key]=load(path) as AnimationLibrary if ResourceLoader.exists(path,"AnimationLibrary") else null
+		variant_motions[key]=RigTrace.load_exact(path) as AnimationLibrary if ResourceLoader.exists(path,"AnimationLibrary") else null
 	return variant_motions[key] as AnimationLibrary
 
 static func motion_ready(look:Dictionary={}) -> bool:
@@ -55,20 +56,20 @@ static func _resource(lod:int,look:Dictionary={}) -> PackedScene:
 	var path:String=FULL if lod==0 else LOD
 	if key!="female_young":path=VARIANTS+key+("/arianna_483.glb" if lod==0 else "/arianna_483_lod.glb")
 	if not models.has(path):
-		models[path]=load(path) as PackedScene if ResourceLoader.exists(path,"PackedScene") else null
+		models[path]=RigTrace.load_exact(path) as PackedScene if ResourceLoader.exists(path,"PackedScene") else null
 	return models[path] as PackedScene
 
 static func atlas(name:String)->Texture2D:
 	if not atlas_textures.has(name):
 		var path:=VARIANTS+name+".png"
-		atlas_textures[name]=load(path) as Texture2D if ResourceLoader.exists(path,"Texture2D") else null
+		atlas_textures[name]=RigTrace.load_exact(path) as Texture2D if ResourceLoader.exists(path,"Texture2D") else null
 	return atlas_textures[name] as Texture2D
 
 static func _hair_pack(lod:int,look:Dictionary)->PackedScene:
 	var style:=int(look.get("hair_shape",0))
 	if style==0 or int(look.get("hat",0))!=0:return null
 	var path:=VARIANTS+variant_key(look)+"/hair_"+str(style)+("/arianna_483.glb" if lod==0 else "/arianna_483_lod.glb")
-	if not models.has(path):models[path]=load(path) as PackedScene if ResourceLoader.exists(path,"PackedScene") else null
+	if not models.has(path):models[path]=RigTrace.load_exact(path) as PackedScene if ResourceLoader.exists(path,"PackedScene") else null
 	return models[path] as PackedScene
 
 static func _is_hair(mesh:MeshInstance3D)->bool:
@@ -103,7 +104,7 @@ static func _load_prepared_hair(rig:Skeleton3D,lod:int,look:Dictionary)->Diction
 	var key:=variant_key(look)+"_"+str(look.hair_shape)+"_"+str(0 if lod==0 else 1)
 	if prepared_hair_catalog==null:
 		if not ResourceLoader.exists(HAIR_PREPARED_PATH):return {}
-		prepared_hair_catalog=ResourceLoader.load(HAIR_PREPARED_PATH)
+		prepared_hair_catalog=RigTrace.load_exact(HAIR_PREPARED_PATH)
 	if prepared_hair_catalog==null or not prepared_hair_catalog.get("template") is Dictionary:return {}
 	var value=prepared_hair_catalog.get("template").get(key,{})
 	if not value is Dictionary:return {}
@@ -328,13 +329,22 @@ static func create(lod: int, look: Dictionary, shadowed: bool, packed_far:=false
 	var resource := _resource(lod,look)
 	var library:=_motion_for(look)
 	if resource == null: return null
+	var stage:=RigTrace.start()
 	var model := resource.instantiate() as Node3D
+	RigTrace.end(&"instantiate",stage)
 	if model == null: return null
+	stage=RigTrace.start()
 	var rig_nodes := model.find_children("*","Skeleton3D",true,false)
 	if rig_nodes.size()!=1: model.free();return null
 	var rig := rig_nodes[0] as Skeleton3D
+	RigTrace.end(&"skeleton_discovery",stage)
+	stage=RigTrace.start()
 	if not replace_hair(model,rig,lod,look):model.free();return null
+	RigTrace.end(&"hair",stage)
+	stage=RigTrace.start()
 	shape_footwear(model,rig,look)
+	RigTrace.end(&"footwear",stage)
+	stage=RigTrace.start()
 	# The library was generated against the full model. Check every track
 	# path before allowing either LOD to animate with that shared library.
 	var validation_key := "%d/%d" % [resource.get_instance_id(),library.get_instance_id()]
@@ -354,8 +364,13 @@ static func create(lod: int, look: Dictionary, shadowed: bool, packed_far:=false
 	if player.add_animation_library("",library)!=OK:
 		model.free();return null
 	player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	RigTrace.end(&"animation_validation_setup",stage)
+	stage=RigTrace.start()
 	paint(model,look,shadowed)
+	RigTrace.end(&"materials",stage)
+	stage=RigTrace.start()
 	if packed_far and lod==2 and not shadowed:PackedCrowd.pack(model,rig,variant_key(look),int(look.get("top_shape",0))==1 and str(look.get("uniform","")).is_empty())
+	RigTrace.end(&"pack_far",stage)
 	model.set_meta("professional_049_candidate",true)
 	model.set_meta("professional_049_variant",variant_key(look))
 	return model

@@ -186,6 +186,20 @@ var create_budget := 2
 const CREATE_SLICE_USEC := 4500
 var create_spent_usec := 0
 var deferred_due_to_cost := 0
+const RigTrace=preload("res://npc_rig_trace.gd")
+const RigPrefetch=preload("res://npc_rig_prefetch.gd")
+var rig_trace
+var rig_prefetch
+func _notification(what):
+	if what==NOTIFICATION_PREDELETE and rig_prefetch:rig_prefetch.drain()
+func configure_live_probe(candidate:bool):
+	if rig_prefetch:rig_prefetch.drain()
+	rig_trace=RigTrace.new()
+	rig_prefetch=RigPrefetch.new() if candidate else null
+func snapshot_live_probe()->Dictionary:
+	var data:Dictionary=rig_trace.snapshot() if rig_trace else {}
+	data.prefetch=rig_prefetch.stats() if rig_prefetch else {}
+	return data
 
 func _available_creation()->bool:
 	return create_budget>0 and create_spent_usec<CREATE_SLICE_USEC
@@ -218,11 +232,13 @@ func _new_visual_item(game,look:Dictionary,hidden:=false)->Dictionary:
 	if hidden:
 		actor.hide()
 		actor.process_mode=Node.PROCESS_MODE_DISABLED
+	var attach_t:=RigTrace.start()
 	game.add_child(actor)
 	var visual:=CharacterVisual.new()
 	visual.setup(look,game.graphics_settings)
 	visual.externally_managed=game.original_street_049.enabled()
 	actor.add_child(visual)
+	RigTrace.end(&"actor_setup_attach",attach_t)
 	return {"actor":actor,"visual":visual,"outfit":look.outfit,"uniform":look.get("uniform",""),"profile":look.get("profile",[])}
 
 func _prewarm(game,_focus:Vector3)->void:
@@ -236,16 +252,23 @@ func _prewarm(game,_focus:Vector3)->void:
 		if retained.size()>=RETAIN_LIMIT:break
 		var outfit:=int(fashion[id+8]) if id+8<fashion.size() else 0
 		var look:=citizen_look(game,id,outfit)
-		if not CharacterVisual.Professional049.supports(look) or not CharacterVisual.Professional049.motion_ready(look):continue
+		if rig_trace:rig_trace.begin("prewarm",id,false)
+		if not CharacterVisual.Professional049.supports(look) or not CharacterVisual.Professional049.motion_ready(look):
+			if rig_trace:rig_trace.finish()
+			continue
 		var key:=str([look.get("profile",[]),outfit,look.get("uniform","")])
-		if prewarm_failed.get(id,"")==key:continue
+		if prewarm_failed.get(id,"")==key:
+			if rig_trace:rig_trace.finish()
+			continue
 		var cost:=_creation_start()
 		var started:=Telemetry.span_start()
 		var item:=_new_visual_item(game,look,true)
 		item.actor.position=position(entry[1],age)
 		item.actor.set_meta("professional_far_049",true)
 		item.visual.override_level=2
+		var rt:=RigTrace.start()
 		item.visual.refresh_now(true)
+		RigTrace.end(&"refresh_now",rt)
 		if item.visual.professional_active and item.visual.has_modern_model():
 			item.prewarmed=true
 			item.expires=age+PREWARM_SECONDS
@@ -256,6 +279,7 @@ func _prewarm(game,_focus:Vector3)->void:
 			_discard(item)
 		Telemetry.span_end(&"npc_visual_create",started)
 		_creation_done(cost)
+		if rig_trace:rig_trace.finish()
 
 
 func _discard(item: Dictionary) -> void:
@@ -296,23 +320,34 @@ func citizen_look(game, id: int, outfit: int) -> Dictionary:
 	return current
 
 func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, speed: float, look: Dictionary, phase: float, far_professional:=false) -> bool:
-	if not CharacterVisual.scene_for(1): return false
+	var guard_miss:bool=rig_trace!=null and not CharacterVisual.scenes.has(1)
+	if guard_miss:rig_trace.begin("compatibility_resource_guard",id,false)
+	var fallback_scene:=CharacterVisual.scene_for(1)
+	if guard_miss:rig_trace.finish()
+	if not fallback_scene:return false
 	var item: Dictionary = modern.get(id, {})
+	var from_retained:=false
+	var had_item:=not item.is_empty() or retained.has(id)
 	if item.is_empty() and retained.has(id):
 		item = retained[id]
 		retained.erase(id)
 		if item.outfit == look.outfit and item.uniform == look.get("uniform", "") and item.get("profile",[]) == look.get("profile",[]):
+			from_retained=true
 			item.actor.process_mode = Node.PROCESS_MODE_INHERIT
 			if item.get("prewarmed",false):
 				prewarm_hits+=1
 				item.erase("prewarmed")
 			modern[id] = item
+			if rig_trace:
+				rig_trace.begin("retained_reactivated",id,true)
+				rig_trace.finish()
 		else:
 			_discard(item)
 			item = {}
 	var created_at := 0
 	var cost_at := 0
 	var created_new:=false
+	var previous_item:Dictionary={}
 	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
 		if not _available_creation() and not item.is_empty() and game.original_street_049.enabled():
 			# Keep existing professional instance during a queued wardrobe
@@ -320,7 +355,8 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 			professional_upgrade_pending+=1
 		else:
 			if not item.is_empty():
-				_discard(item)
+				if rig_prefetch and item.visual.professional_active:previous_item=item
+				else:_discard(item)
 				modern.erase(id)
 			if not _available_creation():
 				if create_budget>0:deferred_due_to_cost+=1
@@ -328,6 +364,7 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 			cost_at = _creation_start()
 			created_at = Telemetry.span_start()
 			created_new=true
+			if rig_trace:rig_trace.begin("appearance_change" if had_item else "new_instance",id,false)
 			item = _new_visual_item(game,look)
 			modern[id] = item
 	item.actor.position = pos
@@ -366,20 +403,33 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 		var needs_refresh:bool=item.visual.lod!=target_level or item.visual.graphics_key!=str(shadow) or item.visual.model==null or item.visual.packed_requested!=requested_pack
 		if needs_refresh:
 			if created_new or _available_creation():
-				if not created_new:cost_at=_creation_start()
+				if not created_new:
+					cost_at=_creation_start()
+					created_at=Telemetry.span_start()
+					if rig_trace:rig_trace.begin("retained_refresh" if from_retained else "existing_refresh",id,from_retained)
 				var before_id:int=item.visual.model.get_instance_id() if is_instance_valid(item.visual.model) else 0
 				item.visual.override_level=target_level
+				var rt:=RigTrace.start()
 				item.visual.refresh_now()
+				RigTrace.end(&"refresh_now",rt)
 				if is_instance_valid(item.visual.model) and item.visual.model.get_instance_id()!=before_id:professional_rebuilds+=1
 			else:
 				professional_upgrade_pending+=1
 				if create_budget>0:deferred_due_to_cost+=1
 	elif item.visual.lod<0:item.visual.refresh_now()
 
+	if not previous_item.is_empty():
+		if item.visual.has_modern_model():_discard(previous_item)
+		else:
+			_discard(item)
+			item=previous_item
+			item.actor.position=pos;item.actor.rotation.y=yaw
+			modern[id]=item
 	if game.original_street_049.enabled() and item.visual.has_modern_model() and item.visual.professional_active:
 		professional_visible+=1
 	Telemetry.span_end(&"npc_visual_create", created_at)
 	_creation_done(cost_at)
+	if rig_trace and (created_new or cost_at>0):rig_trace.finish()
 	return item.visual.has_modern_model()
 
 ## The light batch keeps the same rest mesh as the rig. Collapse import skin
@@ -648,6 +698,7 @@ func tick(game, dt, focus):
 			var citizen_id: int = id + 8
 			var role := R.work_uniform(citizen_id, R.status(game.me, citizen_id, world_minute))
 			if not role.is_empty(): uniforms[id] = role
+	if rig_prefetch and not rig_prefetch.pending.is_empty():rig_prefetch.poll()
 	age += dt
 	if talking >= 0: delays[talking] = delays.get(talking, 0.0) + dt
 	pose_delay -= dt
@@ -670,12 +721,22 @@ func tick(game, dt, focus):
 		prewarm_candidates.clear()
 		var should_prewarm:bool=authoritative and prewarm_requested() and game.original_street_049.enabled()
 		var center = Vector3(focus.x, 0, focus.z)
+		var predicted_id:=-1
+		var closest_prediction:=INF
 		for c in live_entries if authoritative else circuits:
 			if not authoritative and known.has(c[4]) and known[c[4]] == null: continue
 			if not authoritative and not known.has(c[4]) and night and not c[5] and c[4] != talking: continue
 			var dist = center.distance_squared_to(position(c, age))
 			if dist < 625: nearby.append([dist, c])
 			elif should_prewarm and dist<PREWARM_RADIUS_SQ:prewarm_candidates.append([dist,c])
+			elif rig_prefetch and should_prewarm and age>2.0 and dist>=PREWARM_RADIUS_SQ and dist<45.0*45.0 and dist<closest_prediction and not rig_prefetch.covered.has(c[4]) and not game.cottages.resting.has(c[4]+8):
+				predicted_id=c[4];closest_prediction=dist
+		# Predict only outside the original prewarm radius; never delay a visible actor.
+		if predicted_id>=0:
+			var outfit:=int(fashion[predicted_id+8]) if predicted_id+8<fashion.size() else 0
+			var predicted:=citizen_look(game,predicted_id,outfit)
+			if CharacterVisual.Professional049.supports(predicted):
+				if rig_prefetch.ready(predicted):rig_prefetch.covered[predicted_id]=true
 		nearby.sort_custom(closer)
 		if should_prewarm:
 			prewarm_candidates.sort_custom(closer)
