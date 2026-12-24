@@ -42,6 +42,7 @@ public static class LabBuild {
     Contract.Require(a.n==10&&Math.Abs(a.fps-1000/55.0)<1e-8 && a.p95==100 && a.p99==100 && a.low1==10 && a.over50==5 && a.over100==0,"metric self-test failed");
     var v=Enumerable.Repeat(10d,99).Concat(new double[]{100,200});var b=Metrics.Of(v);Contract.Require(Math.Abs(b.low1-1000/150.0)<1e-8,"worst ceil(1%) failed");
  }
+ public static void PrepareReviewedAndroid(){SelfTest();VerifyStage();AndroidSettings();AssetDatabase.SaveAssets();Debug.Log("Android settings prepared; restart editor for active Linear profile");}
  static void AndroidSettings(){
     PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,Contract.Package);
     PlayerSettings.companyName="CityChronicleLab";PlayerSettings.productName="CityChronicle 050 Unity Lab";PlayerSettings.bundleVersion="0.5.0-lab";
@@ -73,7 +74,7 @@ public static class LabBuild {
     SelfTest();Contract.Require(EditorUserBuildSettings.activeBuildTarget==BuildTarget.Android,"launch with -buildTarget Android");
     string revision=Environment.GetEnvironmentVariable("CITY050_LAB_REVISION");
     Contract.Require(revision!=null && System.Text.RegularExpressions.Regex.IsMatch(revision,"^[0-9a-f]{40}$"),"missing exact checked-out revision");
-    var stage=VerifyStage();var bindings=Load<TextAsset>("bindings.json");var b=JsonUtility.FromJson<Bindings>(bindings.text);Contract.Require(stage.traceSha256==b.traceSha256,"stage/trace identity differs");
+    var stage=VerifyStage();Contract.Require(QualitySettings.activeColorSpace==ColorSpace.Linear,"restart Editor after PrepareReviewedAndroid");var bindings=Load<TextAsset>("bindings.json");var b=JsonUtility.FromJson<Bindings>(bindings.text);Contract.Require(stage.traceSha256==b.traceSha256,"stage/trace identity differs");
     Contract.Require(b.schema=="city050-unity-bindings-v1"&&b.sourceCommit==Contract.Control && b.scope=="render-only"&&b.handedness=="mirrorX","unreviewed bindings");
     Verify(b.headerPath,b.headerSha256);Verify(b.rigsPath,b.rigsSha256);Verify(b.mappingReview,b.mappingReviewSha256);
     var review=JsonUtility.FromJson<Review>(Load<TextAsset>(b.mappingReview).text);

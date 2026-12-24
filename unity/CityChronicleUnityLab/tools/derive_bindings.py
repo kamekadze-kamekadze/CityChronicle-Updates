@@ -5,11 +5,11 @@ from gate import CONTROL, need, header, raw_map, structural
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def derive(root):
-    info=json.loads((root/"header.json").read_text());header(info)
+    info=json.loads((root/"header.json").read_text(encoding="utf-8"));header(info)
     need(info.get("geometryExportRequested") is True,"capture does not include geometry")
-    rigs={r["id"]:r for r in json.loads((root/"rigs.json").read_text())}
+    rigs={r["id"]:r for r in json.loads((root/"rigs.json").read_text(encoding="utf-8"))}
     req={"horizon":"horizon","cafe":"cafe"}; actor={};used={};placements={}
-    for line in (root/"frames.jsonl").open():
+    for line in (root/"frames.jsonl").open(encoding="utf-8"):
         f=json.loads(line);placements["horizon"]=f["horizonWorld"]
         if f["cafeVisible"]:placements["cafe"]=f["cafeWorld"]
         for a in f["actors"]:
@@ -22,7 +22,7 @@ def derive(root):
                 k=c["binding"];req[k]="cell";placements.setdefault(k,c["world"]);used.setdefault(k,set()).update(p["indexPath"] for p in c["shells"])
     assets=[];work=[];unused=[]
     for p in sorted((root/"geometry").glob("*.json")):
-        s=json.loads(p.read_text());k=s["rootId"]
+        s=json.loads(p.read_text(encoding="utf-8"));k=s["rootId"]
         need(s["sourceCommit"]==CONTROL and s["control"]=="stream" and (root/s["glb"]).is_file() and sha(root/s["glb"])==s["sha256"],"geometry receipt mismatch "+k)
         if k not in req:
             unused.append(dict(id=k,sidecar=p.relative_to(root).as_posix(),sidecarSha256=sha(p),reason="captured by source but never referenced by selected frames"));continue
@@ -35,7 +35,7 @@ def derive(root):
         assets.append(a)
         if s.get("adapterRequirements"):work.append({"id":k,"requirements":s["adapterRequirements"]})
     need(set(req)=={o["id"] for o in assets},"incomplete captured geometry: "+str(set(req)-{o["id"] for o in assets}))
-    structural(json.loads((root/"geometry-validation.json").read_text()),set(req)|{item["id"] for item in unused})
+    structural(json.loads((root/"geometry-validation.json").read_text(encoding="utf-8")),set(req)|{item["id"] for item in unused})
     return dict(unreferencedReceipts=unused,geometryValidationSha256=sha(root/"geometry-validation.json"),schema="city050-unity-bindings-v1",sourceCommit=CONTROL,scope="render-only",handedness="mirrorX",tracePath="frames.jsonl",traceSha256=sha(root/"frames.jsonl"),
          headerPath="header.json",headerSha256=sha(root/"header.json"),rigsPath="rigs.json",rigsSha256=sha(root/"rigs.json"),
          dependencies=[dict(path="geometry-validation.json",sha256=sha(root/"geometry-validation.json"))],skyPath="",volumePath="",mappingReview="",mappingReviewSha256="",objects=assets),work

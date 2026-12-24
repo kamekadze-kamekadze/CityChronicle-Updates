@@ -53,27 +53,27 @@ def structural(report,expected):
 def inputs(root):
     mf=root/"bindings.json"
     need(mf.is_file(),"missing reviewed bindings.json; cannot build a substitute district")
-    b=json.loads(mf.read_text()); need(b["schema"]=="city050-unity-bindings-v1" and b["sourceCommit"]==CONTROL,"invalid binding identity")
+    b=json.loads(mf.read_text(encoding="utf-8")); need(b["schema"]=="city050-unity-bindings-v1" and b["sourceCommit"]==CONTROL,"invalid binding identity")
     need(b["handedness"]=="mirrorX" and b["scope"]=="render-only","wrong coordinate space or scope")
     # Review evidence identifies source -> Unity translations (not a claim of visual/hardware parity).
     paths={}
     def add(path,sha):
         f=checked_file(root,path,sha); need(path not in paths or paths[path]==sha,"conflicting hashes");paths[path]=sha;return f
     trace=add(b["tracePath"],b["traceSha256"])
-    h=json.loads(add(b["headerPath"],b["headerSha256"]).read_text()); header(h)
-    rigs={r["id"]:r for r in json.loads(add(b["rigsPath"],b["rigsSha256"]).read_text())}
+    h=json.loads(add(b["headerPath"],b["headerSha256"]).read_text(encoding="utf-8")); header(h)
+    rigs={r["id"]:r for r in json.loads(add(b["rigsPath"],b["rigsSha256"]).read_text(encoding="utf-8"))}
     need(h.get("logicalResidents")==100 and h.get("performanceMeasurement") is False,"wrong capture scope/resident fixture")
     need(h.get("geometryExportRequested") is True,"capture must include matching geometry")
     assets={a["id"]:a for a in b["objects"]};need(len(assets)==len(b["objects"])>0,"missing/duplicate geometry")
     unused=b["unreferencedReceipts"];unique(unused,"id");not_drawn={r["id"] for r in unused}
     need(not (not_drawn & set(assets)),"ambiguous unused/input binding")
     for r in unused:
-        rec=json.loads(add(r["sidecar"],r["sidecarSha256"]).read_text());need(rec["rootId"]==r["id"] and rec["sourceCommit"]==CONTROL and bool(r["reason"]),"invalid extra source receipt");add(rec["glb"],rec["sha256"])
-    structural(json.loads(add("geometry-validation.json",b["geometryValidationSha256"]).read_text()),set(assets)|not_drawn)
+        rec=json.loads(add(r["sidecar"],r["sidecarSha256"]).read_text(encoding="utf-8"));need(rec["rootId"]==r["id"] and rec["sourceCommit"]==CONTROL and bool(r["reason"]),"invalid extra source receipt");add(rec["glb"],rec["sha256"])
+    structural(json.loads(add("geometry-validation.json",b["geometryValidationSha256"]).read_text(encoding="utf-8")),set(assets)|not_drawn)
     required_adapters=set()
     for a in assets.values():
         need(a["path"].endswith((".glb",".prefab")),"expected imported GLB or reviewed prefab")
-        add(a["path"],a["sha256"]); sc=json.loads(add(a["sidecar"],a["sidecarSha256"]).read_text())
+        add(a["path"],a["sha256"]); sc=json.loads(add(a["sidecar"],a["sidecarSha256"]).read_text(encoding="utf-8"))
         need(sc["schema"]=="citychronicle.geometry/1" and sc["sourceCommit"]==CONTROL and sc["control"]=="stream" and sc["rootId"]==a["id"],"mismatched source geometry receipt")
         add(sc["glb"],sc["sha256"])
         need("meshStreams" in sc,"missing Godot LOD and shadow-stream receipt")
@@ -87,7 +87,7 @@ def inputs(root):
         matrix(a["placement"])
     need({"horizon","cafe","actor","vehicle","cell"}.issubset({a["role"] for a in assets.values()}),"incomplete geometry coverage")
     for dep in b["dependencies"]: add(dep["path"],dep["sha256"])
-    review=json.loads(add(b["mappingReview"],b["mappingReviewSha256"]).read_text())
+    review=json.loads(add(b["mappingReview"],b["mappingReviewSha256"]).read_text(encoding="utf-8"))
     for k in ("materials","water","lights","labels","lod","rigs","sky","colorManagement","projection","geometry"):
         need(isinstance(review.get(k),str) and len(review[k].strip())>10 and not review[k].lower().startswith(("todo","pending","missing")),f"missing reviewed {k} mapping")
     for adapter in required_adapters:
@@ -95,7 +95,7 @@ def inputs(root):
         need(receipt.get("path") in paths and paths[receipt["path"]]==receipt.get("sha256"),"missing reviewed adapter evidence "+adapter)
     need(review.get("unresolved")==[],"unresolved parity objects; refusing build")
     seen=set(); prev=None; keys=set();first_visibility=False;counts={}
-    for line in trace.open():
+    for line in trace.open(encoding="utf-8"):
         f=json.loads(line)
         need(math.isclose(f["t"],f["tick"]/60,abs_tol=0.000002),"simulation time mismatch")
         need(sum(bool(a["inFrustum"]) for a in f["actors"] if a["id"]!="player")==f["visibleNPC"],"visible actor count mismatch")
@@ -134,7 +134,7 @@ def make_stage_receipt(dst,bindings,files):
             with (dst/rel).open("rb") as f:expected=hashlib.file_digest(f,"sha256").hexdigest()
         else:checked_file(dst,rel,expected)
         staged.append(dict(path=rel,sha256=expected))
-    need(json.loads((dst/"bindings.json").read_text())==bindings,"staged bindings changed")
+    need(json.loads((dst/"bindings.json").read_text(encoding="utf-8"))==bindings,"staged bindings changed")
     with (dst/"bindings.json").open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
     staged.append(dict(path="bindings.json",sha256=digest))
     receipt=dict(schema="city050-reviewed-stage-v1",sourceCommit=CONTROL,traceSha256=bindings["traceSha256"],files=staged)
