@@ -1,0 +1,356 @@
+{
+  "environment": "Godot 4.7.2 headless Linux; standalone actual landmark PackedScene load/instantiate and exact original material override repeated; not rendering or Adreno FPS",
+  "note": "Stock reported dummy renderer null material errors; retained-material run clean. The uncached test is a stress isolation, not full route benchmark.",
+  "source": "1dca25ba04f1ad779884b6ca50159c66bf482f33",
+  "runs": {
+    "stock": {
+      "data": {
+        "candidate": false,
+        "runs": [
+          {
+            "cache": 0,
+            "decorate_us": 211349,
+            "detail": 0,
+            "instantiate_us": 219,
+            "iteration": 0,
+            "load_us": 24687,
+            "materials_us": 209996,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 1882,
+            "reused": 0,
+            "surfaces": 6
+          },
+          {
+            "cache": 0,
+            "decorate_us": 109682,
+            "detail": 0,
+            "instantiate_us": 357,
+            "iteration": 0,
+            "load_us": 13902,
+            "materials_us": 108192,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 3519,
+            "reused": 0,
+            "surfaces": 12
+          },
+          {
+            "cache": 0,
+            "decorate_us": 98744,
+            "detail": 1,
+            "instantiate_us": 627,
+            "iteration": 1,
+            "load_us": 15785,
+            "materials_us": 97292,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 1847,
+            "reused": 0,
+            "surfaces": 5
+          },
+          {
+            "cache": 0,
+            "decorate_us": 160748,
+            "detail": 1,
+            "instantiate_us": 394,
+            "iteration": 1,
+            "load_us": 11574,
+            "materials_us": 157284,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 2020,
+            "reused": 0,
+            "surfaces": 10
+          },
+          {
+            "cache": 0,
+            "decorate_us": 182499,
+            "detail": 0,
+            "instantiate_us": 127,
+            "iteration": 2,
+            "load_us": 15383,
+            "materials_us": 181009,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 1188,
+            "reused": 0,
+            "surfaces": 6
+          },
+          {
+            "cache": 0,
+            "decorate_us": 158274,
+            "detail": 0,
+            "instantiate_us": 454,
+            "iteration": 2,
+            "load_us": 12967,
+            "materials_us": 156414,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 2204,
+            "reused": 0,
+            "surfaces": 12
+          },
+          {
+            "cache": 0,
+            "decorate_us": 112603,
+            "detail": 1,
+            "instantiate_us": 139,
+            "iteration": 3,
+            "load_us": 19711,
+            "materials_us": 109880,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 4557,
+            "reused": 0,
+            "surfaces": 5
+          },
+          {
+            "cache": 0,
+            "decorate_us": 145155,
+            "detail": 1,
+            "instantiate_us": 198,
+            "iteration": 3,
+            "load_us": 19431,
+            "materials_us": 143590,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 1823,
+            "reused": 0,
+            "surfaces": 10
+          },
+          {
+            "cache": 0,
+            "decorate_us": 134126,
+            "detail": 0,
+            "instantiate_us": 138,
+            "iteration": 4,
+            "load_us": 17762,
+            "materials_us": 132924,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 1033,
+            "reused": 0,
+            "surfaces": 6
+          },
+          {
+            "cache": 0,
+            "decorate_us": 100777,
+            "detail": 0,
+            "instantiate_us": 168,
+            "iteration": 4,
+            "load_us": 13720,
+            "materials_us": 99745,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 3293,
+            "reused": 0,
+            "surfaces": 12
+          },
+          {
+            "cache": 0,
+            "decorate_us": 124969,
+            "detail": 1,
+            "instantiate_us": 191,
+            "iteration": 5,
+            "load_us": 14620,
+            "materials_us": 123344,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 1817,
+            "reused": 0,
+            "surfaces": 5
+          },
+          {
+            "cache": 0,
+            "decorate_us": 110273,
+            "detail": 1,
+            "instantiate_us": 173,
+            "iteration": 5,
+            "load_us": 14538,
+            "materials_us": 108706,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 1646,
+            "reused": 0,
+            "surfaces": 10
+          }
+        ]
+      },
+      "engine_errors": [
+        "ERROR: Parameter \"material\" is null.",
+        "ERROR: Parameter \"material\" is null.",
+        "ERROR: Parameter \"material\" is null.",
+        "ERROR: Parameter \"material\" is null.",
+        "ERROR: Parameter \"material\" is null.",
+        "ERROR: Parameter \"material\" is null."
+      ],
+      "repeated_median_us": {
+        "load_us": 15001.5,
+        "instantiate_us": 182.0,
+        "decorate_us": 129547.5,
+        "materials_us": 128134.0,
+        "release_us": 1835.0
+      }
+    },
+    "hold": {
+      "data": {
+        "candidate": true,
+        "runs": [
+          {
+            "cache": 6,
+            "decorate_us": 175410,
+            "detail": 0,
+            "instantiate_us": 246,
+            "iteration": 0,
+            "load_us": 22275,
+            "materials_us": 174338,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 218,
+            "reused": 0,
+            "surfaces": 6
+          },
+          {
+            "cache": 16,
+            "decorate_us": 56939,
+            "detail": 0,
+            "instantiate_us": 191,
+            "iteration": 0,
+            "load_us": 9841,
+            "materials_us": 56651,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 280,
+            "reused": 2,
+            "surfaces": 12
+          },
+          {
+            "cache": 16,
+            "decorate_us": 122,
+            "detail": 1,
+            "instantiate_us": 128,
+            "iteration": 1,
+            "load_us": 14114,
+            "materials_us": 10,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 32,
+            "reused": 7,
+            "surfaces": 5
+          },
+          {
+            "cache": 16,
+            "decorate_us": 281,
+            "detail": 1,
+            "instantiate_us": 266,
+            "iteration": 1,
+            "load_us": 10560,
+            "materials_us": 17,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 76,
+            "reused": 17,
+            "surfaces": 10
+          },
+          {
+            "cache": 16,
+            "decorate_us": 91,
+            "detail": 0,
+            "instantiate_us": 136,
+            "iteration": 2,
+            "load_us": 13743,
+            "materials_us": 12,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 151,
+            "reused": 23,
+            "surfaces": 6
+          },
+          {
+            "cache": 16,
+            "decorate_us": 156,
+            "detail": 0,
+            "instantiate_us": 173,
+            "iteration": 2,
+            "load_us": 15524,
+            "materials_us": 17,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 517,
+            "reused": 35,
+            "surfaces": 12
+          },
+          {
+            "cache": 16,
+            "decorate_us": 128,
+            "detail": 1,
+            "instantiate_us": 205,
+            "iteration": 3,
+            "load_us": 16708,
+            "materials_us": 9,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 33,
+            "reused": 40,
+            "surfaces": 5
+          },
+          {
+            "cache": 16,
+            "decorate_us": 177,
+            "detail": 1,
+            "instantiate_us": 153,
+            "iteration": 3,
+            "load_us": 8296,
+            "materials_us": 11,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 60,
+            "reused": 50,
+            "surfaces": 10
+          },
+          {
+            "cache": 16,
+            "decorate_us": 112,
+            "detail": 0,
+            "instantiate_us": 165,
+            "iteration": 4,
+            "load_us": 17600,
+            "materials_us": 11,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 85,
+            "reused": 56,
+            "surfaces": 6
+          },
+          {
+            "cache": 16,
+            "decorate_us": 131,
+            "detail": 0,
+            "instantiate_us": 230,
+            "iteration": 4,
+            "load_us": 9839,
+            "materials_us": 16,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 126,
+            "reused": 68,
+            "surfaces": 12
+          },
+          {
+            "cache": 16,
+            "decorate_us": 169,
+            "detail": 1,
+            "instantiate_us": 208,
+            "iteration": 5,
+            "load_us": 16462,
+            "materials_us": 10,
+            "path": "res://assets/city_original_049/residential_4.glb",
+            "release_us": 156,
+            "reused": 73,
+            "surfaces": 5
+          },
+          {
+            "cache": 16,
+            "decorate_us": 246,
+            "detail": 1,
+            "instantiate_us": 252,
+            "iteration": 5,
+            "load_us": 9597,
+            "materials_us": 16,
+            "path": "res://benchmark/architecture483_assets/cafe.glb",
+            "release_us": 66,
+            "reused": 83,
+            "surfaces": 10
+          }
+        ]
+      },
+      "engine_errors": [],
+      "repeated_median_us": {
+        "load_us": 13928.5,
+        "instantiate_us": 189.0,
+        "decorate_us": 143.5,
+        "materials_us": 11.5,
+        "release_us": 80.5
+      }
+    }
+  }
+}

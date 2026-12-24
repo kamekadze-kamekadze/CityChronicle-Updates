@@ -67,7 +67,7 @@ def repair(apk):
 # Require code and both entry scenes rather than .uid names or dangling remaps.
 PACKED_REQUIRED = (
     'new_city_050/district.tscn', 'new_city_050/district.gd', 'new_city_050/district_report.gd', 'new_city_050/internal_size_probe.gd',
-    'new_city_050/world_stream.gd','new_city_050/population.gd','new_city_050/transport.gd','new_city_050/cafe_interior.gd',
+    'new_city_050/world_stream.gd','new_city_050/population.gd','new_city_050/transport.gd','new_city_050/cafe_interior.gd','new_city_050/district_art.gd','new_city_050/district_play.gd','new_city_050/population_resources.gd',
     'perf/performance_monitor.gd','perf/android_report_storage.gd',
 )
 def require_candidates(names,read=lambda _:b""):
@@ -105,6 +105,7 @@ def verify(apk,bt,sha):
         ident=json.loads(z.read("assets/build_identity.json"))
         require(ident['source_commit']==sha and ident['kind']=='offline-district050-refine',"wrong source identity")
         require(any(n.startswith('assets/new_city_050/district.tscn') for n in names),"packed lab main scene absent")
+        require(not any("park_shadow_tree_" in n or "experimental/" in n for n in names),"unaccepted shadow proxy packed")
     with apk.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
     print(json.dumps(dict(package=PACKAGE,version=VERSION,code=85,source_commit=sha,bytes=apk.stat().st_size,sha256=digest,certificate_sha256=cert[0],abi="arm64-v8a",aligned_16k=True,production_certificate=False),indent=2))
 if __name__=="__main__":

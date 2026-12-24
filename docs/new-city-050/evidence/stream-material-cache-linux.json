@@ -1,0 +1,511 @@
+{
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "base_stage": "1dca25ba04f1ad779884b6ca50159c66bf482f33",
+  "overlay_runtime_commit": "bf3df2d",
+  "environment": "Linux headless, imported assets, candidate only repeated with exact bounded material finish cache",
+  "replay": {
+    "candidate": true,
+    "errors": 0,
+    "loops": [
+      {
+        "end_linux_kib": {
+          "pss": 186579,
+          "rss": 187468
+        },
+        "events": {
+          "by_operation": {
+            "build": {
+              "count": 52,
+              "max_us": 93069,
+              "total_us": 276540
+            },
+            "eviction": {
+              "count": 28,
+              "max_us": 3813,
+              "total_us": 11449
+            },
+            "interior_enter": {
+              "count": 1,
+              "max_us": 14,
+              "total_us": 14
+            },
+            "interior_leave": {
+              "count": 1,
+              "max_us": 97,
+              "total_us": 97
+            },
+            "retier": {
+              "count": 33,
+              "max_us": 4499,
+              "total_us": 7524
+            },
+            "swap": {
+              "count": 17,
+              "max_us": 5902,
+              "total_us": 36298
+            }
+          },
+          "count": 132,
+          "max_us": 93069,
+          "p95_us": 5873,
+          "p99_us": 85717,
+          "per_cell": {
+            "0:0": {
+              "count": 3,
+              "max_us": 5873,
+              "total_us": 6155
+            },
+            "0:1": {
+              "count": 3,
+              "max_us": 152,
+              "total_us": 319
+            },
+            "0:2": {
+              "count": 3,
+              "max_us": 5596,
+              "total_us": 7054
+            },
+            "0:3": {
+              "count": 4,
+              "max_us": 3813,
+              "total_us": 8048
+            },
+            "0:4": {
+              "count": 2,
+              "max_us": 266,
+              "total_us": 348
+            },
+            "1:0": {
+              "count": 3,
+              "max_us": 402,
+              "total_us": 664
+            },
+            "1:1": {
+              "count": 7,
+              "max_us": 93069,
+              "total_us": 106621
+            },
+            "1:2": {
+              "count": 6,
+              "max_us": 2822,
+              "total_us": 5251
+            },
+            "1:3": {
+              "count": 5,
+              "max_us": 334,
+              "total_us": 1070
+            },
+            "1:4": {
+              "count": 4,
+              "max_us": 986,
+              "total_us": 1313
+            },
+            "2:0": {
+              "count": 5,
+              "max_us": 407,
+              "total_us": 1073
+            },
+            "2:1": {
+              "count": 5,
+              "max_us": 85717,
+              "total_us": 91400
+            },
+            "2:2": {
+              "count": 7,
+              "max_us": 5281,
+              "total_us": 13376
+            },
+            "2:3": {
+              "count": 5,
+              "max_us": 5203,
+              "total_us": 9770
+            },
+            "2:4": {
+              "count": 5,
+              "max_us": 1266,
+              "total_us": 2771
+            },
+            "3:0": {
+              "count": 3,
+              "max_us": 2825,
+              "total_us": 3456
+            },
+            "3:1": {
+              "count": 5,
+              "max_us": 9558,
+              "total_us": 9764
+            },
+            "3:2": {
+              "count": 4,
+              "max_us": 3132,
+              "total_us": 3881
+            },
+            "3:3": {
+              "count": 3,
+              "max_us": 3004,
+              "total_us": 4937
+            },
+            "3:4": {
+              "count": 3,
+              "max_us": 509,
+              "total_us": 718
+            },
+            "4:0": {
+              "count": 5,
+              "max_us": 847,
+              "total_us": 1562
+            },
+            "4:1": {
+              "count": 5,
+              "max_us": 10007,
+              "total_us": 10517
+            },
+            "4:2": {
+              "count": 5,
+              "max_us": 5907,
+              "total_us": 16362
+            },
+            "4:3": {
+              "count": 5,
+              "max_us": 1992,
+              "total_us": 3549
+            },
+            "4:4": {
+              "count": 3,
+              "max_us": 610,
+              "total_us": 962
+            },
+            "5:0": {
+              "count": 6,
+              "max_us": 4237,
+              "total_us": 6046
+            },
+            "5:1": {
+              "count": 7,
+              "max_us": 5391,
+              "total_us": 10068
+            },
+            "5:2": {
+              "count": 5,
+              "max_us": 1287,
+              "total_us": 2403
+            },
+            "5:3": {
+              "count": 2,
+              "max_us": 290,
+              "total_us": 499
+            },
+            "5:4": {
+              "count": 2,
+              "max_us": 1716,
+              "total_us": 1854
+            }
+          },
+          "total_us": 331922
+        },
+        "loop": 0,
+        "sampled_peak_linux_kib": {
+          "pss": 186579,
+          "rss": 187468
+        },
+        "stats": {
+          "build_errors": 0,
+          "builds": 69,
+          "candidate": true,
+          "capacity": 26,
+          "evictions_including_lod_swaps": 45,
+          "far_landmarks_visible": 0,
+          "full": 5,
+          "horizon_loaded": true,
+          "interior": false,
+          "interior_lease_remaining_sec": 0.0,
+          "interior_lease_selection_count": 0,
+          "last_activation_us": 0,
+          "loaded": 24,
+          "max_activation_us": 93075,
+          "max_attach_us": 4157,
+          "max_build_us": 92989,
+          "max_retire_us": 3806,
+          "medium": 19,
+          "operation_events": 132,
+          "operation_events_dropped": 0,
+          "peak_loaded": 26,
+          "queued": 0,
+          "replans": 166,
+          "resource_preparation": {
+            "async_landmark_requests": 5,
+            "async_max_wall_us": 173424,
+            "errors": {},
+            "in_flight": 0,
+            "landmark_finish_cap": 32,
+            "landmark_finish_hits": 40,
+            "landmark_finishes": 16,
+            "park": {
+              "lifetime_batches": 478,
+              "lifetime_visual_instances": 2213,
+              "retiered": 33,
+              "spatial_8m": false
+            },
+            "resident_landmark_packs": 2
+          },
+          "retier_operations": 33,
+          "unloaded": 6,
+          "visible_cells": 24
+        }
+      },
+      {
+        "end_linux_kib": {
+          "pss": 198959,
+          "rss": 199848
+        },
+        "events": {
+          "by_operation": {
+            "build": {
+              "count": 31,
+              "max_us": 8662,
+              "total_us": 35819
+            },
+            "eviction": {
+              "count": 31,
+              "max_us": 2176,
+              "total_us": 8370
+            },
+            "interior_enter": {
+              "count": 1,
+              "max_us": 168,
+              "total_us": 168
+            },
+            "interior_leave": {
+              "count": 1,
+              "max_us": 189,
+              "total_us": 189
+            },
+            "retier": {
+              "count": 38,
+              "max_us": 3178,
+              "total_us": 7000
+            },
+            "swap": {
+              "count": 12,
+              "max_us": 4614,
+              "total_us": 20398
+            }
+          },
+          "count": 114,
+          "max_us": 8662,
+          "p95_us": 2893,
+          "p99_us": 5124,
+          "per_cell": {
+            "0:0": {
+              "count": 2,
+              "max_us": 243,
+              "total_us": 326
+            },
+            "0:1": {
+              "count": 2,
+              "max_us": 165,
+              "total_us": 179
+            },
+            "0:2": {
+              "count": 2,
+              "max_us": 815,
+              "total_us": 892
+            },
+            "0:3": {
+              "count": 4,
+              "max_us": 700,
+              "total_us": 1154
+            },
+            "0:4": {
+              "count": 2,
+              "max_us": 334,
+              "total_us": 433
+            },
+            "1:0": {
+              "count": 2,
+              "max_us": 290,
+              "total_us": 355
+            },
+            "1:1": {
+              "count": 6,
+              "max_us": 2710,
+              "total_us": 7671
+            },
+            "1:2": {
+              "count": 6,
+              "max_us": 4312,
+              "total_us": 6186
+            },
+            "1:3": {
+              "count": 4,
+              "max_us": 547,
+              "total_us": 1410
+            },
+            "1:4": {
+              "count": 4,
+              "max_us": 1070,
+              "total_us": 1860
+            },
+            "2:0": {
+              "count": 4,
+              "max_us": 365,
+              "total_us": 816
+            },
+            "2:1": {
+              "count": 4,
+              "max_us": 2176,
+              "total_us": 4251
+            },
+            "2:2": {
+              "count": 6,
+              "max_us": 8662,
+              "total_us": 10430
+            },
+            "2:3": {
+              "count": 4,
+              "max_us": 5124,
+              "total_us": 10722
+            },
+            "2:4": {
+              "count": 4,
+              "max_us": 746,
+              "total_us": 1160
+            },
+            "3:0": {
+              "count": 2,
+              "max_us": 1927,
+              "total_us": 2009
+            },
+            "3:1": {
+              "count": 4,
+              "max_us": 21,
+              "total_us": 62
+            },
+            "3:2": {
+              "count": 2,
+              "max_us": 1271,
+              "total_us": 1299
+            },
+            "3:3": {
+              "count": 2,
+              "max_us": 3178,
+              "total_us": 3216
+            },
+            "3:4": {
+              "count": 2,
+              "max_us": 354,
+              "total_us": 386
+            },
+            "4:0": {
+              "count": 4,
+              "max_us": 481,
+              "total_us": 1771
+            },
+            "4:1": {
+              "count": 4,
+              "max_us": 147,
+              "total_us": 200
+            },
+            "4:2": {
+              "count": 4,
+              "max_us": 572,
+              "total_us": 663
+            },
+            "4:3": {
+              "count": 4,
+              "max_us": 81,
+              "total_us": 199
+            },
+            "4:4": {
+              "count": 4,
+              "max_us": 939,
+              "total_us": 1958
+            },
+            "5:0": {
+              "count": 6,
+              "max_us": 1542,
+              "total_us": 2905
+            },
+            "5:1": {
+              "count": 8,
+              "max_us": 2893,
+              "total_us": 6799
+            },
+            "5:2": {
+              "count": 6,
+              "max_us": 460,
+              "total_us": 1268
+            },
+            "5:3": {
+              "count": 2,
+              "max_us": 461,
+              "total_us": 573
+            },
+            "5:4": {
+              "count": 2,
+              "max_us": 322,
+              "total_us": 434
+            }
+          },
+          "total_us": 71944
+        },
+        "loop": 1,
+        "sampled_peak_linux_kib": {
+          "pss": 198959,
+          "rss": 199848
+        },
+        "stats": {
+          "build_errors": 0,
+          "builds": 112,
+          "candidate": true,
+          "capacity": 26,
+          "evictions_including_lod_swaps": 88,
+          "far_landmarks_visible": 0,
+          "full": 5,
+          "horizon_loaded": true,
+          "interior": false,
+          "interior_lease_remaining_sec": 0.0,
+          "interior_lease_selection_count": 16,
+          "last_activation_us": 0,
+          "loaded": 24,
+          "max_activation_us": 93075,
+          "max_attach_us": 4157,
+          "max_build_us": 92989,
+          "max_retire_us": 3806,
+          "medium": 19,
+          "operation_events": 246,
+          "operation_events_dropped": 0,
+          "peak_loaded": 26,
+          "queued": 0,
+          "replans": 332,
+          "resource_preparation": {
+            "async_landmark_requests": 8,
+            "async_max_wall_us": 173424,
+            "errors": {},
+            "in_flight": 0,
+            "landmark_finish_cap": 32,
+            "landmark_finish_hits": 78,
+            "landmark_finishes": 16,
+            "park": {
+              "lifetime_batches": 730,
+              "lifetime_visual_instances": 3064,
+              "retiered": 71,
+              "spatial_8m": false
+            },
+            "resident_landmark_packs": 2
+          },
+          "retier_operations": 71,
+          "unloaded": 6,
+          "visible_cells": 24
+        }
+      }
+    ],
+    "route": "POCO F6 stock report: interval samples 130\u2013214s, positions & cafe visibility only; 1 Hz approximate replay, not physical Android"
+  },
+  "parity": {
+    "errors": 0,
+    "hits": 131,
+    "retained": 16
+  },
+  "engine_errors": []
+}

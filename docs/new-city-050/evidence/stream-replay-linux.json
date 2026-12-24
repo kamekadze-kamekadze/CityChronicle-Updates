@@ -1,0 +1,998 @@
+{
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "source_commit": "1dca25ba04f1ad779884b6ca50159c66bf482f33",
+  "environment": "Linux headless dummy-renderer, separate processes; not mobile Vulkan or game FPS",
+  "comparison_status": "Provisional: stock renderer emitted null mesh / RID diagnostics; both harness contracts passed, candidate log clean. No claim that tail spikes fixed.",
+  "runs": {
+    "stock": {
+      "data": {
+        "candidate": false,
+        "errors": 0,
+        "loops": [
+          {
+            "end_linux_kib": {
+              "pss": 186011,
+              "rss": 186900
+            },
+            "events": {
+              "by_operation": {
+                "build": {
+                  "count": 52,
+                  "max_us": 56261,
+                  "total_us": 328428
+                },
+                "eviction": {
+                  "count": 28,
+                  "max_us": 2286,
+                  "total_us": 7779
+                },
+                "interior_enter": {
+                  "count": 1,
+                  "max_us": 15,
+                  "total_us": 15
+                },
+                "interior_leave": {
+                  "count": 1,
+                  "max_us": 803,
+                  "total_us": 803
+                },
+                "swap": {
+                  "count": 50,
+                  "max_us": 3904,
+                  "total_us": 60352
+                }
+              },
+              "count": 132,
+              "max_us": 56261,
+              "p95_us": 11974,
+              "p99_us": 53224,
+              "per_cell": {
+                "0:0": {
+                  "count": 3,
+                  "max_us": 373,
+                  "total_us": 715
+                },
+                "0:1": {
+                  "count": 3,
+                  "max_us": 954,
+                  "total_us": 1111
+                },
+                "0:2": {
+                  "count": 3,
+                  "max_us": 1139,
+                  "total_us": 2058
+                },
+                "0:3": {
+                  "count": 4,
+                  "max_us": 449,
+                  "total_us": 859
+                },
+                "0:4": {
+                  "count": 2,
+                  "max_us": 157,
+                  "total_us": 255
+                },
+                "1:0": {
+                  "count": 3,
+                  "max_us": 415,
+                  "total_us": 829
+                },
+                "1:1": {
+                  "count": 7,
+                  "max_us": 53224,
+                  "total_us": 141824
+                },
+                "1:2": {
+                  "count": 6,
+                  "max_us": 9210,
+                  "total_us": 10447
+                },
+                "1:3": {
+                  "count": 5,
+                  "max_us": 1697,
+                  "total_us": 2609
+                },
+                "1:4": {
+                  "count": 4,
+                  "max_us": 462,
+                  "total_us": 931
+                },
+                "2:0": {
+                  "count": 5,
+                  "max_us": 572,
+                  "total_us": 1019
+                },
+                "2:1": {
+                  "count": 5,
+                  "max_us": 56261,
+                  "total_us": 113271
+                },
+                "2:2": {
+                  "count": 7,
+                  "max_us": 24021,
+                  "total_us": 33972
+                },
+                "2:3": {
+                  "count": 5,
+                  "max_us": 2513,
+                  "total_us": 8003
+                },
+                "2:4": {
+                  "count": 5,
+                  "max_us": 412,
+                  "total_us": 1351
+                },
+                "3:0": {
+                  "count": 3,
+                  "max_us": 1076,
+                  "total_us": 1378
+                },
+                "3:1": {
+                  "count": 5,
+                  "max_us": 11974,
+                  "total_us": 17191
+                },
+                "3:2": {
+                  "count": 4,
+                  "max_us": 1977,
+                  "total_us": 5534
+                },
+                "3:3": {
+                  "count": 3,
+                  "max_us": 1939,
+                  "total_us": 5280
+                },
+                "3:4": {
+                  "count": 3,
+                  "max_us": 790,
+                  "total_us": 1591
+                },
+                "4:0": {
+                  "count": 5,
+                  "max_us": 650,
+                  "total_us": 1458
+                },
+                "4:1": {
+                  "count": 5,
+                  "max_us": 4736,
+                  "total_us": 7175
+                },
+                "4:2": {
+                  "count": 5,
+                  "max_us": 2818,
+                  "total_us": 11795
+                },
+                "4:3": {
+                  "count": 5,
+                  "max_us": 3904,
+                  "total_us": 8408
+                },
+                "4:4": {
+                  "count": 3,
+                  "max_us": 344,
+                  "total_us": 942
+                },
+                "5:0": {
+                  "count": 6,
+                  "max_us": 454,
+                  "total_us": 1761
+                },
+                "5:1": {
+                  "count": 7,
+                  "max_us": 5416,
+                  "total_us": 11227
+                },
+                "5:2": {
+                  "count": 5,
+                  "max_us": 1514,
+                  "total_us": 2907
+                },
+                "5:3": {
+                  "count": 2,
+                  "max_us": 280,
+                  "total_us": 363
+                },
+                "5:4": {
+                  "count": 2,
+                  "max_us": 220,
+                  "total_us": 295
+                }
+              },
+              "total_us": 397377
+            },
+            "loop": 0,
+            "sampled_peak_linux_kib": {
+              "pss": 186011,
+              "rss": 186900
+            },
+            "stats": {
+              "build_errors": 0,
+              "builds": 102,
+              "candidate": false,
+              "capacity": 26,
+              "evictions_including_lod_swaps": 78,
+              "far_landmarks_visible": 0,
+              "full": 5,
+              "horizon_loaded": true,
+              "interior": false,
+              "interior_lease_remaining_sec": 0.0,
+              "interior_lease_selection_count": 0,
+              "last_activation_us": 0,
+              "loaded": 24,
+              "max_activation_us": 56269,
+              "max_attach_us": 187,
+              "max_build_us": 56164,
+              "max_retire_us": 2280,
+              "medium": 19,
+              "operation_events": 132,
+              "operation_events_dropped": 0,
+              "peak_loaded": 26,
+              "queued": 0,
+              "replans": 166,
+              "resource_preparation": {
+                "async_landmark_requests": 5,
+                "async_max_wall_us": 105260,
+                "errors": {},
+                "in_flight": 0,
+                "park": {
+                  "lifetime_batches": 679,
+                  "lifetime_visual_instances": 3174,
+                  "retiered": 0,
+                  "spatial_8m": false
+                },
+                "resident_landmark_packs": 2
+              },
+              "retier_operations": 0,
+              "unloaded": 6,
+              "visible_cells": 24
+            }
+          },
+          {
+            "end_linux_kib": {
+              "pss": 198415,
+              "rss": 199340
+            },
+            "events": {
+              "by_operation": {
+                "build": {
+                  "count": 44,
+                  "max_us": 60425,
+                  "total_us": 207161
+                },
+                "eviction": {
+                  "count": 44,
+                  "max_us": 1242,
+                  "total_us": 7004
+                },
+                "interior_enter": {
+                  "count": 1,
+                  "max_us": 1631,
+                  "total_us": 1631
+                },
+                "interior_leave": {
+                  "count": 1,
+                  "max_us": 251,
+                  "total_us": 251
+                },
+                "swap": {
+                  "count": 50,
+                  "max_us": 9006,
+                  "total_us": 92226
+                }
+              },
+              "count": 140,
+              "max_us": 60425,
+              "p95_us": 5185,
+              "p99_us": 56359,
+              "per_cell": {
+                "0:0": {
+                  "count": 4,
+                  "max_us": 480,
+                  "total_us": 929
+                },
+                "0:1": {
+                  "count": 4,
+                  "max_us": 1086,
+                  "total_us": 1734
+                },
+                "0:2": {
+                  "count": 4,
+                  "max_us": 3809,
+                  "total_us": 5266
+                },
+                "0:3": {
+                  "count": 4,
+                  "max_us": 1401,
+                  "total_us": 1989
+                },
+                "0:4": {
+                  "count": 2,
+                  "max_us": 943,
+                  "total_us": 1029
+                },
+                "1:0": {
+                  "count": 4,
+                  "max_us": 1628,
+                  "total_us": 3348
+                },
+                "1:1": {
+                  "count": 6,
+                  "max_us": 60425,
+                  "total_us": 130125
+                },
+                "1:2": {
+                  "count": 6,
+                  "max_us": 699,
+                  "total_us": 1934
+                },
+                "1:3": {
+                  "count": 4,
+                  "max_us": 576,
+                  "total_us": 1213
+                },
+                "1:4": {
+                  "count": 4,
+                  "max_us": 384,
+                  "total_us": 743
+                },
+                "2:0": {
+                  "count": 6,
+                  "max_us": 663,
+                  "total_us": 1260
+                },
+                "2:1": {
+                  "count": 4,
+                  "max_us": 41320,
+                  "total_us": 47473
+                },
+                "2:2": {
+                  "count": 6,
+                  "max_us": 3152,
+                  "total_us": 11169
+                },
+                "2:3": {
+                  "count": 4,
+                  "max_us": 2703,
+                  "total_us": 6325
+                },
+                "2:4": {
+                  "count": 6,
+                  "max_us": 1061,
+                  "total_us": 3268
+                },
+                "3:0": {
+                  "count": 4,
+                  "max_us": 304,
+                  "total_us": 665
+                },
+                "3:1": {
+                  "count": 6,
+                  "max_us": 5010,
+                  "total_us": 8825
+                },
+                "3:2": {
+                  "count": 2,
+                  "max_us": 2608,
+                  "total_us": 3795
+                },
+                "3:3": {
+                  "count": 2,
+                  "max_us": 4445,
+                  "total_us": 6079
+                },
+                "3:4": {
+                  "count": 4,
+                  "max_us": 750,
+                  "total_us": 1251
+                },
+                "4:0": {
+                  "count": 6,
+                  "max_us": 1384,
+                  "total_us": 2303
+                },
+                "4:1": {
+                  "count": 6,
+                  "max_us": 2768,
+                  "total_us": 5912
+                },
+                "4:2": {
+                  "count": 6,
+                  "max_us": 6782,
+                  "total_us": 23433
+                },
+                "4:3": {
+                  "count": 6,
+                  "max_us": 5185,
+                  "total_us": 12950
+                },
+                "4:4": {
+                  "count": 4,
+                  "max_us": 447,
+                  "total_us": 1221
+                },
+                "5:0": {
+                  "count": 6,
+                  "max_us": 520,
+                  "total_us": 1354
+                },
+                "5:1": {
+                  "count": 8,
+                  "max_us": 9006,
+                  "total_us": 16004
+                },
+                "5:2": {
+                  "count": 6,
+                  "max_us": 1457,
+                  "total_us": 3683
+                },
+                "5:3": {
+                  "count": 2,
+                  "max_us": 495,
+                  "total_us": 592
+                },
+                "5:4": {
+                  "count": 2,
+                  "max_us": 417,
+                  "total_us": 519
+                }
+              },
+              "total_us": 308273
+            },
+            "loop": 1,
+            "sampled_peak_linux_kib": {
+              "pss": 198447,
+              "rss": 199336
+            },
+            "stats": {
+              "build_errors": 0,
+              "builds": 196,
+              "candidate": false,
+              "capacity": 26,
+              "evictions_including_lod_swaps": 172,
+              "far_landmarks_visible": 0,
+              "full": 5,
+              "horizon_loaded": true,
+              "interior": false,
+              "interior_lease_remaining_sec": 0.0,
+              "interior_lease_selection_count": 0,
+              "last_activation_us": 0,
+              "loaded": 24,
+              "max_activation_us": 60434,
+              "max_attach_us": 1478,
+              "max_build_us": 60167,
+              "max_retire_us": 2280,
+              "medium": 19,
+              "operation_events": 272,
+              "operation_events_dropped": 0,
+              "peak_loaded": 26,
+              "queued": 0,
+              "replans": 332,
+              "resource_preparation": {
+                "async_landmark_requests": 8,
+                "async_max_wall_us": 105260,
+                "errors": {},
+                "in_flight": 0,
+                "park": {
+                  "lifetime_batches": 1249,
+                  "lifetime_visual_instances": 5697,
+                  "retiered": 0,
+                  "spatial_8m": false
+                },
+                "resident_landmark_packs": 2
+              },
+              "retier_operations": 0,
+              "unloaded": 6,
+              "visible_cells": 24
+            }
+          }
+        ],
+        "route": "POCO F6 stock report: interval samples 130\u2013214s, positions & cafe visibility only; 1 Hz approximate replay, not physical Android"
+      },
+      "engine_errors": [
+        "ERROR: Attempting to initialize the wrong RID",
+        "ERROR: Parameter \"mem\" is null.",
+        "ERROR: Parameter \"m\" is null.",
+        "ERROR: Parameter \"m\" is null.",
+        "ERROR: Parameter \"m\" is null.",
+        "ERROR: Parameter \"m\" is null.",
+        "ERROR: 1 RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit."
+      ]
+    },
+    "candidate": {
+      "data": {
+        "candidate": true,
+        "errors": 0,
+        "loops": [
+          {
+            "end_linux_kib": {
+              "pss": 185087,
+              "rss": 185976
+            },
+            "events": {
+              "by_operation": {
+                "build": {
+                  "count": 52,
+                  "max_us": 70257,
+                  "total_us": 294994
+                },
+                "eviction": {
+                  "count": 28,
+                  "max_us": 1566,
+                  "total_us": 5405
+                },
+                "interior_enter": {
+                  "count": 1,
+                  "max_us": 44,
+                  "total_us": 44
+                },
+                "interior_leave": {
+                  "count": 1,
+                  "max_us": 89,
+                  "total_us": 89
+                },
+                "retier": {
+                  "count": 33,
+                  "max_us": 306,
+                  "total_us": 1217
+                },
+                "swap": {
+                  "count": 17,
+                  "max_us": 7503,
+                  "total_us": 26493
+                }
+              },
+              "count": 132,
+              "max_us": 70257,
+              "p95_us": 6773,
+              "p99_us": 60229,
+              "per_cell": {
+                "0:0": {
+                  "count": 3,
+                  "max_us": 410,
+                  "total_us": 704
+                },
+                "0:1": {
+                  "count": 3,
+                  "max_us": 279,
+                  "total_us": 454
+                },
+                "0:2": {
+                  "count": 3,
+                  "max_us": 1063,
+                  "total_us": 2030
+                },
+                "0:3": {
+                  "count": 4,
+                  "max_us": 426,
+                  "total_us": 949
+                },
+                "0:4": {
+                  "count": 2,
+                  "max_us": 169,
+                  "total_us": 242
+                },
+                "1:0": {
+                  "count": 3,
+                  "max_us": 892,
+                  "total_us": 1217
+                },
+                "1:1": {
+                  "count": 7,
+                  "max_us": 70257,
+                  "total_us": 156798
+                },
+                "1:2": {
+                  "count": 6,
+                  "max_us": 4777,
+                  "total_us": 5440
+                },
+                "1:3": {
+                  "count": 5,
+                  "max_us": 826,
+                  "total_us": 1552
+                },
+                "1:4": {
+                  "count": 4,
+                  "max_us": 733,
+                  "total_us": 1080
+                },
+                "2:0": {
+                  "count": 5,
+                  "max_us": 216,
+                  "total_us": 640
+                },
+                "2:1": {
+                  "count": 5,
+                  "max_us": 60229,
+                  "total_us": 93575
+                },
+                "2:2": {
+                  "count": 7,
+                  "max_us": 3606,
+                  "total_us": 7337
+                },
+                "2:3": {
+                  "count": 5,
+                  "max_us": 1811,
+                  "total_us": 4051
+                },
+                "2:4": {
+                  "count": 5,
+                  "max_us": 646,
+                  "total_us": 1238
+                },
+                "3:0": {
+                  "count": 3,
+                  "max_us": 249,
+                  "total_us": 612
+                },
+                "3:1": {
+                  "count": 5,
+                  "max_us": 6458,
+                  "total_us": 6537
+                },
+                "3:2": {
+                  "count": 4,
+                  "max_us": 7503,
+                  "total_us": 8784
+                },
+                "3:3": {
+                  "count": 3,
+                  "max_us": 2734,
+                  "total_us": 4106
+                },
+                "3:4": {
+                  "count": 3,
+                  "max_us": 597,
+                  "total_us": 1114
+                },
+                "4:0": {
+                  "count": 5,
+                  "max_us": 1290,
+                  "total_us": 2135
+                },
+                "4:1": {
+                  "count": 5,
+                  "max_us": 3461,
+                  "total_us": 4211
+                },
+                "4:2": {
+                  "count": 5,
+                  "max_us": 3424,
+                  "total_us": 5691
+                },
+                "4:3": {
+                  "count": 5,
+                  "max_us": 1544,
+                  "total_us": 2887
+                },
+                "4:4": {
+                  "count": 3,
+                  "max_us": 318,
+                  "total_us": 582
+                },
+                "5:0": {
+                  "count": 6,
+                  "max_us": 319,
+                  "total_us": 1022
+                },
+                "5:1": {
+                  "count": 7,
+                  "max_us": 6773,
+                  "total_us": 10747
+                },
+                "5:2": {
+                  "count": 5,
+                  "max_us": 564,
+                  "total_us": 920
+                },
+                "5:3": {
+                  "count": 2,
+                  "max_us": 647,
+                  "total_us": 757
+                },
+                "5:4": {
+                  "count": 2,
+                  "max_us": 617,
+                  "total_us": 697
+                }
+              },
+              "total_us": 328242
+            },
+            "loop": 0,
+            "sampled_peak_linux_kib": {
+              "pss": 185051,
+              "rss": 185976
+            },
+            "stats": {
+              "build_errors": 0,
+              "builds": 69,
+              "candidate": true,
+              "capacity": 26,
+              "evictions_including_lod_swaps": 45,
+              "far_landmarks_visible": 0,
+              "full": 5,
+              "horizon_loaded": true,
+              "interior": false,
+              "interior_lease_remaining_sec": 0.0,
+              "interior_lease_selection_count": 0,
+              "last_activation_us": 0,
+              "loaded": 24,
+              "max_activation_us": 70264,
+              "max_attach_us": 4088,
+              "max_build_us": 70165,
+              "max_retire_us": 1563,
+              "medium": 19,
+              "operation_events": 132,
+              "operation_events_dropped": 0,
+              "peak_loaded": 26,
+              "queued": 0,
+              "replans": 166,
+              "resource_preparation": {
+                "async_landmark_requests": 5,
+                "async_max_wall_us": 35923,
+                "errors": {},
+                "in_flight": 0,
+                "park": {
+                  "lifetime_batches": 478,
+                  "lifetime_visual_instances": 2213,
+                  "retiered": 33,
+                  "spatial_8m": false
+                },
+                "resident_landmark_packs": 2
+              },
+              "retier_operations": 33,
+              "unloaded": 6,
+              "visible_cells": 24
+            }
+          },
+          {
+            "end_linux_kib": {
+              "pss": 197523,
+              "rss": 198412
+            },
+            "events": {
+              "by_operation": {
+                "build": {
+                  "count": 31,
+                  "max_us": 48825,
+                  "total_us": 155184
+                },
+                "eviction": {
+                  "count": 31,
+                  "max_us": 3200,
+                  "total_us": 9925
+                },
+                "interior_enter": {
+                  "count": 1,
+                  "max_us": 153,
+                  "total_us": 153
+                },
+                "interior_leave": {
+                  "count": 1,
+                  "max_us": 297,
+                  "total_us": 297
+                },
+                "retier": {
+                  "count": 38,
+                  "max_us": 113,
+                  "total_us": 1353
+                },
+                "swap": {
+                  "count": 12,
+                  "max_us": 19757,
+                  "total_us": 35886
+                }
+              },
+              "count": 114,
+              "max_us": 48825,
+              "p95_us": 3462,
+              "p99_us": 46482,
+              "per_cell": {
+                "0:0": {
+                  "count": 2,
+                  "max_us": 237,
+                  "total_us": 324
+                },
+                "0:1": {
+                  "count": 2,
+                  "max_us": 238,
+                  "total_us": 260
+                },
+                "0:2": {
+                  "count": 2,
+                  "max_us": 957,
+                  "total_us": 1099
+                },
+                "0:3": {
+                  "count": 4,
+                  "max_us": 403,
+                  "total_us": 1069
+                },
+                "0:4": {
+                  "count": 2,
+                  "max_us": 208,
+                  "total_us": 292
+                },
+                "1:0": {
+                  "count": 2,
+                  "max_us": 502,
+                  "total_us": 569
+                },
+                "1:1": {
+                  "count": 6,
+                  "max_us": 46482,
+                  "total_us": 94163
+                },
+                "1:2": {
+                  "count": 6,
+                  "max_us": 1166,
+                  "total_us": 2316
+                },
+                "1:3": {
+                  "count": 4,
+                  "max_us": 454,
+                  "total_us": 1056
+                },
+                "1:4": {
+                  "count": 4,
+                  "max_us": 1083,
+                  "total_us": 1906
+                },
+                "2:0": {
+                  "count": 4,
+                  "max_us": 438,
+                  "total_us": 771
+                },
+                "2:1": {
+                  "count": 4,
+                  "max_us": 48825,
+                  "total_us": 53179
+                },
+                "2:2": {
+                  "count": 6,
+                  "max_us": 2711,
+                  "total_us": 5104
+                },
+                "2:3": {
+                  "count": 4,
+                  "max_us": 19757,
+                  "total_us": 20919
+                },
+                "2:4": {
+                  "count": 4,
+                  "max_us": 411,
+                  "total_us": 1148
+                },
+                "3:0": {
+                  "count": 2,
+                  "max_us": 406,
+                  "total_us": 486
+                },
+                "3:1": {
+                  "count": 4,
+                  "max_us": 20,
+                  "total_us": 62
+                },
+                "3:2": {
+                  "count": 2,
+                  "max_us": 39,
+                  "total_us": 77
+                },
+                "3:3": {
+                  "count": 2,
+                  "max_us": 113,
+                  "total_us": 210
+                },
+                "3:4": {
+                  "count": 2,
+                  "max_us": 78,
+                  "total_us": 96
+                },
+                "4:0": {
+                  "count": 4,
+                  "max_us": 396,
+                  "total_us": 830
+                },
+                "4:1": {
+                  "count": 4,
+                  "max_us": 29,
+                  "total_us": 86
+                },
+                "4:2": {
+                  "count": 4,
+                  "max_us": 39,
+                  "total_us": 109
+                },
+                "4:3": {
+                  "count": 4,
+                  "max_us": 36,
+                  "total_us": 135
+                },
+                "4:4": {
+                  "count": 4,
+                  "max_us": 752,
+                  "total_us": 1232
+                },
+                "5:0": {
+                  "count": 6,
+                  "max_us": 3200,
+                  "total_us": 4732
+                },
+                "5:1": {
+                  "count": 8,
+                  "max_us": 3609,
+                  "total_us": 7708
+                },
+                "5:2": {
+                  "count": 6,
+                  "max_us": 828,
+                  "total_us": 1415
+                },
+                "5:3": {
+                  "count": 2,
+                  "max_us": 408,
+                  "total_us": 513
+                },
+                "5:4": {
+                  "count": 2,
+                  "max_us": 381,
+                  "total_us": 482
+                }
+              },
+              "total_us": 202798
+            },
+            "loop": 1,
+            "sampled_peak_linux_kib": {
+              "pss": 197523,
+              "rss": 198412
+            },
+            "stats": {
+              "build_errors": 0,
+              "builds": 112,
+              "candidate": true,
+              "capacity": 26,
+              "evictions_including_lod_swaps": 88,
+              "far_landmarks_visible": 0,
+              "full": 5,
+              "horizon_loaded": true,
+              "interior": false,
+              "interior_lease_remaining_sec": 0.0,
+              "interior_lease_selection_count": 16,
+              "last_activation_us": 0,
+              "loaded": 24,
+              "max_activation_us": 70264,
+              "max_attach_us": 4088,
+              "max_build_us": 70165,
+              "max_retire_us": 3193,
+              "medium": 19,
+              "operation_events": 246,
+              "operation_events_dropped": 0,
+              "peak_loaded": 26,
+              "queued": 0,
+              "replans": 332,
+              "resource_preparation": {
+                "async_landmark_requests": 8,
+                "async_max_wall_us": 59384,
+                "errors": {},
+                "in_flight": 0,
+                "park": {
+                  "lifetime_batches": 730,
+                  "lifetime_visual_instances": 3064,
+                  "retiered": 71,
+                  "spatial_8m": false
+                },
+                "resident_landmark_packs": 2
+              },
+              "retier_operations": 71,
+              "unloaded": 6,
+              "visible_cells": 24
+            }
+          }
+        ],
+        "route": "POCO F6 stock report: interval samples 130\u2013214s, positions & cafe visibility only; 1 Hz approximate replay, not physical Android"
+      },
+      "engine_errors": []
+    }
+  }
+}

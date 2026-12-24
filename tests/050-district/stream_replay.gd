@@ -25,6 +25,19 @@ func verify(s)->void:
 	if s.stats().interior:
 		for id in s._resident:
 			check(s._resident[id].node.visible==s._in_window_region(s._centers[id]),"same interior mask")
+func memory_kib()->Dictionary:
+	var output:={}
+	var file:=FileAccess.open("/proc/self/smaps_rollup",FileAccess.READ)
+	if file==null:return output
+	# proc pseudo-files do not have a conventional byte length.
+	for i in 80:
+		var line:=file.get_line()
+		for key in ["Pss","Rss"]:
+			if line.begins_with(key+":"):
+				var value:=line.get_slice(":",1).strip_edges().get_slice(" ",0)
+				output[key.to_lower()]=int(value)
+		if output.size()==2 or file.eof_reached():break
+	return output
 func report(events:Array)->Dictionary:
 	var times:Array[int]=[]
 	var by:={}
@@ -50,6 +63,7 @@ func run()->void:
 	var result:=[]
 	for loop in 2:
 		var events:=[]
+		var peak_memory:={}
 		var pos:=point(rows[0])
 		s.set_interior(rows[0].inside)
 		await quiesce(s,pos,0.)
@@ -69,10 +83,12 @@ func run()->void:
 				verify(s)
 				# Give the resource-loader thread time without waiting on it.
 				if s.stats().queued>0:await process_frame
+			var mem:=memory_kib()
+			for key in mem:peak_memory[key]=maxi(int(peak_memory.get(key,0)),int(mem[key]))
 		await quiesce(s,pos,0.)
 		events.append_array(s.drain_events())
 		verify(s)
-		result.append({"loop":loop,"events":report(events),"stats":s.stats()})
+		result.append({"loop":loop,"events":report(events),"stats":s.stats(),"sampled_peak_linux_kib":peak_memory,"end_linux_kib":memory_kib()})
 	s.set_interior(true)
 	for i in 300:
 		s.update_focus(Plan.CAFE,Vector3.ZERO,.1)

@@ -91,7 +91,7 @@ func _ready():
 func show_variant_selector():
 	status.text="Выберите сравнение · Extreme 100%"
 	selection=VBoxContainer.new();panel.add_child(selection)
-	for row in [["Оба кандидата (20 мин)","combined"],["Только стриминг","stream"],["Только парк (исходные тени)","park"],["Контроль (исходный)","stock"]]:
+	for row in [["Стриминг (проверить первым)","stream"],["Оба кандидата (эксперимент)","combined"],["Только парк (эксперимент)","park"],["Контроль (исходный)","stock"]]:
 		var b:=Button.new();b.text=row[0];selection.add_child(b);b.pressed.connect(choose_variant.bind(row[1]))
 
 func choose_variant(selected:String):

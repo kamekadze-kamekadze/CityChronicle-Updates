@@ -22,6 +22,27 @@ var _park_optimization:=false
 var _group_count:=0
 var _group_instances:=0
 var _retier_count:=0
+# Cold-path experiment: exact original immutable finishes for the two
+# landmark source resources only. No scene, mesh or Node references here.
+const LANDMARK_FINISH_CAP:=32
+var _landmark_finish_enabled:=false
+var _landmark_finishes:Dictionary={}
+var _landmark_finish_hits:=0
+func set_landmark_finish_reuse(enabled:bool)->void:
+	_landmark_finish_enabled=enabled
+	if not enabled:_landmark_finishes.clear()
+func _landmark_finish(base:StandardMaterial3D)->Material:
+	if not _landmark_finish_enabled:return _shared_finish(base)
+	var key:=base.get_instance_id()
+	if _landmark_finishes.has(key):
+		_landmark_finish_hits+=1
+		return _landmark_finishes[key].finish
+	var finish:=_shared_finish(base)
+	# Retain the base identity with the exact finish to avoid stale instance
+	# IDs or guessing equivalence between distinct imported materials.
+	if _landmark_finishes.size()<LANDMARK_FINISH_CAP:
+		_landmark_finishes[key]={"base":base,"finish":finish}
+	return finish
 func set_park_optimization(enabled:bool)->void:
 	_park_optimization=enabled
 func park_stats()->Dictionary:
@@ -86,7 +107,9 @@ func prepare_cell(id:String,detail:int)->bool:
 			_errors[path]="failed";_requests.erase(path);_request_starts.erase(path);push_error("District asynchronous load failed: "+path);return true
 
 func resource_stats()->Dictionary:
-	return {"async_landmark_requests":_request_count,"resident_landmark_packs":_packs.size(),"in_flight":_requests.size(),"async_max_wall_us":_async_max_us,"park":park_stats(),"errors":_errors.duplicate()}
+	return {"async_landmark_requests":_request_count,"resident_landmark_packs":_packs.size(),"in_flight":_requests.size(),"async_max_wall_us":_async_max_us,
+		"landmark_finishes":_landmark_finishes.size(),"landmark_finish_hits":_landmark_finish_hits,
+		"landmark_finish_cap":LANDMARK_FINISH_CAP,"park":park_stats(),"errors":_errors.duplicate()}
 
 
 func set_night(value:bool)->void:
@@ -258,7 +281,7 @@ func _landmark(path:String,at:Vector3,detail:int)->Node3D:
 		for i in mi.mesh.get_surface_count():
 			var src:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if src!=null and Arch.TEXTURED.has(src.resource_name):
-				mi.set_surface_override_material(i,_shared_finish(src))
+				mi.set_surface_override_material(i,_landmark_finish(src) if path in [APT,CAFE] else _shared_finish(src))
 	return result
 
 func _far_house(i:int)->Node3D:
@@ -361,8 +384,12 @@ func _flora_parts(key:String)->Array:
 
 func _make_batch(root:Node3D,key:String,part:Dictionary,items:Array[Transform3D],fine:bool)->MultiMeshInstance3D:
 	var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=part.mesh;batch.instance_count=items.size()
-	for i in items.size():batch.set_instance_transform(i,items[i]*part.local)
+	var authored:Array[Transform3D]=[]
+	for i in items.size():
+		var t:Transform3D=items[i]*part.local
+		batch.set_instance_transform(i,t);authored.append(t)
 	var n:=MultiMeshInstance3D.new();n.name=key;n.multimesh=batch
+	n.set_meta("flora_asset_050",key);n.set_meta("flora_transforms_050",authored)
 	if fine:n.set_meta("detail_only_050",true)
 	if key=="valley_pine":n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(n,true);return n

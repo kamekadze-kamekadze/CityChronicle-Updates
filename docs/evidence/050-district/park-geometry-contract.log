@@ -1,0 +1,3 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PARK_GEOMETRY {"failure_count":0,"failures":[],"frustum_model":{"spatial":{"note":"CPU bounding-box model not actual draw calls, LOD, or GPU timing","poses":60,"possible_batch_submissions":10792,"possible_full_color_triangle_submissions":10068492},"stock":{"note":"CPU bounding-box model not actual draw calls, LOD, or GPU timing","poses":60,"possible_batch_submissions":5699,"possible_full_color_triangle_submissions":12136488}},"full_cell_totals":{"spatial":{"batches":626,"color_triangles":549652,"proxy_batches":0,"static_shadow_triangles":549652},"stock":{"batches":282,"color_triangles":549652,"proxy_batches":0,"static_shadow_triangles":549652}},"note":"static triangle totals; no frame/GPU claim"}

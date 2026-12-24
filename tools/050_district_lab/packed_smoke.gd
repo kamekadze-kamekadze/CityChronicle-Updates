@@ -29,7 +29,10 @@ func run() -> void:
 	if change_scene_to_file(scene_path) != OK:
 		printerr("Entry failed to instantiate"); quit(4); return
 	for i in 24: await process_frame
-	if not is_instance_valid(current_scene) or current_scene.scene_file_path != scene_path or not current_scene.get("ready_for_play") or int(current_scene.district_stats().get("population",{}).get("logical",-1)) != 100:
+	var expected:="combined"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--district-variant="):expected=arg.trim_prefix("--district-variant=")
+	if not is_instance_valid(current_scene) or current_scene.get("variant")!=expected or current_scene.scene_file_path != scene_path or not current_scene.get("ready_for_play") or int(current_scene.district_stats().get("population",{}).get("logical",-1)) != 100:
 		printerr("Entry did not boot a live district"); quit(5); return
-	print("PASS packed district source, feature, autoload, dynamic assets, 100 logical residents and entry tree")
+	print("PASS packed district source, feature, autoload, dynamic assets, 100 logical residents and entry tree; variant=",expected)
 	quit()

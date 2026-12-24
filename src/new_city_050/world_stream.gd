@@ -53,6 +53,8 @@ func configure(art, centers: Dictionary, candidate: bool=false) -> void:
 	if is_instance_valid(_horizon): _horizon.free()
 	_far.clear()
 	_art = art
+	if _art!=null and _art.has_method("set_landmark_finish_reuse"):
+		_art.set_landmark_finish_reuse(candidate)
 	_centers = centers.duplicate()
 	if _art!=null and _art.has_method("build_horizon"):
 		_horizon=_art.build_horizon()
