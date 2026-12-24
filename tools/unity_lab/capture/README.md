@@ -82,3 +82,30 @@ identical presentation timing in both engines, output-resolution verification,
 native Vulkan/4x MSAA, screenshot/motion approval and on-device cold/warm alternation.
 Shader TIME, sky/shader conversions, GPU occlusion and shadow-map rasterization
 are **not** proven equal by pose replay.
+
+### Prebound renderer control
+
+`prebound.gd` is the second native runner. It prebuilds the same exact
+actor/LOD/cell/vehicle bindings the Unity driver holds, prepares the first
+café, decodes the whole trace into native transforms, resolves all moving
+parts up front and freezes the live Host. Each pose applies visibility masks,
+camera, sky, real light parameters, vehicle articulation and every recorded
+bone, including off-frustum displayed actors. Its **functional** default checks
+bone transforms, landmark projection, frustum membership and an invariant scene
+node count on every pose. Preparation time is separate and system-dependent.
+Separate engine-neutral captures may differ because disk IO during production
+streaming is asynchronous.
+
+Opt-in `--native-app-intervals` (passed after Godot's `--`) runs a distinct
+warm, prebound cadence mode under a real Mobile Vulkan display. It refuses the
+headless verifier and fixed-step arguments. Internal render size comes from the
+original compositor probe before/after the windows; 4× MSAA is checked in requested
+viewport settings (not an independent GPU texture sample-count readback). Cap 60.
+This path applies the first pose for 30 warmup frames, then runs at least 3 complete
+passes without skipping any measured interval. Add `--native-20min` for a minimum
+of 1,200 wall seconds ending at a full pass. Application-to-application intervals
+are not hardware display-present events. Shader warmness, thermals, Android
+acceptance and actual physical MSAA samples remain separate gates. Screenshots
+of each distinct segment/phase/room state use full-size readbacks *after*
+measurement. Headless execution neither verifies these images nor accepts
+the hardware path. No Android player is packaged by these scripts.

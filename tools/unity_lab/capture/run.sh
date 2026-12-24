@@ -38,3 +38,4 @@ run() {
 run record 'source capture'
 python3 -B "$tool/pack_trace.py" "$out" "$out/replay.json.gz" | tee "$out/capture-validation.json"
 run playback 'native replay'
+run prebound 'prebound native replay'
