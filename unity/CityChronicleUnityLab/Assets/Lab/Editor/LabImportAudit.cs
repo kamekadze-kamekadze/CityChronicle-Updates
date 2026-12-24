@@ -4,7 +4,7 @@ namespace City050.Lab.Editor {
 public static class LabImportAudit {
  const string Out="Assets/LabImportProbe";
  [Serializable] class Receipt{public string rootId,sourceCommit;public int sourceTriangleInstances;}
- [Serializable] class Item{public string id,role,status;public long expectedTriangles,actualTriangles;public int rendererCount,skinnedCount,materials,missingMaterials,missingBindingPaths;public string[] missingPaths,shaders;}
+ [Serializable] class Item{public string id,role,status;public long expectedTriangles,actualTriangles;public int rendererCount,skinnedCount,materials,missingMaterials,missingBindingPaths;public string[] missingPaths,shaders;public int rigErrors,rendererMaskErrors,instanceGroups,instanceGroupErrors;}
  [Serializable] class Audit{public string schema="city050-unity-import-audit-v1",scope="GLB importer structural audit; not visual parity or rendering benchmark",unity=Application.unityVersion;public Item[] objects;}
  static string Sha(string p){using(var s=File.OpenRead(p))using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
  static Transform Resolve(Transform root,string p,ILookup<string,Transform> names){
@@ -12,6 +12,32 @@ public static class LabImportAudit {
    if(p.StartsWith("@name:")||p.StartsWith("@parent:")){bool parent=p.StartsWith("@parent:");var a=names[p.Substring(parent?8:6)].ToArray();return a.Length==1?(parent?a[0].parent:a[0]):null;}
    return root.Find(p);
  }
+ [Serializable] class RigArray{public Rig[] rigs;}
+ static void ValidateSemantic(ObjectBinding item,Transform root,ILookup<string,Transform> names,Item row,Rig[] rigs){
+   if(item.bonePaths!=null){
+     var rig=rigs.Single(r=>r.id==item.rig);var bones=item.bonePaths.Select(p=>Resolve(root,p,names)).ToArray();
+     if(bones.Length!=rig.names.Length)row.rigErrors++;
+     else for(int i=0;i<bones.Length;i++){if(!bones[i]||bones[i].name!=rig.names[i]||(rig.parents[i]>=0&&bones[i].parent!=bones[rig.parents[i]]))row.rigErrors++;}
+   }
+   if(item.rendererSettings!=null)foreach(var rs in item.rendererSettings){
+       var t=Resolve(root,rs.nodePath,names);
+       if(!t || t.GetComponents<Renderer>().Length==0 || rs.layers<=0 || (rs.layers&(rs.layers-1))!=0 || rs.castsShadows<0 || rs.castsShadows>3)row.rendererMaskErrors++;
+   }
+   if(item.instanceGroups!=null)foreach(var group in item.instanceGroups){
+       row.instanceGroups++;
+       if(group.hasCustomData || group.visibilityRange.Any(v=>v!=0)){row.instanceGroupErrors++;continue;}
+       var renderers=new List<MeshRenderer>();
+       foreach(var path in group.instancePaths){
+         var t=Resolve(root,path,names);if(!t)continue;
+         var r=t.GetComponentsInChildren<MeshRenderer>(true);if(r.Length==1 && r[0].GetComponent<MeshFilter>()!=null && r[0].gameObject.activeSelf)renderers.Add(r[0]);
+       }
+       if(renderers.Count!=group.instancePaths.Length||renderers.Count==0){row.instanceGroupErrors++;continue;}
+       var first=renderers[0];var mesh=first.GetComponent<MeshFilter>().sharedMesh;var mats=first.sharedMaterials;
+       if(!mesh||mats.Length!=mesh.subMeshCount||mats.Any(m=>!m||m.renderQueue>2500)||
+          renderers.Any(r=>r.GetComponent<MeshFilter>().sharedMesh!=mesh || !r.sharedMaterials.SequenceEqual(mats) || r.receiveShadows!=first.receiveShadows))row.instanceGroupErrors++;
+   }
+ }
+
  public static void Run(){RunInternal();}
  public static void RunUrp(){
     LabBuild.SelfTest(); string path=Out+"/Pipeline-"+(Environment.GetEnvironmentVariable("CITY050_IMPORT_MODE")??"sample"); Directory.CreateDirectory(path); AssetDatabase.Refresh(); Contract.Require(!File.Exists(path+"/Extreme.asset"),"use fresh profile audit directory");
@@ -28,12 +54,12 @@ public static class LabImportAudit {
    string Safe(string rel){string x=Path.GetFullPath(Path.Combine(root,rel));Contract.Require(x.StartsWith(root,StringComparison.OrdinalIgnoreCase),"path escape");return x;}
    var b=JsonUtility.FromJson<Bindings>(File.ReadAllText(Safe("bindings.candidate.json")));
    Contract.Require(b.sourceCommit==Contract.Control&&b.scope=="render-only","invalid capture");
-   var all=b.objects;string mode=Environment.GetEnvironmentVariable("CITY050_IMPORT_MODE")??"sample";
+   var rigs=JsonUtility.FromJson<RigArray>("{\"rigs\":"+File.ReadAllText(Safe("rigs.json"))+"}").rigs; var all=b.objects;string mode=Environment.GetEnvironmentVariable("CITY050_IMPORT_MODE")??"sample";
    if(mode=="sample"){
      all=b.objects.GroupBy(a=>a.role).Select(g=>g.OrderByDescending(x=>x.instanceGroups?.Length??0).First()).Concat(b.objects.Where(a=>a.role=="vehicle")).Distinct().ToArray();
    }else Contract.Require(mode=="all","unknown audit mode");
    Directory.CreateDirectory(Out);var audit=new Audit();var rows=new List<Item>();
-   string report="import-audit-"+(urp?"urp-":"")+mode+".json";
+   string report="import-audit-"+(urp?"urp-":"")+"semantic-"+mode+".json";
    foreach(var item in all){
      var row=new Item{id=item.id,role=item.role,status="pending"};
      try{
@@ -62,7 +88,7 @@ public static class LabImportAudit {
           row.materials+=r.sharedMaterials.Length;row.missingMaterials+=r.sharedMaterials.Count(x=>x==null||x.shader==null||x.shader.name=="Hidden/InternalErrorShader");
        }
        row.shaders=rend.SelectMany(x=>x.sharedMaterials).Where(m=>m!=null&&m.shader!=null).Select(m=>m.shader.name).Distinct().OrderBy(x=>x).ToArray(); if(urp && row.shaders.Any(x=>!(x.StartsWith("Universal Render Pipeline/")||x.StartsWith("Shader Graphs/")||x.StartsWith("glTF/"))))row.missingMaterials++;
-       row.status=row.missingBindingPaths==0&&row.actualTriangles>=row.expectedTriangles&&row.missingMaterials==0?"raw-structure-ok":"mapping-required";
+       ValidateSemantic(item,go.transform,transforms,row,rigs); row.status=row.rigErrors==0&&row.rendererMaskErrors==0&&row.instanceGroupErrors==0&&row.missingBindingPaths==0&&row.actualTriangles>=row.expectedTriangles&&row.missingMaterials==0?"raw-structure-ok":"mapping-required";
      }catch(Exception ex){row.status="import-failed: "+ex.Message;}
      rows.Add(row);audit.objects=rows.ToArray();File.WriteAllText(report,JsonUtility.ToJson(audit,true));Debug.Log("City050 import "+row.id+": "+row.status);
      EditorUtility.UnloadUnusedAssetsImmediate(false);

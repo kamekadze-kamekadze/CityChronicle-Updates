@@ -12,6 +12,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 namespace City050.Lab.Editor {
 public static class LabBuild {
+ [Serializable] class StageReceipt {public string schema,sourceCommit,traceSha256;public Dependency[] files;}
  [Serializable] class Receipt {public string schema,control,sourceCommit,rootId;public int sourceTriangleInstances;}
  [Serializable] class Review {public string[] unresolved;public string materials,water,lights,labels,lod,rigs,sky,colorManagement,projection,geometry;}
  const string Inputs="Assets/LabInputs/",Out="Assets/LabGenerated";
@@ -21,6 +22,16 @@ public static class LabBuild {
  static string Hash(Stream s){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
  static string Digest(string path){using(var s=File.OpenRead(path))return Hash(s);}
  static void Verify(string p,string digest){Contract.Require(Digest(PathOf(p))==digest,"input hash mismatch "+p);}
+ static StageReceipt VerifyStage(){
+    var expected=Environment.GetEnvironmentVariable("CITY050_STAGE_SHA256");
+    Contract.Require(!string.IsNullOrEmpty(expected)&&expected.Length==64,"run reviewed Python input gate; direct build blocked");
+    Verify("stage-receipt.json",expected);
+    var stage=JsonUtility.FromJson<StageReceipt>(Load<TextAsset>("stage-receipt.json").text);
+    Contract.Require(stage.schema=="city050-reviewed-stage-v1"&&stage.sourceCommit==Contract.Control&&!string.IsNullOrEmpty(stage.traceSha256),"wrong reviewed stage identity");
+    Contract.Require(stage.files!=null&&stage.files.Select(x=>x.path).Distinct().Count()==stage.files.Length,"invalid stage manifest");
+    foreach(var f in stage.files)Verify(f.path,f.sha256);
+    foreach(string required in new[]{"bindings.json","lab-frames.bytes","geometry-validation.json"})Contract.Require(stage.files.Any(f=>f.path==required),"unreviewed stage missing "+required); return stage;
+ }
  static void CheckVersion(){Contract.Require(Application.unityVersion=="6000.3.31f1","unexpected Unity version");
     var pkgs=UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
     Contract.Require(pkgs.Any(p=>p.name=="com.unity.render-pipelines.universal" && p.version=="17.3.0") &&
@@ -62,7 +73,7 @@ public static class LabBuild {
     SelfTest();Contract.Require(EditorUserBuildSettings.activeBuildTarget==BuildTarget.Android,"launch with -buildTarget Android");
     string revision=Environment.GetEnvironmentVariable("CITY050_LAB_REVISION");
     Contract.Require(revision!=null && System.Text.RegularExpressions.Regex.IsMatch(revision,"^[0-9a-f]{40}$"),"missing exact checked-out revision");
-    var bindings=Load<TextAsset>("bindings.json");var b=JsonUtility.FromJson<Bindings>(bindings.text);
+    var stage=VerifyStage();var bindings=Load<TextAsset>("bindings.json");var b=JsonUtility.FromJson<Bindings>(bindings.text);Contract.Require(stage.traceSha256==b.traceSha256,"stage/trace identity differs");
     Contract.Require(b.schema=="city050-unity-bindings-v1"&&b.sourceCommit==Contract.Control && b.scope=="render-only"&&b.handedness=="mirrorX","unreviewed bindings");
     Verify(b.headerPath,b.headerSha256);Verify(b.rigsPath,b.rigsSha256);Verify(b.mappingReview,b.mappingReviewSha256);
     var review=JsonUtility.FromJson<Review>(Load<TextAsset>(b.mappingReview).text);

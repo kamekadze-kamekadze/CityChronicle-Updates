@@ -17,3 +17,5 @@ __pycache__/
 /import-audit-*.log
 
 /ProjectSettings/PackageManager.policy
+
+/preview-desktop/

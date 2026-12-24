@@ -8,6 +8,7 @@ cd "$here"
 python3 -m unittest discover -s tools
 python3 tools/gate.py "$1" --stage
 # Never replace files, modify the Godot build or invoke its release workflow.
+export CITY050_STAGE_SHA256="$(sha256sum Assets/LabInputs/stage-receipt.json | cut -d' ' -f1)"
 export CITY050_LAB_REVISION="$(git rev-parse HEAD)"
 test -z "$(git status --porcelain --untracked-files=normal -- .)" || { echo "Uncommitted project source; refusing misleading provenance"; exit 1; }
 "$UNITY_EDITOR" -batchmode -nographics -quit -buildTarget Android -projectPath "$here" -executeMethod City050.Lab.Editor.LabBuild.Build -logFile "$here/private-build.log"

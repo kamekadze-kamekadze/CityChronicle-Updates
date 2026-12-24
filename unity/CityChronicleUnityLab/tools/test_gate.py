@@ -52,6 +52,26 @@ class GateTests(unittest.TestCase):
     def test_geometry_receipt_exact_id_coverage(self):
         with self.assertRaisesRegex(ValueError,"coverage"):
             gate.structural({"structuralPass":True,"objects":[["bus",1]]},{"cafe"})
+    def test_stage_copy_tamper_fails(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            dst=Path(d); data=b"trace\n"; digest=hashlib.sha256(data).hexdigest()
+            b={"tracePath":"frames.jsonl","traceSha256":digest}
+            (dst/"bindings.json").write_text(json.dumps(b))
+            (dst/"geometry-validation.json").write_bytes(b"tampered")
+            with gzip.open(dst/"lab-frames.bytes","wb") as f:f.write(data)
+            with self.assertRaisesRegex(ValueError,"digest"):
+                gate.make_stage_receipt(dst,b,{"frames.jsonl":digest,"geometry-validation.json":"0"*64})
+    def test_stage_copy_verified(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            dst=Path(d); data=b"trace\n"; digest=hashlib.sha256(data).hexdigest()
+            b={"tracePath":"frames.jsonl","traceSha256":digest}
+            (dst/"bindings.json").write_text(json.dumps(b))
+            with gzip.open(dst/"lab-frames.bytes","wb") as f:f.write(data)
+            receipt=gate.make_stage_receipt(dst,b,{"frames.jsonl":digest})
+            self.assertEqual(receipt["traceSha256"],digest)
+            self.assertTrue((dst/"stage-receipt.json").is_file())
     def test_order(self):
         with self.assertRaisesRegex(ValueError, "monotonic"):
             gate.order({"tick":1,"t":2}, {"tick":1,"t":3})

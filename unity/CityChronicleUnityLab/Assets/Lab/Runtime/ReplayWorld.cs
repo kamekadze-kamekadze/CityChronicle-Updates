@@ -36,6 +36,12 @@ public sealed class ReplayWorld : MonoBehaviour {
     using(var gzip=new GZipStream(raw,CompressionMode.Decompress))
     using(var reader=new StreamReader(gzip)){string line;while((line=reader.ReadLine())!=null)frames.Add(JsonUtility.FromJson<Frame>(line));}
     trace=new Trace{frames=frames.ToArray(),header=JsonUtility.FromJson<Header>(headerJson.text),rigs=JsonUtility.FromJson<RigArray>("{\"rigs\":"+rigJson.text+"}").rigs};
+    BindObjects(false);
+ }
+ #if UNITY_EDITOR
+ public void BindForEditorPreview(Bindings prepared,Trace source){b=prepared;trace=source;BindObjects(true);}
+ #endif
+ void BindObjects(bool expandedEditorPreview){
     for(int j=0;j<trace.frames.Max(f=>f.lights.Length);j++){var lamp=new GameObject("TraceLamp"+j).AddComponent<Light>();lamp.type=LightType.Point;lamp.enabled=false;lamps.Add(lamp);}
     foreach(var existing in instances.SelectMany(x=>x.GetComponentsInChildren<Light>(true)))existing.enabled=false;
     Contract.Require(b.sourceCommit==Contract.Control && trace.header.sourceCommit==Contract.Control && trace.header.variant=="stream" &&
@@ -50,7 +56,7 @@ public sealed class ReplayWorld : MonoBehaviour {
         if(a.initiallyHidden!=null)foreach(var path in a.initiallyHidden)Active(Find(n.root,path),false);
         if(a.rendererSettings!=null)foreach(var rs in a.rendererSettings){var t=Find(n.root,rs.nodePath);
             foreach(var r in t.GetComponents<Renderer>()){r.gameObject.layer=SourceInstanceGroup.SourceLayer(rs.layers);r.shadowCastingMode=(UnityEngine.Rendering.ShadowCastingMode)rs.castsShadows;}}
-        if(a.instanceGroups!=null)foreach(var g in a.instanceGroups){
+        if(!expandedEditorPreview&&a.instanceGroups!=null)foreach(var g in a.instanceGroups){
             var t=Find(n.root,g.parentPath);var items=Array.ConvertAll(g.instancePaths,x=>Find(n.root,x));
             t.gameObject.AddComponent<SourceInstanceGroup>().Init(t,items,g);
         }
@@ -69,8 +75,17 @@ public sealed class ReplayWorld : MonoBehaviour {
     var f=trace.frames[i];Contract.Set(eye.transform,f.camera.world,true);eye.cullingMask=f.camera.cullMask;eye.fieldOfView=f.camera.fov;eye.nearClipPlane=f.camera.near;eye.farClipPlane=f.camera.far;
     Contract.Set(sun.transform,f.sun.world,true);sun.color=Contract.Color4(f.sun.color);sun.intensity=f.sun.energy;
     var e=f.environment;RenderSettings.ambientIntensity=e.ambientEnergy;RenderSettings.fogDensity=e.fogDensity;RenderSettings.fogColor=Contract.Color4(e.fogColor);
-    sky.SetColor("_SkyTop",Contract.Color4(e.skyTop));sky.SetColor("_SkyHorizon",Contract.Color4(e.skyHorizon));
-    sky.SetColor("_GroundBottom",Contract.Color4(e.groundBottom));sky.SetColor("_GroundHorizon",Contract.Color4(e.groundHorizon));
+    Shader.SetGlobalFloat("_City050ReplaySeconds",(float)f.t);
+    var fog=Contract.Color4(e.fogColor).linear;Shader.SetGlobalVector("_City050FogRadiance",new Vector4(fog.r,fog.g,fog.b,e.fogDensity));
+    if(sky.shader.name=="City050/ReplaySky"){
+       sky.SetVector("_SkyTop",Contract.Color4(e.skyTop).linear);sky.SetVector("_SkyHorizon",Contract.Color4(e.skyHorizon).linear);
+       sky.SetVector("_GroundBottom",Contract.Color4(e.groundBottom).linear);sky.SetVector("_GroundHorizon",Contract.Color4(e.groundHorizon).linear);
+       sky.SetVector("_City050SunDirection",-sun.transform.forward);sky.SetVector("_City050SunRadiance",Contract.Color4(f.sun.color).linear*f.sun.energy);
+       sky.SetFloat("_City050SunAngularDegrees",0);eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=Contract.Color4(e.fogColor);
+    }else{
+       sky.SetColor("_SkyTop",Contract.Color4(e.skyTop));sky.SetColor("_SkyHorizon",Contract.Color4(e.skyHorizon));
+       sky.SetColor("_GroundBottom",Contract.Color4(e.groundBottom));sky.SetColor("_GroundHorizon",Contract.Color4(e.groundHorizon));
+    }
     for(int j=0;j<lamps.Count;j++){var l=lamps[j];l.enabled=j<f.lights.Length;if(!l.enabled)continue;var p=f.lights[j];
         Contract.Require(p.type=="OmniLight3D","unsupported light type");Contract.Set(l.transform,p.world,true);l.color=Contract.Color4(p.color);l.intensity=p.energy;l.range=p.range;l.shadows=p.shadows?LightShadows.Soft:LightShadows.None;}
     var probe=f.camera.probe;var pos=probe.unityWorld;var q=eye.WorldToViewportPoint(new Vector3(pos[0],pos[1],pos[2]));

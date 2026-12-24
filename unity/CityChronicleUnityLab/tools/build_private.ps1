@@ -5,6 +5,7 @@ try {
     if (!(Test-Path $Editor -PathType Leaf)) {throw 'Existing licensed Unity Editor required'}
     python -m unittest discover -s tools; if ($LASTEXITCODE -ne 0) {throw 'Source tests failed'}
     python tools/gate.py $Inputs --stage; if ($LASTEXITCODE -ne 0) {throw 'Input parity gate blocked'}
+    $env:CITY050_STAGE_SHA256 = (Get-FileHash Assets/LabInputs/stage-receipt.json -Algorithm SHA256).Hash.ToLowerInvariant()
     $env:CITY050_LAB_REVISION = (git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or (git status --porcelain --untracked-files=normal -- .)) {throw 'Clean versioned project required'}
     $log=Join-Path (Get-Location) 'private-build.log'

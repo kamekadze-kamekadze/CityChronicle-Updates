@@ -125,6 +125,21 @@ def inputs(root):
     phases(seen);clip_coverage(keys,first_visibility);need(counts==dict(first_cafe=84,bus_approach=162,bus_arrival=60,day_park=120),"wrong reference window sizes");need(counts==h["counts"],"header/frame count mismatch")
     need(b["skyPath"] in paths and b["volumePath"] in paths,"missing reviewed sky/filmic profile")
     return b,paths
+def make_stage_receipt(dst,bindings,files):
+    staged=[]
+    for rel,expected in sorted(files.items()):
+        if rel==bindings["tracePath"]:
+            rel="lab-frames.bytes"
+            with gzip.open(dst/rel,"rb") as f:need(hashlib.file_digest(f,"sha256").hexdigest()==expected,"staged trace changed")
+            with (dst/rel).open("rb") as f:expected=hashlib.file_digest(f,"sha256").hexdigest()
+        else:checked_file(dst,rel,expected)
+        staged.append(dict(path=rel,sha256=expected))
+    need(json.loads((dst/"bindings.json").read_text())==bindings,"staged bindings changed")
+    with (dst/"bindings.json").open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
+    staged.append(dict(path="bindings.json",sha256=digest))
+    receipt=dict(schema="city050-reviewed-stage-v1",sourceCommit=CONTROL,traceSha256=bindings["traceSha256"],files=staged)
+    (dst/"stage-receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2))
+    return receipt
 if __name__=="__main__":
     ap=argparse.ArgumentParser();ap.add_argument("root",type=Path);ap.add_argument("--stage",action="store_true");a=ap.parse_args()
     try:
@@ -139,5 +154,6 @@ if __name__=="__main__":
                         with gzip.GzipFile(fileobj=target,mode="wb",mtime=0) as packed:shutil.copyfileobj(data,packed)
                     continue
                 dest=dst/p;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(a.root/p,dest)
+            make_stage_receipt(dst,b,files)
         print("Validated source hashes and input contract. No Editor/device result.")
     except (OSError,ValueError,KeyError,TypeError) as e: sys.exit("BLOCKED: "+str(e))
