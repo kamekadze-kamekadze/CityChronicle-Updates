@@ -34,6 +34,45 @@ var taxi:Node3D
 var bus_point := Vector3.ZERO
 var taxi_point := Vector3.ZERO
 var _clock := 0.0
+var _probe:=false
+var _events:Array[Dictionary]=[]
+var _probe_dropped:=0
+var _ticks:=0
+var _logic_us:=0
+var _bus_pose_us:=0
+var _taxi_pose_us:=0
+var _max_logic_us:=0
+var _max_bus_pose_us:=0
+var _max_taxi_pose_us:=0
+
+func configure_probe(enabled:bool)->void:
+	_probe=enabled
+	_events.clear()
+	_probe_dropped=0
+	_ticks=0
+	_logic_us=0
+	_bus_pose_us=0
+	_taxi_pose_us=0
+	_max_logic_us=0
+	_max_bus_pose_us=0
+	_max_taxi_pose_us=0
+
+func probe_snapshot()->Dictionary:
+	return {"enabled":_probe,"tick_count":_ticks,"logic_us":_logic_us,"bus_pose_us":_bus_pose_us,"taxi_pose_us":_taxi_pose_us,"max_logic_us":_max_logic_us,"max_bus_pose_us":_max_bus_pose_us,"max_taxi_pose_us":_max_taxi_pose_us,"trace_dropped":_probe_dropped}
+
+func drain_events()->Array[Dictionary]:
+	var out:=_events
+	_events=[]
+	return out
+
+func _event(kind:String,begin:int,duration:int=0,extra:Dictionary={})->void:
+	if not _probe:return
+	if _events.size()>=128:
+		_probe_dropped+=1
+		return
+	var row:Dictionary={"source":"transport","kind":kind,"start_us":begin,"end_us":begin+duration,"duration_us":duration,"physics_frame":Engine.get_physics_frames(),"frame":Engine.get_process_frames(),"taxi_s":taxi_s,"bus_s":bus_s,"player_state":trip_state(PLAYER)}
+	row.merge(extra)
+	_events.append(row)
 
 func setup(render_models:bool=true)->void:
 	if render_models:
@@ -103,6 +142,7 @@ func _pay(id:int)->bool:
 		fare_total+=int(j.price)
 		payments+=1
 	j.paid=true
+	if _probe and id==PLAYER:_event("payment",Time.get_ticks_usec(),0,{"ticket":j.ticket,"price":j.price,"vehicle":j.kind})
 	return true
 
 func _board(id:int)->bool:
@@ -113,6 +153,7 @@ func _board(id:int)->bool:
 	if j.kind=="taxi":
 		taxi_next=int(j.b)
 		taxi_wait=.9
+	if _probe and id==PLAYER:_event("board",Time.get_ticks_usec(),0,{"ticket":j.ticket,"vehicle":j.kind})
 	return true
 
 func board_player(pos:Vector3)->bool:
@@ -128,7 +169,9 @@ func _alight(id:int)->void:
 	if trip_state(id)!="riding":return
 	if jobs[id].kind=="taxi" and not _pay(id):return
 	jobs[id].state="arrived"
-	if id==PLAYER:completed+=1
+	if id==PLAYER:
+		completed+=1
+		if _probe:_event("alight",Time.get_ticks_usec(),0,{"ticket":jobs[id].ticket,"vehicle":jobs[id].kind})
 
 func _serve_bus(idx:int)->void:
 	for id in jobs:
@@ -186,6 +229,7 @@ func bus_eta_seconds(stop:int)->int:
 
 func tick(delta:float)->void:
 	if delta<=0:return
+	var t0:=Time.get_ticks_usec() if _probe else 0
 	_clock+=delta
 	if bus_wait>0:
 		bus_wait=maxf(0,bus_wait-delta)
@@ -218,9 +262,15 @@ func tick(delta:float)->void:
 					taxi_next=-1
 				elif taxi_id==PLAYER:taxi_wait=TAXI_WAIT
 				else:_board(taxi_id)
+	if _probe:
+		_logic_us=Time.get_ticks_usec()-t0
+		_ticks+=1
+		_max_logic_us=maxi(_max_logic_us,_logic_us)
+		if _logic_us>=2000:_event("transit_logic",t0,_logic_us)
 	_place()
 
 func _place()->void:
+	var t0:=Time.get_ticks_usec() if _probe else 0
 	bus_point=_point(bus_s,1.45)
 	taxi_point=_point(taxi_s,3.65)
 	if is_instance_valid(bus):
@@ -228,11 +278,21 @@ func _place()->void:
 		var next:=_point(bus_s+.03,1.45)-bus_point
 		bus.rotation.y=atan2(next.x,next.z)
 		vehicles.pose(bus,_clock if bus_wait<=0 else 2.0,bus_wait<=0,bus_wait>0,night)
+	if _probe:
+		var now:=Time.get_ticks_usec()
+		_bus_pose_us=now-t0
+		_max_bus_pose_us=maxi(_max_bus_pose_us,_bus_pose_us)
+		if _bus_pose_us>=2000:_event("bus_pose",t0,_bus_pose_us)
+		t0=now
 	if is_instance_valid(taxi):
 		taxi.position=taxi_point
 		var next:=_point(taxi_s+.03,3.65)-taxi_point
 		taxi.rotation.y=atan2(next.x,next.z)
 		vehicles.pose(taxi,2.0 if taxi_wait>0 else _clock,taxi_id!=FREE and taxi_wait<=0,taxi_wait>0,night)
+	if _probe:
+		_taxi_pose_us=Time.get_ticks_usec()-t0
+		_max_taxi_pose_us=maxi(_max_taxi_pose_us,_taxi_pose_us)
+		if _taxi_pose_us>=2000:_event("taxi_pose",t0,_taxi_pose_us)
 
 func player_hint()->String:
 	if not jobs.has(PLAYER):return ""

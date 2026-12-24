@@ -1,0 +1,229 @@
+{
+  "method": "orthographic shadow silhouette, 34 px/m; 36 sun angle combinations/model; headless offline",
+  "estimates": [
+    {
+      "key": "tree_0",
+      "detail": 0,
+      "grid": 0.14,
+      "source": 7708,
+      "proxy": 3648,
+      "min_iou": 0.92124718739955,
+      "max_missing": 0.0741398804716524,
+      "max_extra": 0.005014009733077717
+    },
+    {
+      "key": "tree_0",
+      "detail": 0,
+      "grid": 0.1,
+      "source": 7708,
+      "proxy": 5077,
+      "min_iou": 0.9668170103092784,
+      "max_missing": 0.03192987948035687,
+      "max_extra": 0.002745921498950089
+    },
+    {
+      "key": "tree_0",
+      "detail": 0,
+      "grid": 0.075,
+      "source": 7708,
+      "proxy": 6011,
+      "min_iou": 0.9846737241270342,
+      "max_missing": 0.015015015015015015,
+      "max_extra": 0.0008076239702794379,
+      "candidate": true
+    },
+    {
+      "key": "tree_0",
+      "detail": 1,
+      "grid": 0.14,
+      "source": 5916,
+      "proxy": 3024,
+      "min_iou": 0.9240901213171577,
+      "max_missing": 0.07043235704323571,
+      "max_extra": 0.007582000988956651
+    },
+    {
+      "key": "tree_0",
+      "detail": 1,
+      "grid": 0.1,
+      "source": 5916,
+      "proxy": 4033,
+      "min_iou": 0.9668390087359601,
+      "max_missing": 0.03172942817294282,
+      "max_extra": 0.003219459846181363
+    },
+    {
+      "key": "tree_0",
+      "detail": 1,
+      "grid": 0.075,
+      "source": 5916,
+      "proxy": 4693,
+      "min_iou": 0.9846663181738979,
+      "max_missing": 0.014818688981868899,
+      "max_extra": 0.0005409060175794456,
+      "candidate": true
+    },
+    {
+      "key": "tree_1",
+      "detail": 0,
+      "grid": 0.14,
+      "source": 7708,
+      "proxy": 3680,
+      "min_iou": 0.9223228872716471,
+      "max_missing": 0.07299596954769369,
+      "max_extra": 0.005075384385729213
+    },
+    {
+      "key": "tree_1",
+      "detail": 0,
+      "grid": 0.1,
+      "source": 7708,
+      "proxy": 5122,
+      "min_iou": 0.9699001639099986,
+      "max_missing": 0.028688524590163935,
+      "max_extra": 0.001992642550582465
+    },
+    {
+      "key": "tree_1",
+      "detail": 0,
+      "grid": 0.075,
+      "source": 7708,
+      "proxy": 6010,
+      "min_iou": 0.983451536643026,
+      "max_missing": 0.01639344262295082,
+      "max_extra": 0.0007765180928715639,
+      "candidate": true
+    },
+    {
+      "key": "tree_1",
+      "detail": 1,
+      "grid": 0.14,
+      "source": 5916,
+      "proxy": 3056,
+      "min_iou": 0.9257352941176471,
+      "max_missing": 0.07139696120371736,
+      "max_extra": 0.007804546996946046
+    },
+    {
+      "key": "tree_1",
+      "detail": 1,
+      "grid": 0.1,
+      "source": 5916,
+      "proxy": 4069,
+      "min_iou": 0.9683151718357083,
+      "max_missing": 0.029344978165938864,
+      "max_extra": 0.003372410470531556
+    },
+    {
+      "key": "tree_1",
+      "detail": 1,
+      "grid": 0.075,
+      "source": 5916,
+      "proxy": 4703,
+      "min_iou": 0.9843508168529664,
+      "max_missing": 0.014971605575632421,
+      "max_extra": 0.0013668204339654878,
+      "candidate": true
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 0,
+      "grid": 0.14,
+      "source": 1668,
+      "proxy": 644,
+      "min_iou": 0.8372395833333334,
+      "max_missing": 0.15856481481481483,
+      "max_extra": 0.024079320113314446
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 0,
+      "grid": 0.1,
+      "source": 1668,
+      "proxy": 843,
+      "min_iou": 0.8907168037602821,
+      "max_missing": 0.10723514211886305,
+      "max_extra": 0.019830028328611898
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 0,
+      "grid": 0.075,
+      "source": 1668,
+      "proxy": 1092,
+      "min_iou": 0.9394736842105263,
+      "max_missing": 0.05928853754940711,
+      "max_extra": 0.0137221269296741
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 0,
+      "grid": 0.05,
+      "source": 1668,
+      "proxy": 1293,
+      "min_iou": 0.9658914728682171,
+      "max_missing": 0.03260869565217391,
+      "max_extra": 0.00424929178470255
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 0,
+      "grid": 0.035,
+      "source": 1668,
+      "proxy": 1367,
+      "min_iou": 0.9767080745341615,
+      "max_missing": 0.023291925465838508,
+      "max_extra": 0.0
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 1,
+      "grid": 0.14,
+      "source": 1476,
+      "proxy": 452,
+      "min_iou": 0.7794361525704809,
+      "max_missing": 0.19931856899488926,
+      "max_extra": 0.03684210526315789
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 1,
+      "grid": 0.1,
+      "source": 1476,
+      "proxy": 651,
+      "min_iou": 0.865979381443299,
+      "max_missing": 0.13142857142857142,
+      "max_extra": 0.014598540145985401
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 1,
+      "grid": 0.075,
+      "source": 1476,
+      "proxy": 900,
+      "min_iou": 0.9250334672021419,
+      "max_missing": 0.07372654155495978,
+      "max_extra": 0.016605166051660517
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 1,
+      "grid": 0.05,
+      "source": 1476,
+      "proxy": 1101,
+      "min_iou": 0.9598603839441536,
+      "max_missing": 0.03656821378340366,
+      "max_extra": 0.005545286506469501
+    },
+    {
+      "key": "garden_shrub",
+      "detail": 1,
+      "grid": 0.035,
+      "source": 1476,
+      "proxy": 1175,
+      "min_iou": 0.9727891156462585,
+      "max_missing": 0.027210884353741496,
+      "max_extra": 0.0
+    }
+  ]
+}

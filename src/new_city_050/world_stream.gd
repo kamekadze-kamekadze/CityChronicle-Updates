@@ -13,6 +13,19 @@ const MEDIUM_OUT := 54.0
 const MAX_CELLS := 26
 const PRELOAD_SECONDS := 0.85
 const MAX_LEAD := 8.0
+const INTERIOR_LEASE_S := 8.0
+const EVENT_CAP := 256
+var _candidate := false
+var _lease_remaining := 0.0
+var _retier_count := 0
+var _replan_count := 0
+var _lease_hits := 0
+var _events: Array[Dictionary] = []
+var _event_seq := 0
+var _dropped_events := 0
+var _max_build_us := 0
+var _max_attach_us := 0
+var _max_retire_us := 0
 
 var _art
 var _centers := {}
@@ -33,7 +46,8 @@ var _peak := 0
 var _last_work_us := 0
 var _max_work_us := 0
 
-func configure(art, centers: Dictionary) -> void:
+func configure(art, centers: Dictionary, candidate: bool=false) -> void:
+	_candidate=candidate
 	for id in _resident.keys():
 		_remove(str(id))
 	if is_instance_valid(_horizon): _horizon.free()
@@ -65,6 +79,7 @@ func _in_window_region(center: Vector3) -> bool:
 	return delta.z >= -HALF_CELL and delta.z <= 60.0 and absf(delta.x) <= 22.0 + maxf(delta.z,0.0)*0.65
 
 func _replan(focus: Vector3, lead: Vector3) -> void:
+	_replan_count+=1
 	_last_focus = focus
 	_last_lead = lead
 	_dirty = false
@@ -94,6 +109,15 @@ func _replan(focus: Vector3, lead: Vector3) -> void:
 	for i in mini(candidates.size(),MAX_CELLS):
 		var item := candidates[i]
 		_desired[item.id] = item.level
+	# A brief café visit masks exterior geometry immediately. Preserve only
+	# already resident roots, under the identical capacity cap, for 8 seconds.
+	# No hidden near root is newly created by this lease.
+	if _candidate and _inside and _lease_remaining>0.0:
+		for id in _resident:
+			if _desired.size()>=MAX_CELLS:break
+			if _desired.has(id) or _in_window_region(_centers[id]):continue
+			_desired[id]=int(_resident[id].level)
+			_lease_hits+=1
 	# An unloaded/stale cell can't occupy a slot needed for a new one.
 	# Interleave evictions with loads rather than waiting for a teleport's
 	# entire old neighbourhood to be freed before showing the new location.
@@ -137,8 +161,27 @@ func _mask(node: Node3D, center: Vector3) -> void:
 	for shell: Node3D in node.get_meta("cafe_shells_050",[]):
 		shell.visible = not _inside
 
-func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=0.016) -> void:
+func _record(op:String,id:String,old:int,wanted:int,started:int,build_us:int=0,attach_us:int=0,retire_us:int=0)->void:
+	_event_seq+=1
+	if _events.size()>=EVENT_CAP:
+		_events.pop_front()
+		_dropped_events+=1
+	var end:=Time.get_ticks_usec()
+	_events.append({"seq":_event_seq,"process_frame":Engine.get_process_frames(),"ticks_us":started,
+		"end_ticks_us":end,"operation":op,"cell":id,"from":old,"to":wanted,"duration_us":end-started,
+		"build_us":build_us,"attach_us":attach_us,"retire_us":retire_us,
+		"focus":[_last_focus.x,_last_focus.y,_last_focus.z],"interior":_inside})
+
+func drain_events()->Array[Dictionary]:
+	var out:=_events
+	_events=[]
+	return out
+
+func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, delta: float=0.016) -> void:
 	if _art==null: return
+	if _inside and _lease_remaining>0:
+		_lease_remaining=maxf(0.0,_lease_remaining-maxf(delta,0.0))
+		if _lease_remaining==0.0:_dirty=true
 	var lead := (Vector3(velocity.x,0,velocity.z)*PRELOAD_SECONDS).limit_length(MAX_LEAD)
 	if _dirty or focus.distance_squared_to(_last_focus)>2.25 or lead.distance_squared_to(_last_lead)>4.0:
 		_replan(focus,lead)
@@ -158,12 +201,25 @@ func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=
 	_cursor+=1
 	var id: String = job.id
 	var started := Time.get_ticks_usec()
+	var old_level:=int(_resident[id].level) if _resident.has(id) else UNLOADED
+	var operation:="eviction" if job.level==UNLOADED else ("build" if old_level==UNLOADED else "swap")
+	var build_us:=0
+	var attach_us:=0
+	var retire_us:=0
 	if job.level==UNLOADED:
 		_remove(id)
+		retire_us=Time.get_ticks_usec()-started
+	elif _candidate and old_level!=UNLOADED and _art.has_method("retier_cell") and _art.retier_cell(_resident[id].node,id,int(job.level)):
+		operation="retier"
+		_resident[id].level=job.level
+		_mask(_resident[id].node,_centers[id])
+		_retier_count+=1
 	else:
 		var new_root: Node3D = _art.build_cell(id,job.level)
+		build_us=Time.get_ticks_usec()-started
 		if not is_instance_valid(new_root):
 			_failed+=1
+			operation="failed_"+operation
 		else:
 			var shells: Array[Node3D] = []
 			if id==CAFE_CELL:
@@ -172,23 +228,34 @@ func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=
 				if new_root.has_meta("district_050_cafe_shell"): shells.append(new_root)
 			new_root.set_meta("cafe_shells_050",shells)
 			# Replacement created detached; old and new are never rendered together.
+			var before_retire:=Time.get_ticks_usec()
 			_remove(id)
+			retire_us=Time.get_ticks_usec()-before_retire
+			var before_attach:=Time.get_ticks_usec()
 			add_child(new_root)
 			_resident[id] = {"node":new_root,"level":job.level}
 			_sync_far(id)
 			_mask(new_root,_centers[id])
 			_built+=1
 			_peak=maxi(_peak,_resident.size())
+			attach_us=Time.get_ticks_usec()-before_attach
+	_record(operation,id,old_level,int(job.level),started,build_us,attach_us,retire_us)
+	_max_build_us=maxi(_max_build_us,build_us)
+	_max_attach_us=maxi(_max_attach_us,attach_us)
+	_max_retire_us=maxi(_max_retire_us,retire_us)
 	_last_work_us=Time.get_ticks_usec()-started
 	_max_work_us=maxi(_max_work_us,_last_work_us)
 
 func set_interior(active: bool) -> void:
 	if _inside==active: return
+	var started:=Time.get_ticks_usec()
 	_inside=active
+	_lease_remaining=INTERIOR_LEASE_S if active and _candidate else 0.0
 	for id in _far: _sync_far(str(id))
 	for id in _resident:
 		_mask(_resident[id].node,_centers[id])
 	_dirty=true
+	_record("interior_enter" if active else "interior_leave","",0,0,started)
 
 func stats() -> Dictionary:
 	var far_visible := 0
@@ -205,6 +272,10 @@ func stats() -> Dictionary:
 	return {"full":full,"medium":medium,"unloaded":_centers.size()-_resident.size(),
 		"loaded":_resident.size(),"visible_cells":visible_cells,"peak_loaded":_peak,
 		"far_landmarks_visible":far_visible,"horizon_loaded":is_instance_valid(_horizon),
+		"candidate":_candidate,"retier_operations":_retier_count,"interior_lease_selection_count":_lease_hits,
+		"interior_lease_remaining_sec":_lease_remaining,"replans":_replan_count,
+		"operation_events":_event_seq,"operation_events_dropped":_dropped_events,
+		"max_build_us":_max_build_us,"max_attach_us":_max_attach_us,"max_retire_us":_max_retire_us,
 		"capacity":MAX_CELLS,"queued":_jobs.size()-_cursor,"builds":_built,
 		"evictions_including_lod_swaps":_evicted,"build_errors":_failed,
 		"resource_preparation":_art.resource_stats() if _art!=null and _art.has_method("resource_stats") else {},

@@ -9,8 +9,8 @@ const PLAY=preload("res://new_city_050/district_play.gd")
 const REPORT=preload("res://new_city_050/district_report.gd")
 const SIZE=preload("res://new_city_050/internal_size_probe.gd")
 const SETTINGS=preload("res://graphics_settings.gd")
-const PACKAGE="org.citychronicle.firstday.district050lab"
-const NAMESPACE="CityChronicleDistrict050Lab"
+const PACKAGE="org.citychronicle.firstday.district050refine"
+const NAMESPACE="CityChronicleDistrict050Refine"
 var stream
 var art
 var cafe
@@ -50,10 +50,14 @@ var _writer_shown:=false
 var _paused:=false
 var gallery:Array[Dictionary]=[]
 var phase_visits:Dictionary={}
+var variant:="combined"
+var selection:VBoxContainer
+var variant_selected:=false
+var workload:Dictionary={}
 
 static func environment_ok()->bool:
 	if OS.get_name()=="Android":
-		if not OS.has_feature("city_050_district_lab") or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false) or ProjectSettings.get_setting("application/config/custom_user_dir_name","")!=NAMESPACE:return false
+		if not OS.has_feature("city_050_district_refine") or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false) or ProjectSettings.get_setting("application/config/custom_user_dir_name","")!=NAMESPACE:return false
 		if not Engine.has_singleton("AndroidRuntime"):return false
 		var activity=Engine.get_singleton("AndroidRuntime").getActivity()
 		return activity!=null and str(activity.getPackageName())==PACKAGE
@@ -77,11 +81,30 @@ func _ready():
 	var vp:=get_viewport();vp.scaling_3d_scale=1.0;vp.msaa_3d=Viewport.MSAA_4X
 	monitor=get_node_or_null("/root/PerformanceMonitor")
 	init_environment()
-	init_world.call_deferred()
+	if OS.get_name()=="Android":show_variant_selector()
+	else:
+		var selected:="combined"
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--district-variant="):selected=arg.trim_prefix("--district-variant=")
+		choose_variant.call_deferred(selected)
+
+func show_variant_selector():
+	status.text="Выберите сравнение · Extreme 100%"
+	selection=VBoxContainer.new();panel.add_child(selection)
+	for row in [["Оба кандидата (20 мин)","combined"],["Только стриминг","stream"],["Только парк (исходные тени)","park"],["Контроль (исходный)","stock"]]:
+		var b:=Button.new();b.text=row[0];selection.add_child(b);b.pressed.connect(choose_variant.bind(row[1]))
+
+func choose_variant(selected:String):
+	if variant_selected or selected not in ["stock","stream","park","combined"]:return
+	variant_selected=true;variant=selected
+	if is_instance_valid(selection):selection.queue_free()
+	status.text="Загрузка района · "+variant
+	_initial_us=Time.get_ticks_usec();init_world.call_deferred()
 
 func init_world():
 	art=ART.new()
-	stream=STREAM.new();add_child(stream);stream.configure(art,PLAN.cells())
+	art.set_park_optimization(variant in ["park","combined"])
+	stream=STREAM.new();add_child(stream);stream.configure(art,PLAN.cells(),variant in ["stream","combined"])
 	cafe=CAFE.new();add_child(cafe)
 	population=POP.new();add_child(population);population.setup(PLAN)
 	play=PLAY.new();add_child(play);play.setup(self)
@@ -90,7 +113,7 @@ func init_world():
 	cafe.exited.connect(func():stream.set_interior(false);population.set_interior(""))
 	ready_for_play=true
 	_scene_ready_ms=float(Time.get_ticks_usec()-_initial_us)/1000.0
-	status.text="Тестовый район 0.5.0 · Extreme · свободная игра"
+	status.text="Район 0.5.0 · "+variant+" · Extreme"
 	for b in buttons:b.disabled=false
 	if "--district-050-smoke" in OS.get_cmdline_user_args():start_test(5.0,"software_smoke")
 
@@ -152,7 +175,7 @@ func make_hud():
 func identity()->Dictionary:
 	var build:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://build_identity.json")) if FileAccess.file_exists("res://build_identity.json") else null
 	var vp:=get_viewport()
-	return {"build":build,"requested_profile":"Extreme","scale":vp.scaling_3d_scale,"msaa":int(vp.msaa_3d),"adaptive":false,"fps_cap":Engine.max_fps,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"device":OS.get_model_name(),"os":OS.get_name(),"engine":Engine.get_version_info().string,"internal_start":[native_start.x,native_start.y],"viewport_output":[vp.get_visible_rect().size.x,vp.get_visible_rect().size.y],"target_physical_internal":[2712,1220],"map":"district050 stage 1–5","test_fixture_population":100,"build_scene_ms":_scene_ready_ms,"hardware":OS.get_name()=="Android"}
+	return {"build":build,"variant":variant,"stream_candidate":variant in ["stream","combined"],"park_candidate":variant in ["park","combined"],"requested_profile":"Extreme","scale":vp.scaling_3d_scale,"msaa":int(vp.msaa_3d),"adaptive":false,"fps_cap":Engine.max_fps,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"device":OS.get_model_name(),"os":OS.get_name(),"engine":Engine.get_version_info().string,"internal_start":[native_start.x,native_start.y],"viewport_output":[vp.get_visible_rect().size.x,vp.get_visible_rect().size.y],"target_physical_internal":[2712,1220],"map":"district050 stage 1–5","test_fixture_population":100,"build_scene_ms":_scene_ready_ms,"hardware":OS.get_name()=="Android"}
 
 func start_test(duration:float,mode:String):
 	if not ready_for_play or report.active or report.writer!=null or begin_pending or stop_pending:return
@@ -165,6 +188,8 @@ func start_test(duration:float,mode:String):
 		begin_pending=false;return
 	active_mode=mode;duration_selected=duration;scheduled_night=false;_writer_shown=false;phase_visits.clear()
 	if mode.begins_with("auto") or mode=="software_smoke":play.set_auto_route(true)
+	stream.drain_events()
+	play.configure_probe(true)
 	report.begin(duration,mode,identity())
 	begin_pending=false
 
@@ -176,6 +201,8 @@ func finish_test(reason:String):
 	final.phase_visits=phase_visits.duplicate()
 	final.gallery=gallery.duplicate(true)
 	final.logical_digest=population.digest()
+	final.variant=variant
+	final.play_probe=play.probe_snapshot()
 	var auto_required:=active_mode.begins_with("auto")
 	var coverage:=true
 	for location in ["street","park","waterfront","cafe","bus","taxi"]:
@@ -188,7 +215,10 @@ func finish_test(reason:String):
 	final.resolution_verified=OS.get_name()!="Android" or native_start==Vector2i(2712,1220) and native_last==native_start and is_equal_approx(get_viewport().scaling_3d_scale,1.0) and get_viewport().msaa_3d==Viewport.MSAA_4X
 	final.asset_valid=int(final.population.get("asset_errors",0))==0 and int(final.population.get("failed_rigs",0))==0 and int(final.streaming.get("build_errors",0))==0 and final.streaming.get("resource_preparation",{}).get("errors",{}).is_empty() and str(final.cafe.get("error","")).is_empty()
 	if reason=="completed" and (not final.route_valid or not final.resolution_verified or not final.asset_valid):reason="technical_preconditions_not_accepted"
+	report.record_operations("stream",stream.drain_events())
+	report.record_operations("play",play.drain_events())
 	report.stop(reason,final)
+	play.configure_probe(false)
 	status.text="Формирование отчёта…"
 	stop_pending=false
 
@@ -202,7 +232,7 @@ func district_stats()->Dictionary:
 	var s:Dictionary=stream.stats() if is_instance_valid(stream) else {}
 	var c:Dictionary=cafe.stats() if is_instance_valid(cafe) else {}
 	var controls:Dictionary=play.diagnostics() if is_instance_valid(play) else {}
-	return {"minute":minute,"night":night,"weather":weather,"population":p,"streaming":s,"cafe":c,"play":controls,"scale":get_viewport().scaling_3d_scale,"msaa":int(get_viewport().msaa_3d),"position":str(play.get_focus()) if is_instance_valid(play) else null}
+	return {"minute":minute,"night":night,"weather":weather,"population":p,"streaming":s,"cafe":c,"play":controls,"park":art.park_stats() if art!=null else {},"scale":get_viewport().scaling_3d_scale,"msaa":int(get_viewport().msaa_3d),"position":str(play.get_focus()) if is_instance_valid(play) else null}
 
 func performance_context()->Dictionary:
 	var ctx={"phase":phase,"location":phase,"profile":"extreme","action":active_mode,"scene":"district050","game_minute_of_day":fposmod(minute,1440.0),"night_factor":float(night)}
@@ -219,10 +249,16 @@ func _process(delta:float):
 	minute+=maxf(0.0,delta)*0.1
 	var focus:Vector3=play.get_focus()
 	var velocity:Vector3=play.get_velocity()
-	stream.update_focus(focus,velocity)
+	var t0:=Time.get_ticks_usec()
+	stream.update_focus(focus,velocity,delta)
+	var t1:=Time.get_ticks_usec()
 	cafe.preload_near(focus)
+	var t2:=Time.get_ticks_usec()
 	population.tick(delta,minute)
+	var t3:=Time.get_ticks_usec()
 	population.presentation_update(focus)
+	var t4:=Time.get_ticks_usec()
+	workload={"stream_us":t1-t0,"cafe_us":t2-t1,"simulation_us":t3-t2,"presentation_us":t4-t3}
 	if report.active and active_mode.begins_with("auto") and not scheduled_night and report.elapsed()>=duration_selected*0.5:
 		scheduled_night=true
 		minute+=fposmod(1320.0-fposmod(minute,1440.0),1440.0)
@@ -230,7 +266,7 @@ func _process(delta:float):
 	if now>=next_light_update:
 		next_light_update=now+500;update_light()
 	phase=play.location_phase()+("_night" if night else "_day")
-	if int(_last_stats.get("population",{}).get("backlog_minutes",0))>=5:phase="calendar_catchup"
+	if population.backlog_minutes()>=5:phase="calendar_catchup"
 	if report.active:phase_visits[phase]=true
 	if now>=_next_status:
 		_next_status=now+500
@@ -241,7 +277,10 @@ func _process(delta:float):
 		var p:Dictionary=_last_stats.get("population",{})
 		label_metrics.text="FPS %d · %02d:%02d · жителей %d / моделей %s"%[Engine.get_frames_per_second(),int(fposmod(minute,1440.0)/60.0),int(fposmod(minute,60.0)),int(p.get("logical",0)),str(p.get("visible","н/д"))]
 		if report.active:status.text="Запись %d / %d с · %s"%[int(report.elapsed()),int(duration_selected),phase]
-	if not stop_pending and report.frame(phase,_last_stats,_last_sample):finish_test("completed")
+	if report.active and not stop_pending:
+		report.record_operations("stream",stream.drain_events())
+		report.record_operations("play",play.drain_events())
+		if report.frame(phase,_last_stats,_last_sample,workload,focus):finish_test("completed")
 	var out:=report.poll()
 	if not out.is_empty() and not _writer_shown:
 		_writer_shown=true

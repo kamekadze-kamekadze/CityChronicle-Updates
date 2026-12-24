@@ -16,6 +16,27 @@ var _grounds:Dictionary={}
 var _cottages:Dictionary={}
 var _flora:Dictionary={}
 var _water:ShaderMaterial
+# Exact grouping experiment: preserve all original meshes, imported LODs,
+# material/instance transforms and full opaque shadow casting.
+var _park_optimization:=false
+var _group_count:=0
+var _group_instances:=0
+var _retier_count:=0
+func set_park_optimization(enabled:bool)->void:
+	_park_optimization=enabled
+func park_stats()->Dictionary:
+	return {"spatial_8m":_park_optimization,"lifetime_batches":_group_count,"lifetime_visual_instances":_group_instances,"retiered":_retier_count}
+func retier_cell(node:Node3D,id:String,detail:int)->bool:
+	# Do not eagerly build Full geometry for all Medium cells. First promotion
+	# may still require the original load/build; subsequent tier swaps reuse it.
+	if node==null or detail not in [0,1] or not node.has_meta("built_detail_050"):return false
+	if int(node.get_meta("built_detail_050"))>detail:return false
+	for child in node.get_meta("fine_nodes_050",[]):
+		if is_instance_valid(child):child.visible=detail==0
+	_retier_count+=1
+	node.set_meta("active_detail_050",detail)
+	return true
+
 # Two identified cold paths only. These are resource handles, never live Nodes.
 const LANDMARK_CELLS:={"1:1":APT,"2:1":CAFE}
 var _requests:Dictionary={}
@@ -65,7 +86,7 @@ func prepare_cell(id:String,detail:int)->bool:
 			_errors[path]="failed";_requests.erase(path);_request_starts.erase(path);push_error("District asynchronous load failed: "+path);return true
 
 func resource_stats()->Dictionary:
-	return {"async_landmark_requests":_request_count,"resident_landmark_packs":_packs.size(),"in_flight":_requests.size(),"async_max_wall_us":_async_max_us,"errors":_errors.duplicate()}
+	return {"async_landmark_requests":_request_count,"resident_landmark_packs":_packs.size(),"in_flight":_requests.size(),"async_max_wall_us":_async_max_us,"park":park_stats(),"errors":_errors.duplicate()}
 
 
 func set_night(value:bool)->void:
@@ -230,8 +251,10 @@ func _landmark(path:String,at:Vector3,detail:int)->Node3D:
 	var result:=pack.instantiate() as Node3D;result.position=at
 	for child:Node in result.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
-		if detail>0 and str(mi.name).begins_with("Detail"):
-			mi.get_parent().remove_child(mi);mi.free();continue
+		if str(mi.name).begins_with("Detail"):
+			if detail>0:
+				mi.get_parent().remove_child(mi);mi.free();continue
+			if path in [APT,CAFE]:mi.set_meta("detail_only_050",true)
 		for i in mi.mesh.get_surface_count():
 			var src:=mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if src!=null and Arch.TEXTURED.has(src.resource_name):
@@ -336,15 +359,31 @@ func _flora_parts(key:String)->Array:
 	_flora[key]=parts # bounded to two trees, a shrub and a flower; no PackedScene/Node retention
 	return parts
 
+func _make_batch(root:Node3D,key:String,part:Dictionary,items:Array[Transform3D],fine:bool)->MultiMeshInstance3D:
+	var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=part.mesh;batch.instance_count=items.size()
+	for i in items.size():batch.set_instance_transform(i,items[i]*part.local)
+	var n:=MultiMeshInstance3D.new();n.name=key;n.multimesh=batch
+	if fine:n.set_meta("detail_only_050",true)
+	if key=="valley_pine":n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(n,true);return n
+
 func _scatter(root:Node3D,key:String,items:Array[Transform3D],detail:int)->void:
 	if items.is_empty():return
-	for part in _flora_parts(key):
-		if detail>0 and part.fine:continue
-		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=part.mesh;batch.instance_count=items.size()
-		for i in items.size():batch.set_instance_transform(i,items[i]*part.local)
-		var n:=MultiMeshInstance3D.new();n.name=key;n.multimesh=batch
-		if key=="valley_pine":n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(n,true)
+	var groups:Dictionary={}
+	# Split into disjoint squares, never camera-cull a caster manually.
+	# Renderer performs ordinary camera and per-cascade culling on tighter AABBs.
+	for t:Transform3D in items:
+		var k:=Vector2i(floori(t.origin.x/8.),floori(t.origin.z/8.)) if _park_optimization and key!="valley_pine" else Vector2i.ZERO
+		if not groups.has(k):
+			var empty:Array[Transform3D]=[]
+			groups[k]=empty
+		groups[k].append(t)
+	for k in groups:
+		var group:Array[Transform3D]=groups[k]
+		for part in _flora_parts(key):
+			if detail>0 and part.fine:continue
+			var n:=_make_batch(root,key,part,group,part.fine or key=="garden_flower")
+			_group_count+=1;_group_instances+=group.size()
 
 func build_cell(id:String,detail:int)->Node3D:
 	var root:=Node3D.new();root.name="Cell_"+id.replace(":","_")
@@ -384,4 +423,9 @@ func build_cell(id:String,detail:int)->Node3D:
 	var bounds:Rect2=P.rect(id)
 	var species:="tree_0" if int((bounds.position.x+72)/24)%2==0 else "tree_1"
 	_scatter(root,species,trees,detail);_scatter(root,"garden_shrub",shrubs,detail);_scatter(root,"garden_flower",flowers,detail)
+	var fine:Array[Node3D]=[]
+	for n:Node3D in root.find_children("*","Node3D",true,false):
+		if n.has_meta("detail_only_050"):fine.append(n)
+	root.set_meta("detail_only_count_050",fine.size());root.set_meta("fine_nodes_050",fine)
+	root.set_meta("built_detail_050",detail);root.set_meta("active_detail_050",detail)
 	root.set_meta("district_050_tree_count",trees.size());return root

@@ -32,6 +32,7 @@ func run():
 	var p=Play.new()
 	w.add_child(p)
 	p.setup(w,false)
+	p.configure_probe(true)
 	p.set_physics_process(false)
 	var shape:=Plan.obstacles()[0]
 	check(not p._allowed(Vector3(shape.get_center().x,0,shape.get_center().y)),"permanent tower footprint")
@@ -57,7 +58,18 @@ func run():
 		p._physics_process(.05)
 		if p.route_loops>=2:break
 	var data:Dictionary=p.diagnostics()
+	var probe:Dictionary=p.probe_snapshot()
+	var trace:Array[Dictionary]=p.drain_events()
+	var seq:Dictionary={}
+	for ev:Dictionary in trace:
+		check(ev.end_us>=ev.start_us and ev.duration_us>=0,"monotonic within traced span")
+		if ev.kind in ["board","alight","payment"]:
+			var label:String=ev.kind
+			seq[label]=int(seq.get(label,0))+1
+	check(seq.get("board")==4 and seq.get("alight")==4 and seq.get("payment")==4,"trace 4 board/pay/alight")
+	check(probe.dropped==0 and probe.transport.trace_dropped==0 and p.drain_events().is_empty(),"bounded trace drains")
 	print("DISTRICT_PLAY ",JSON.stringify(data))
+	print("DISTRICT_PLAY_TRACE ",JSON.stringify({"probe":probe,"counts":seq,"events":trace.size()}))
 	check(p.route_loops>=2,"two analytic-traversal circuits")
 	check(data.route_complete_sample and data.visits.size()==6,"six genuine phase visits")
 	check(p.transport.completed==4 and p.transport.payments==4 and p.transport.fare_total==110,"rides consumed exactly once")

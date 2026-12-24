@@ -1,5 +1,6 @@
 extends SceneTree
 ## Off-device preview of the actual district, not an Android performance test.
+func draw_still()->void:RenderingServer.force_draw(false)
 func _initialize()->void:run.call_deferred()
 func run()->void:
 	var out:=OS.get_environment("CITY050_VISUAL_OUT")
@@ -14,12 +15,22 @@ func run()->void:
 		w.play.player.position=record[1];w.play.yaw=record[2];w.play.pitch=record[3]
 		if record[0]=="street_night":w.minute=1320.0;w.update_light()
 		if record[0]=="cafe_night":
-			for i in 300:
+			var deadline:=Time.get_ticks_msec()+30000
+			while Time.get_ticks_msec()<deadline:
 				await process_frame
 				if w.cafe.ready_for_entry():break
 			w.play._interaction()
 			if not w.play.is_inside():printerr("Café not entered");quit(5);return
-		for i in 24:await process_frame
+		# Wait until authored visual cells for the located camera are ready.
+		var deadline:=Time.get_ticks_msec()+30000
+		var ready:=false
+		for i in 2400:
+			await process_frame
+			var state:Dictionary=w.stream.stats()
+			if state.get("queued",1)==0 and i>=8:ready=true;break
+			if Time.get_ticks_msec()>deadline:break
+		if not ready:printerr("Visual cells never settled for ",record[0]);quit(7);return
+		call_deferred("draw_still")
 		await RenderingServer.frame_post_draw
 		var image:=root.get_texture().get_image()
 		if image==null or image.is_empty() or image.save_png(out.path_join(record[0]+".png"))!=OK:quit(6);return

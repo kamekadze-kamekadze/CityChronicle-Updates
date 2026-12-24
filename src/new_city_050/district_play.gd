@@ -50,6 +50,47 @@ var _phone_rows:=VBoxContainer.new()
 var _run_button:Button
 var _pad:Stick
 var _clip:=""
+var _probe:=false
+var _probe_events:Array[Dictionary]=[]
+var _probe_dropped:=0
+var _probe_ticks:=0
+var _max_us:=PackedInt64Array([0,0,0,0,0])
+var _last_us:=PackedInt64Array([0,0,0,0,0])
+const _STAGES=["transport_tick","rider_enter","movement_avatar","camera","hud"]
+
+func configure_probe(enabled:bool)->void:
+	_probe=enabled
+	_probe_events.clear()
+	_probe_dropped=0
+	_probe_ticks=0
+	_max_us.fill(0)
+	_last_us.fill(0)
+	transport.configure_probe(enabled)
+
+func probe_snapshot()->Dictionary:
+	return {"enabled":_probe,"ticks":_probe_ticks,"last_us":Array(_last_us),"max_us":Array(_max_us),"stages":_STAGES,"dropped":_probe_dropped,"transport":transport.probe_snapshot()}
+
+func drain_events()->Array[Dictionary]:
+	var out:=_probe_events
+	_probe_events=[]
+	out.append_array(transport.drain_events())
+	return out
+
+func _trace(kind:String,start:int,end:int,extra:Dictionary={})->void:
+	if _probe_events.size()>=128:
+		_probe_dropped+=1
+		return
+	var row:Dictionary={"source":"play","kind":kind,"start_us":start,"end_us":end,"duration_us":end-start,"frame":Engine.get_process_frames(),"physics_frame":Engine.get_physics_frames(),"phase":phase,"position":[player.position.x,player.position.y,player.position.z],"route_step":route_step}
+	row.merge(extra)
+	_probe_events.append(row)
+
+func _stage(i:int,start:int)->int:
+	var now:=Time.get_ticks_usec()
+	var cost:=now-start
+	_last_us[i]=cost
+	_max_us[i]=maxi(_max_us[i],cost)
+	if cost>=2000:_trace(_STAGES[i],start,now)
+	return now
 
 class Stick extends Control:
 	var input_axis:=Vector2.ZERO
@@ -96,6 +137,9 @@ func is_inside()->bool:return phase=="interior"
 
 func _phase(s:String)->void:
 	if s!=phase:
+		if _probe:
+			var now:=Time.get_ticks_usec()
+			_trace("phase_changed",now,now,{"to":s})
 		phase=s
 		phase_changed.emit(phase)
 
@@ -172,9 +216,11 @@ func _try_enter()->void:
 
 func _physics_process(delta:float)->void:
 	if district==null:return
+	var t0:=Time.get_ticks_usec() if _probe else 0
 	_time+=delta
 	transport.night=bool(district.night)
 	transport.tick(delta)
+	if _probe:t0=_stage(0,t0)
 	var before:=player.position
 	var ride=transport.rider_position(Transport.PLAYER)
 	if ride is Vector3:
@@ -187,6 +233,7 @@ func _physics_process(delta:float)->void:
 			_phase("street")
 			_msg("Прибыли • поездка завершена")
 	_try_enter()
+	if _probe:t0=_stage(1,t0)
 	var direction:=Vector3.ZERO
 	var fast:=running or Input.is_physical_key_pressed(KEY_SHIFT)
 	if auto_route:
@@ -206,11 +253,16 @@ func _physics_process(delta:float)->void:
 	if avatar:avatar.visible=phase=="street"
 	velocity=(player.position-before)/maxf(delta,.0001)
 	if velocity.length()>15:velocity=Vector3.ZERO # a doorway is not a prediction of outdoor travel
+	if _probe:t0=_stage(2,t0)
 	_camera()
+	if _probe:t0=_stage(3,t0)
 	_ui_time+=delta
 	if _ui_time>.2:
 		_ui_time=0
 		_update_hud()
+	if _probe:
+		_stage(4,t0)
+		_probe_ticks+=1
 
 func _animate(displacement:Vector3,fast:bool,dt:float)->void:
 	if not avatar or not motion:return

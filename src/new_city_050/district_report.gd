@@ -5,6 +5,12 @@ const STORAGE=preload("res://perf/android_report_storage.gd")
 var phases:Dictionary={}
 var samples:Array[Dictionary]=[]
 var events:Array[Dictionary]=[]
+var operations:Array[Dictionary]=[]
+var long_intervals:Array[Dictionary]=[]
+var operations_dropped:=0
+var long_intervals_omitted:=0
+const MAX_OPS:=50000
+const MAX_LONG:=30000
 var active:=false
 var start_us:=0
 var last_us:=0
@@ -19,18 +25,28 @@ var current_phase:="startup"
 
 func begin(duration:float,mode:String,metadata:Dictionary):
 	if active or writer!=null:return
-	phases.clear();samples.clear();events.clear();total_frames=0;current_phase="startup";result={}
+	phases.clear();samples.clear();events.clear();operations.clear();long_intervals.clear();operations_dropped=0;long_intervals_omitted=0;total_frames=0;current_phase="startup";result={}
 	start_us=Time.get_ticks_usec();last_us=start_us;sample_us=start_us
 	limit_s=duration;test_mode=mode;meta=metadata.duplicate(true);active=true
 
 func elapsed()->float:
 	return float(Time.get_ticks_usec()-start_us)/1000000.0 if active else 0.0
 
-func frame(phase:String,stats:Dictionary,snapshot:Dictionary)->bool:
+func record_operations(source:String,items:Array)->void:
+	if not active:return
+	for e in items:
+		if operations.size()>=MAX_OPS:operations_dropped+=1;continue
+		var entry:Dictionary=e.duplicate();entry.source=source;operations.append(entry)
+
+func frame(phase:String,stats:Dictionary,snapshot:Dictionary,work:Dictionary={},focus:=Vector3.ZERO)->bool:
 	if not active:return false
 	var now:=Time.get_ticks_usec()
-	var ms:=float(now-last_us)/1000.0
+	var from:=last_us
+	var ms:=float(now-from)/1000.0
 	last_us=now
+	if ms>33.3:
+		if long_intervals.size()<MAX_LONG:long_intervals.append({"start_us":from,"end_us":now,"process_frame":Engine.get_process_frames(),"interval_ms":ms,"phase":phase,"focus":[focus.x,focus.y,focus.z],"work_us":work.duplicate()})
+		else:long_intervals_omitted+=1
 	if phase!=current_phase:
 		events.append({"from":current_phase,"to":phase,"t":float(now-start_us)/1000000.0})
 		current_phase=phase
@@ -60,7 +76,7 @@ static func metrics(frames:PackedFloat32Array)->Dictionary:
 func stop(reason:String,final_state:Dictionary)->void:
 	if not active:return
 	var duration:=float(last_us-start_us)/1000000.0;active=false
-	var data={"lab":"district050","mode":test_mode,"reason":reason,"duration_sec":duration,"planned_sec":limit_s,"identity":meta,"raw_frames":phases,"samples":samples,"events":events,"final_state":final_state,"raw_count":total_frames}
+	var data={"lab":"district050","mode":test_mode,"reason":reason,"duration_sec":duration,"planned_sec":limit_s,"identity":meta,"raw_frames":phases,"samples":samples,"events":events,"clock_start_us":start_us,"operation_events":operations,"operation_events_dropped":operations_dropped,"long_intervals":long_intervals,"long_intervals_omitted":long_intervals_omitted,"final_state":final_state,"raw_count":total_frames}
 	writer=Thread.new()
 	if writer.start(export_report.bind(data),Thread.PRIORITY_LOW)!=OK:
 		writer=null;result={"error":"Не удалось запустить экспорт"}
@@ -112,7 +128,8 @@ static func export_report(data:Dictionary)->Dictionary:
 	for k in rows:
 		var r:Dictionary=rows[k]
 		html+="<tr><td>%s</td><td>%d</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%d</td><td>%d</td></tr>"%[str(k).xml_escape(),r.frames,r.fps,r["1pct_low"],r.p95,r.p99,r.max,r.over50,r.over100]
-	html+="</table><h2>GPU, CPU, память и температура по фазам (медианы / пики)</h2><table><tr><th>Фаза</th><th>GPU ms med</th><th>CPU render ms med</th><th>Draw med</th><th>Prims med</th><th>Shadow prims med</th><th>PSS max MiB</th><th>Thermal max</th></tr>"
+	html+="</table><h2>Длительные интервалы и операции</h2><p>Для всех интервалов &gt;33,3 мс сохранены точные монотонные границы, координаты, frame ID и вложенные CPU этапы. События активации/смены/выгрузки и поездок записываются отдельно, с тем же временем; совпадение не доказывает причинность. Сырые данные ниже.</p><p>События: %d; пропущено: %d; записано подробностей длительных интервалов: %d; подробностей сверх лимита: %d. Все исходные интервалы остаются в статистике.</p>"%[data.operation_events.size(),data.operation_events_dropped,data.long_intervals.size(),data.long_intervals_omitted]
+	html+="<h2>GPU, CPU, память и температура по фазам (медианы / пики)</h2><table><tr><th>Фаза</th><th>GPU ms med</th><th>CPU render ms med</th><th>Draw med</th><th>Prims med</th><th>Shadow prims med</th><th>PSS max MiB</th><th>Thermal max</th></tr>"
 	for k in rows:
 		var m:Dictionary=summary[k]
 		html+="<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"%[str(k).xml_escape(),fmt(m.render_gpu_ms.median),fmt(m.render_cpu_ms.median),fmt(m.draw_calls.median),fmt(m.primitives.median),fmt(m.shadow_primitives.median),fmt(float(m.pss_bytes.max)/1048576.0 if m.pss_bytes.max!=null else null),fmt(m.thermal_status.max)]

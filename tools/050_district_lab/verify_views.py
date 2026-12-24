@@ -7,8 +7,8 @@ images={}
 for n in ['day_quay','street_day','street_night','cafe_night']:
     f=d/(n+'.png')
     with Image.open(f) as im:
-        assert im.size==(960,540),im.size
-        roi=im.convert('RGB').crop((180,160,635,450))
+        assert im.size==(640,360),im.size
+        roi=im.convert('RGB').crop((110,95,450,300))
     assert max(ImageStat.Stat(roi).stddev)>3,n+' empty view'
     images[n]=roi
     print(n, hashlib.sha256(f.read_bytes()).hexdigest(), f.stat().st_size)

@@ -1,0 +1,835 @@
+{
+  "provenance": "POCO F6 stock report: interval samples 130\u2013214s, positions & cafe visibility only; 1 Hz approximate replay, not physical Android",
+  "samples": [
+    {
+      "t": 0.254,
+      "position": [
+        -17.17,
+        0.23,
+        -9.0
+      ],
+      "inside": true,
+      "phase": "cafe_day"
+    },
+    {
+      "t": 1.26,
+      "position": [
+        -17.17,
+        0.23,
+        -9.0
+      ],
+      "inside": true,
+      "phase": "cafe_day"
+    },
+    {
+      "t": 2.276,
+      "position": [
+        -17.17,
+        0.23,
+        -9.0
+      ],
+      "inside": true,
+      "phase": "cafe_day"
+    },
+    {
+      "t": 3.287,
+      "position": [
+        -16.96518,
+        0.0,
+        -5.369241
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 4.293,
+      "position": [
+        -16.54188,
+        0.0,
+        -3.135671
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 5.295,
+      "position": [
+        -15.70893,
+        0.0,
+        1.259427
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 6.305,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 7.31,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 8.311,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 9.315,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 10.343,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 11.351,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 12.351,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 13.367,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 14.374,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 15.394,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 16.397,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 17.409,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 18.42,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 19.44,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 20.455,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 21.46,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 22.461,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 23.464,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 24.477,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 25.494,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 26.512,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 27.524,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 28.526,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 29.529,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 30.539,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 31.545,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 32.554,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 33.574,
+      "position": [
+        -15.08078,
+        0.0,
+        4.573762
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 34.59,
+      "position": [
+        -15.0,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 35.604,
+      "position": [
+        -15.0,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 36.622,
+      "position": [
+        -15.0,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 37.632,
+      "position": [
+        -12.28,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 38.642,
+      "position": [
+        -5.366667,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 39.655,
+      "position": [
+        1.546667,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 40.663,
+      "position": [
+        8.573334,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 41.677,
+      "position": [
+        15.48667,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 42.693,
+      "position": [
+        22.28667,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 43.704,
+      "position": [
+        29.42667,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "bus_day"
+    },
+    {
+      "t": 44.714,
+      "position": [
+        32.94,
+        0.035,
+        1.45
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 45.724,
+      "position": [
+        33.85605,
+        0.0,
+        7.859718
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 46.728,
+      "position": [
+        32.16748,
+        0.0,
+        12.08121
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 47.758,
+      "position": [
+        30.4789,
+        0.0,
+        16.3027
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 48.77,
+      "position": [
+        28.35502,
+        0.0,
+        20.028
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 49.775,
+      "position": [
+        24.40818,
+        0.0,
+        21.97281
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 50.78,
+      "position": [
+        20.264,
+        0.0,
+        24.01485
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 51.788,
+      "position": [
+        16.25138,
+        0.0,
+        25.99208
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 52.808,
+      "position": [
+        12.30454,
+        0.0,
+        27.93689
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 53.817,
+      "position": [
+        8.226145,
+        0.0,
+        29.94652
+      ],
+      "inside": false,
+      "phase": "waterfront_day"
+    },
+    {
+      "t": 54.827,
+      "position": [
+        4.147745,
+        0.0,
+        31.95616
+      ],
+      "inside": false,
+      "phase": "waterfront_day"
+    },
+    {
+      "t": 55.829,
+      "position": [
+        0.623703,
+        0.0,
+        33.61608
+      ],
+      "inside": false,
+      "phase": "waterfront_day"
+    },
+    {
+      "t": 56.848,
+      "position": [
+        4.005372,
+        0.0,
+        30.80106
+      ],
+      "inside": false,
+      "phase": "waterfront_day"
+    },
+    {
+      "t": 57.86,
+      "position": [
+        7.556128,
+        0.0,
+        27.84529
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 58.867,
+      "position": [
+        11.05052,
+        0.0,
+        24.93644
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 59.901,
+      "position": [
+        14.54492,
+        0.0,
+        22.02759
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 60.901,
+      "position": [
+        18.09564,
+        0.0,
+        19.07182
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 61.906,
+      "position": [
+        21.64633,
+        0.0,
+        16.11605
+      ],
+      "inside": false,
+      "phase": "park_day"
+    },
+    {
+      "t": 62.916,
+      "position": [
+        25.1407,
+        0.0,
+        13.2072
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 63.92,
+      "position": [
+        28.57874,
+        0.0,
+        10.34526
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 64.93,
+      "position": [
+        32.07314,
+        0.0,
+        7.436413
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 65.94,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 66.943,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 67.946,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 68.948,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 69.958,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 70.958,
+      "position": [
+        34.66579,
+        0.0,
+        5.278216
+      ],
+      "inside": false,
+      "phase": "street_day"
+    },
+    {
+      "t": 71.975,
+      "position": [
+        35.0,
+        0.035,
+        3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 72.982,
+      "position": [
+        42.35,
+        0.035,
+        3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 73.99,
+      "position": [
+        51.5,
+        0.035,
+        3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 74.992,
+      "position": [
+        60.1498,
+        0.035,
+        1.844253
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 75.994,
+      "position": [
+        55.66681,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 77.002,
+      "position": [
+        46.51681,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 78.003,
+      "position": [
+        37.36681,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 79.011,
+      "position": [
+        29.11681,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 80.016,
+      "position": [
+        18.91681,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 81.034,
+      "position": [
+        9.916813,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 82.052,
+      "position": [
+        0.766813,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    },
+    {
+      "t": 83.054,
+      "position": [
+        -4.033187,
+        0.035,
+        -3.65
+      ],
+      "inside": false,
+      "phase": "taxi_day"
+    }
+  ]
+}

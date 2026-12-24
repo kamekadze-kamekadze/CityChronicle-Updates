@@ -2,11 +2,11 @@
 import json, os, re, sys
 from pathlib import Path
 
-PACKAGE = "org.citychronicle.firstday.district050lab"
-LABEL = "CityChronicle District 050 Lab"
+PACKAGE = "org.citychronicle.firstday.district050refine"
+LABEL = "CityChronicle District 050 Refine"
 SCENE = "res://new_city_050/district.tscn"
-NAMESPACE = "CityChronicleDistrict050Lab"
-VERSION = "0.5.0-district-lab"
+NAMESPACE = "CityChronicleDistrict050Refine"
+VERSION = "0.5.0-district-refine"
 
 def replace_once(value, old, new):
     if value.count(old) != 1: raise ValueError("Expected exactly one baseline setting: " + old)
@@ -28,8 +28,8 @@ def stage(dst, commit):
     preset = dst/"export_presets.cfg"
     data = preset.read_text().split('[preset.1]',1)[0]
     for old,new in [
-        ('name="Android"', 'name="District 050 Lab"'),
-        ('custom_features="city_graphics_049_candidate"', 'custom_features="city_050_district_lab"'),
+        ('name="Android"', 'name="District 050 Refine"'),
+        ('custom_features="city_graphics_049_candidate"', 'custom_features="city_050_district_refine"'),
         ('version/code=84','version/code=85'),
         ('version/name="0.4.9.6"', f'version/name="{VERSION}"'),
         ('package/unique_name="org.citychronicle.firstday"', f'package/unique_name="{PACKAGE}"\npackage/name="{LABEL}"'),
@@ -44,11 +44,11 @@ def stage(dst, commit):
     # manifest independently denies network and package-install permission.
     updater=dst/'updates.gd'
     source=replace_once(updater.read_text(), '\tmanual.text = "Скачать через браузер"',
-        '\tif OS.has_feature("city_050_district_lab"):\n\t\tset_process(false)\n\t\thide()\n\t\treturn\n\tmanual.text = "Скачать через браузер"')
+        '\tif OS.has_feature("city_050_district_refine"):\n\t\tset_process(false)\n\t\thide()\n\t\treturn\n\tmanual.text = "Скачать через браузер"')
     for signature in ["func pressed():","func check():","func install():","func _install_verified():","func _try_install(attempt: int, retries: int) -> void:"]:
-        source=replace_once(source,signature+'\n',signature+'\n\tif OS.has_feature("city_050_district_lab"): return\n')
+        source=replace_once(source,signature+'\n',signature+'\n\tif OS.has_feature("city_050_district_refine"): return\n')
     updater.write_text(source)
     store=dst/'perf/android_report_storage.gd'
-    store.write_text(replace_once(store.read_text(),'Download/CityChronicle/Reports/','Download/CityChronicle/District050Lab/'))
-    (dst/"build_identity.json").write_text(json.dumps(dict(source_commit=commit, ci_run=os.environ.get("GITHUB_RUN_ID", "local"), version=VERSION, version_code=85, kind="offline-district050-lab")))
+    store.write_text(replace_once(store.read_text(),'Download/CityChronicle/Reports/','Download/CityChronicle/District050Refine/'))
+    (dst/"build_identity.json").write_text(json.dumps(dict(source_commit=commit, ci_run=os.environ.get("GITHUB_RUN_ID", "local"), version=VERSION, version_code=85, kind="offline-district050-refine")))
 if __name__ == '__main__': stage(Path(sys.argv[1]),sys.argv[2])

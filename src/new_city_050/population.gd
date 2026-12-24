@@ -344,5 +344,8 @@ func presentation_update(focus:Vector3) -> void:
 func digest()->String:
 	return JSON.stringify({"state":world,"health":health,"ledger":ledger,"homes":homes,"shop":cafe_company}).sha256_text()
 
+func backlog_minutes()->int:
+	return maxi(0,int(sim_target)-int(world.get("npc_047",{}).get("minute",0)))
+
 func stats()->Dictionary:
 	return {"logical":profiles.size(),"visible":visible_count,"rendered_rigs":displayed_count,"public_eligible":logical_public,"away":COUNT-logical_public,"retained":pool.size(),"failed_rigs":draw_failures.size(),"asset_errors":resources.failed.size(),"io_pending":resources.pending.size()+resources.queue.size(),"rig_ops":build_count,"max_rig_us":spike_build_usec,"rig_ops_over_100ms":build_over_100ms,"max_lod_us":max_upgrade_usec,"minute":int(world.get("npc_047",{}).get("minute",0)),"backlog_minutes":maxi(0,int(sim_target)-int(world.get("npc_047",{}).get("minute",0))),"simulation_usec":sim_usec,"presentation_usec":visuals_usec,"steps":steps,"purchases":purchase_count,"cafe_sales":cafe_sales,"wages":wage_count,"transit_active":trips.size(),"transit_arrivals":completed_trips,"fare_events":fare_events,"fares_paid":fares_paid}

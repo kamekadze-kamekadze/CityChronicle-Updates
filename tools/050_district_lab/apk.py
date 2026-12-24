@@ -99,11 +99,11 @@ def verify(apk,bt,sha):
             align=[struct.unpack_from('<Q',d,off+i*size+48)[0] for i in range(count) if struct.unpack_from('<I',d,off+i*size)[0]==1]
             require(align and min(align)>=16384,"ELF alignment")
         p=z.read("assets/project.binary")
-        for val in ['city_050_district_lab',NAMESPACE,SCENE]:
+        for val in ['city_050_district_refine',NAMESPACE,SCENE]:
             require(val.encode() in p,"missing packed project setting: "+val)
         require_candidates(names,z.read)
         ident=json.loads(z.read("assets/build_identity.json"))
-        require(ident['source_commit']==sha and ident['kind']=='offline-district050-lab',"wrong source identity")
+        require(ident['source_commit']==sha and ident['kind']=='offline-district050-refine',"wrong source identity")
         require(any(n.startswith('assets/new_city_050/district.tscn') for n in names),"packed lab main scene absent")
     with apk.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
     print(json.dumps(dict(package=PACKAGE,version=VERSION,code=85,source_commit=sha,bytes=apk.stat().st_size,sha256=digest,certificate_sha256=cert[0],abi="arm64-v8a",aligned_16k=True,production_certificate=False),indent=2))

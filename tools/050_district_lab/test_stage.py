@@ -17,22 +17,22 @@ class StageTest(unittest.TestCase):
             proc=subprocess.run(cmd,capture_output=True,text=True)
             self.assertEqual(proc.returncode,0,proc.stderr)
             preset=(project/'export_presets.cfg').read_text()
-            for expected in ['package/unique_name="org.citychronicle.firstday.district050lab"', 'permissions/internet=false','permissions/record_audio=false','permissions/custom_permissions=PackedStringArray()', 'city_050_district_lab','version/code=85','user_data_backup/allow=false','architectures/arm64-v8a=true','package/signed=false']:
+            for expected in ['package/unique_name="org.citychronicle.firstday.district050refine"', 'permissions/internet=false','permissions/record_audio=false','permissions/custom_permissions=PackedStringArray()', 'city_050_district_refine','version/code=85','user_data_backup/allow=false','architectures/arm64-v8a=true','package/signed=false']:
                 self.assertIn(expected,preset)
-            self.assertIn('version/name="0.5.0-district-lab"',preset)
-            self.assertIn('package/name="CityChronicle District 050 Lab"',preset)
+            self.assertIn('version/name="0.5.0-district-refine"',preset)
+            self.assertIn('package/name="CityChronicle District 050 Refine"',preset)
             self.assertNotIn('REQUEST_INSTALL_PACKAGES',preset)
             game=(project/'project.godot').read_text()
-            self.assertIn('config/custom_user_dir_name="CityChronicleDistrict050Lab"',game)
+            self.assertIn('config/custom_user_dir_name="CityChronicleDistrict050Refine"',game)
             self.assertIn('run/main_scene="res://new_city_050/district.tscn"',game)
             self.assertIn('renderer/rendering_method.mobile="mobile"',game)
             updater=(project/'updates.gd').read_text()
-            self.assertLess(updater.index('if OS.has_feature("city_050_district_lab")'),updater.index('manual.pressed.connect'))
-            self.assertIn('func check():\n\tif OS.has_feature("city_050_district_lab"): return',updater)
-            self.assertIn('Download/CityChronicle/District050Lab/',(project/'perf/android_report_storage.gd').read_text())
+            self.assertLess(updater.index('if OS.has_feature("city_050_district_refine")'),updater.index('manual.pressed.connect'))
+            self.assertIn('func check():\n\tif OS.has_feature("city_050_district_refine"): return',updater)
+            self.assertIn('Download/CityChronicle/District050Refine/',(project/'perf/android_report_storage.gd').read_text())
             ident=json.loads((project/'build_identity.json').read_text())
             self.assertEqual(ident['source_commit'],'0'*40)
-            self.assertEqual(ident['kind'],'offline-district050-lab')
+            self.assertEqual(ident['kind'],'offline-district050-refine')
     def test_packed_candidates_require_real_script_assets(self):
         from apk import require_candidates
         from apk import PACKED_REQUIRED

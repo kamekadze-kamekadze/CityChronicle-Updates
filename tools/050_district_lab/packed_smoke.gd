@@ -5,9 +5,9 @@ func _initialize() -> void: run.call_deferred()
 func run() -> void:
 	var scene_path := str(ProjectSettings.get_setting("application/run/main_scene"))
 	var ident = JSON.parse_string(FileAccess.get_file_as_string("res://build_identity.json"))
-	if not OS.has_feature("city_050_district_lab") or scene_path != "res://new_city_050/district.tscn" or not ident is Dictionary or ident.get("source_commit") != OS.get_environment("CITY050_EXPECTED_COMMIT"):
+	if not OS.has_feature("city_050_district_refine") or scene_path != "res://new_city_050/district.tscn" or not ident is Dictionary or ident.get("source_commit") != OS.get_environment("CITY050_EXPECTED_COMMIT"):
 		printerr("Packed export identity or feature mismatch"); quit(2); return
-	if str(ProjectSettings.get_setting("application/config/custom_user_dir_name")) != "CityChronicleDistrict050Lab" or root.get_node_or_null("PerformanceMonitor") == null:
+	if str(ProjectSettings.get_setting("application/config/custom_user_dir_name")) != "CityChronicleDistrict050Refine" or root.get_node_or_null("PerformanceMonitor") == null:
 		printerr("Incorrect isolation or telemetry autoload"); quit(3); return
 	var required:Array[String] = [
 		"res://new_city_050/assets/apartment_far.glb","res://new_city_050/assets/cafe_far.glb",
