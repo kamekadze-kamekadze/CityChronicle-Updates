@@ -97,6 +97,9 @@ func begin():
 	result.mode="linux_functional" if ci else "android_live"
 	result.reused_fixture=FileAccess.file_exists("user://quarter.json")
 	result.repeat_limit="A previous lab-only world is resumed without rewinding the clock. The route validates controls; repeated live sessions are not paired deterministically or mixed into the frozen A/B."
+	if not trial.is_empty():
+		result.kind="live_matrix_route"
+		result.repeat_limit="Before each route the original lab-only Host save is restored byte for byte. Live event timing can still diverge; see phase-boundary controls."
 	result.rendered=DisplayServer.get_name()!="headless"
 	monitor=get_tree().root.get_node_or_null("PerformanceMonitor")
 	if not monitor or monitor.disabled:
@@ -104,7 +107,7 @@ func begin():
 	result.monitor_previously_suspended=monitor.process_mode==Node.PROCESS_MODE_DISABLED
 	monitor.process_mode=Node.PROCESS_MODE_ALWAYS
 	var boot:=Time.get_ticks_msec()
-	note("Живая игра · исходная Extreme · подготовка")
+	note("Живая игра · Extreme · "+str(trial.get("name","исходная"))+" · подготовка")
 	active=true
 	seed(FIXTURE_SEED)
 	game=load("res://main.tscn").instantiate()
@@ -138,6 +141,7 @@ func begin():
 	result.frame_clock="SceneTree.process_frame; wall intervals, not GPU time or presented frames. 1% low = 1000 / mean(slowest ceil(n/100) intervals); tiny cohorts are descriptive only."
 	result.render_timing_note="Latest asynchronous viewport timestamps, not time-matched frame-by-frame; median and coverage per phase. Render CPU is not total CPU."
 	result.raw_gpu_source="viewport timings and availability in the embedded universal report"
+	if not trial.is_empty():result.raw_gpu_source="Latest nonzero viewport GPU samples; availability and median per phase in embedded live-stutter-data."
 	result.internal_size_source="temporary RD compositor callback on the main Camera3D; null if unsupported. Not attached during samples."
 	result.viewport_check_ok=target==Vector2i(2712,1220) and result.output_px is Array and result.output_px[0]>0 and result.output_px[1]>0 and result.renderer=="mobile" and str(result.driver).to_lower()=="vulkan"
 	result.settings_match=game.graphics_settings.values==game.graphics_settings.PRESETS.extreme and game.camera.far==float(game.graphics_settings.PRESETS.extreme.distance) and Engine.max_fps==60
@@ -168,6 +172,7 @@ func begin():
 	if not trial.is_empty():
 		var stamp:=Time.get_ticks_usec()
 		result.cafe_apply=get_parent().arm_cafe(self)
+		if get_parent().cafe:result.cafe_before=get_parent().cafe.diagnostics()
 		result.cafe_setup_ms=(Time.get_ticks_usec()-stamp)/1000.0
 		if not result.cafe_apply.get("ready",false):
 			await finish("Кафе: "+str(result.cafe_apply.get("reason","не применён вариант")));return
@@ -262,6 +267,7 @@ func phase_end(id:String):
 		var row:Dictionary=result.phases[id]
 		row.start_condition=ctx;row.end_condition=get_parent().conditions(game)
 		row.pss_start=memory.pss_bytes;row.rss_start=memory.rss_bytes;row.static_start=memory.godot_static_bytes
+		row.interval_end_usec=last_frame;row.interval_start_usec=last_frame-roundi(total*1000.0)
 		row.frame_ms=measured.duplicate();row.end_frame_id=Engine.get_process_frames()
 		row.first_frame_id=int(row.end_frame_id)-measured.size()+1
 		row.render_count_medians={}

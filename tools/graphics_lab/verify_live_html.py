@@ -5,8 +5,11 @@ from pathlib import Path
 
 class Gallery(HTMLParser):
     def __init__(self):
-        super().__init__();self.images=[]
+        super().__init__();self.images=[];self.clips=[]
     def handle_starttag(self,tag,attrs):
+        if tag=="a":
+            href=dict(attrs).get("href","")
+            if href.startswith("data:video/x-msvideo;base64,"):self.clips.append(href.split(",",1)[1])
         if tag=="img":
             src=dict(attrs).get("src","")
             assert src.startswith("data:image/jpeg;base64,")
@@ -52,6 +55,28 @@ def check(root,commit,rendered):
             assert re.fullmatch('[0-9a-f]{64}',v['rgb8_sha256'])
             with Image.open(io.BytesIO(base64.b64decode(blob,validate=True))) as im:
                 im.load();assert im.format=='JPEG' and list(im.size)==v['gallery_size'] and 0<im.width<=v['size'][0] and 0<im.height<=v['size'][1]
+        assert len(gallery.clips)==len(data['clips'])==2
+        assert {c['role'] for c in data['clips']}=={'stock','cafe_candidate'}
+        def chunks(raw):
+            pos=0
+            while pos<len(raw):
+                assert len(raw)-pos>=8
+                tag=raw[pos:pos+4];n=int.from_bytes(raw[pos+4:pos+8],'little')
+                assert pos+8+n<=len(raw)
+                yield tag,raw[pos+8:pos+8+n]
+                pos+=8+n+(n%2)
+            assert pos==len(raw)
+        for c,b in zip(data['clips'],gallery.clips):
+            raw=base64.b64decode(b,validate=True)
+            assert raw[:4]==b'RIFF' and raw[8:12]==b'AVI ' and len(raw)==int.from_bytes(raw[4:8],'little')+8
+            movies=[x[4:] for t,x in chunks(raw[12:]) if t==b'LIST' and x[:4]==b'movi']
+            assert len(movies)==1
+            frames=list(chunks(movies[0]));assert len(frames)==c['frame_count']==len(c['capture'])==6
+            for tag,data_jpg in frames:
+                assert tag==b'00dc'
+                with Image.open(io.BytesIO(data_jpg)) as im:
+                    im.load();assert im.size==(c['width'],c['height'])==(640,360) and im.format=='JPEG'
+    else:assert not gallery.images and not gallery.clips and not data['clips']
     print('PASS packed HTML:',len(data['runs']),'routes,',total,'actual measured frames,',len(views),'embedded views; not hardware acceptance')
 
 if __name__=='__main__':

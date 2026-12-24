@@ -1,0 +1,51 @@
+{
+  "scope": "Godot 4.7.2 Linux headless functional path. Not hardware or GPU timings.",
+  "source": "1ca3d5e",
+  "fixture_sha256": "2b151e968f10c1f0548c2e7b16581973fdd962c22a3a353840412421ea34cc7a",
+  "conditions": [
+    {
+      "config": "stock",
+      "phases": 8,
+      "frames": 648,
+      "npc_events": 18,
+      "residents": 176,
+      "cafe_slots_trimmed": null
+    },
+    {
+      "config": "npc",
+      "phases": 8,
+      "frames": 653,
+      "npc_events": 19,
+      "residents": 176,
+      "cafe_slots_trimmed": null
+    },
+    {
+      "config": "cafe",
+      "phases": 8,
+      "frames": 652,
+      "npc_events": 17,
+      "residents": 176,
+      "cafe_slots_trimmed": 453
+    },
+    {
+      "config": "both",
+      "phases": 8,
+      "frames": 652,
+      "npc_events": 19,
+      "residents": 176,
+      "cafe_slots_trimmed": 453
+    }
+  ],
+  "raw_html_bytes": 39758,
+  "metrics_independently_recomputed": [
+    "frame count",
+    "frame sum",
+    "max",
+    "P95",
+    "P99",
+    ">50",
+    ">100"
+  ],
+  "error_warning_log_entries": 0,
+  "gpu_pixel_evidence": null
+}

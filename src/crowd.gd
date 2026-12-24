@@ -349,7 +349,8 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 	var created_new:=false
 	var previous_item:Dictionary={}
 	if item.is_empty() or item.outfit != look.outfit or item.uniform != look.get("uniform", "") or item.get("profile",[]) != look.get("profile",[]):
-		if not _available_creation() and not item.is_empty() and game.original_street_049.enabled():
+		var retry_deferred:bool=rig_prefetch!=null and not item.is_empty() and age<float(item.get("retry_after",-1.0)) and is_same(item.get("failed_look"),look)
+		if (retry_deferred or not _available_creation()) and not item.is_empty() and game.original_street_049.enabled():
 			# Keep existing professional instance during a queued wardrobe
 			# refresh for one tick; no old visual fallback for an active rig.
 			professional_upgrade_pending+=1
@@ -419,10 +420,13 @@ func detailed_person(game, id: int, pos: Vector3, yaw: float, walking: bool, spe
 	elif item.visual.lod<0:item.visual.refresh_now()
 
 	if not previous_item.is_empty():
-		if item.visual.has_modern_model():_discard(previous_item)
+		if item.visual.professional_active and item.visual.has_modern_model():_discard(previous_item)
 		else:
 			_discard(item)
 			item=previous_item
+			item.failed_look=look
+			item.retry_after=age+1.0
+			if rig_trace:RigTrace.current["replacement_failed"]=true
 			item.actor.position=pos;item.actor.rotation.y=yaw
 			modern[id]=item
 	if game.original_street_049.enabled() and item.visual.has_modern_model() and item.visual.professional_active:

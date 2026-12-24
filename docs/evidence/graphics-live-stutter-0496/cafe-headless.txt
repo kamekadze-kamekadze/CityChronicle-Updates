@@ -1,0 +1,11 @@
+CAFE_REAL_INVENTORY {"cafe_authored_lights":7,"cafe_meshes_visible_in_tree":35,"cutaway":true,"exterior_scope":"Visible professional building/street/vegetation leaves; excludes cafe, NPC, vehicles, terrain and unrelated batches. Not all geometry outside the cafe is invisible.","external_static_meshes_visible_in_tree":2252,"local_targets":{"cafe_candidate":0,"cafe_glass":1,"cafe_lights":7,"cafe_reflections":0,"cafe_transparency":1,"exterior_color":2252,"exterior_shadows":1676,"stock":0},"mixed_ext_nodes_skipped":0,"per_factor_gpu_ms":null,"ready":true,"reflection_scope":"Active local reflection probes only, not sky or material specular; no target means unavailable."}
+CAFE_REAL_FACTOR {"affected":0,"candidate":null,"id":"stock","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":8,"candidate":{"batches":8,"buffer_source":"original fixed landscape.flush stone/wood transforms; headless AABB reconstructed only for geometric checks","max_update_us":105,"peak_skipped":464,"ready":true,"reason":"","skipped":464,"slots":1071},"id":"cafe_candidate","ready":true,"reason":""}
+CAFE_PREFIX_EVIDENCE {"batches":8,"buffer_source":"original fixed landscape.flush stone/wood transforms; headless AABB reconstructed only for geometric checks","max_update_us":105,"peak_skipped":472,"ready":true,"reason":"","skipped":471,"slots":1071}
+CAFE_REAL_FACTOR {"affected":1676,"candidate":null,"id":"exterior_shadows","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":2252,"candidate":null,"id":"exterior_color","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":7,"candidate":null,"id":"cafe_lights","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":1,"candidate":null,"id":"cafe_glass","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":1,"candidate":null,"id":"cafe_transparency","ready":true,"reason":""}
+CAFE_REAL_FACTOR {"affected":0,"candidate":null,"id":"cafe_reflections","ready":false,"reason":"no eligible active targets at this cutaway/time (N/A, not zero cost)"}
+CAFE_REAL_PASS errors=[]

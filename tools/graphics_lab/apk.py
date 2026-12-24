@@ -69,7 +69,7 @@ PACKED_REQUIRED = (
     'diagnostics/deep/live_matrix.tscn', 'diagnostics/deep/live_matrix.gd',
     'crowd.gd','character_visual.gd','professional_character_049.gd','professional_details_049.gd','professional_clothing.gd','npc_rig_trace.gd','npc_rig_prefetch.gd',
     'diagnostics/deep/live_probe.gd', 'diagnostics/deep/live_probe.tscn',
-    'diagnostics/deep/internal_size_probe.gd','diagnostics/deep/cafe_probe.gd','diagnostics/deep/cafe_static_prefix.gd',
+    'diagnostics/deep/live_clip.gd','diagnostics/deep/internal_size_probe.gd','diagnostics/deep/cafe_probe.gd','diagnostics/deep/cafe_static_prefix.gd',
 )
 
 def require_candidates(names,read=lambda _:b""):

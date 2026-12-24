@@ -57,6 +57,29 @@ func run():
 		structures.append(JSON.stringify(signature).sha256_text())
 		if i==4:ck(rig.model.has_node("ProfessionalUniform"),"lost wardrobe")
 		await process_frame
+	if candidate:
+		# Inject a retained-null professional PackedScene first. The stock loader
+		# creates a structurally valid compatibility rig: this must not replace the
+		# currently visible professional rig. Then restore and retry once.
+		var old_actor=crowd.modern[4].actor
+		var cold:=look.duplicate(true)
+		cold.profile=[14,look.style,32]
+		var pro=preload("res://professional_character_049.gd")
+		var path:String=pro.VARIANTS+pro.variant_key(cold)+"/arianna_483_lod.glb"
+		var keep=pro.models[path]
+		pro.models[path]=null
+		crowd.create_budget=2;crowd.create_spent_usec=0
+		crowd.detailed_person(game,4,Vector3(.5,0,0),.1,true,1.6,cold,.2,true)
+		ck(crowd.modern[4].actor==old_actor and crowd.modern[4].visual.professional_active and old_actor.visible,"failed replacement hid original")
+		var n:int=crowd.rig_trace.total
+		crowd.create_budget=2;crowd.create_spent_usec=0
+		crowd.detailed_person(game,4,Vector3(.5,0,0),.1,true,1.6,cold,.2,true)
+		ck(crowd.rig_trace.total==n,"failed look retried immediately")
+		pro.models[path]=keep
+		crowd.age+=1.1
+		crowd.create_budget=2;crowd.create_spent_usec=0
+		crowd.detailed_person(game,4,Vector3(.5,0,0),.1,true,1.6,cold,.2,true)
+		ck(crowd.modern[4].actor!=old_actor and crowd.modern[4].visual.professional_active and crowd.modern[4].profile==cold.profile,"retry did not commit replacement")
 	var report:Dictionary=crowd.snapshot_live_probe()
 	var stages:Dictionary={}
 	var events:Dictionary={}

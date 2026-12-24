@@ -8,6 +8,7 @@ func go():
 	var version=Engine.get_version_info()
 	if version.major!=4 or version.minor!=7 or version.patch!=2:quit(2);return
 	var m=load("res://diagnostics/deep/live_matrix.tscn").instantiate()
+	check(m.performance_context().has_all(["phase","scene","location","profile","action"]),"complete idle monitor context")
 	if FileAccess.file_exists("user://quarter.json") or FileAccess.file_exists(m.CONTROL):printerr("fresh dedicated XDG required");quit(2);return
 	var f=FileAccess.open("user://quarter.json",FileAccess.WRITE);f.store_string("NOT A FIXTURE");f.close()
 	check(not m.prepare_control() and FileAccess.get_file_as_string("user://quarter.json")=="NOT A FIXTURE","fail closed on unrelated save")
@@ -28,6 +29,7 @@ func go():
 		if DisplayServer.get_name()!="headless":check(r.get("internal_px")==[640,360] and r.get("internal_px_after")==[640,360],"RD actual target")
 	if DisplayServer.get_name()!="headless":
 		check(s.visuals.size()==21 and s.visuals.all(func(v):return v.available and v.size==[640,360]),"real frame captures")
+		check(s.clips.size()==2 and s.clips.all(func(c):return c.frame_count==6 and c.capture.size()==6 and Marshalls.base64_to_raw(c.avi_b64).slice(0,4).get_string_from_ascii()=="RIFF"),"paired actual silent motion videos")
 		check(s.same_scene_rgb8.size()==7 and s.same_scene_rgb8.all(func(v):return v.exact!=null),"paired native frame hashes")
 	check(s.has("report_path") and FileAccess.file_exists(s.report_path),"report written")
 	if s.has("report_path"):check(FileAccess.get_file_as_string(s.report_path).contains("live-stutter-data"),"embedded payload")

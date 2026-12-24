@@ -1,0 +1,1516 @@
+{
+ "godot": "4.7.2-stable",
+ "platform": "Linux x86_64 headless; not GPU or POCO F6 results",
+ "scenario": "Matched 250ms lead, real stock low model for arrival. A/B/B/A/A/B, three independent process-cold trials each. Last two B-only wardrobe attempts are deliberate fault injection and recovery; exclude from A/B cost analysis; time units: see individual field suffixes.",
+ "phase_costs": "Inclusive scopes, do not add nested timings. No P99 or tail estimate for n=3.",
+ "summary": {
+  "original": {
+   "first_new_instance_us": {
+    "values": [
+     96668,
+     66565,
+     83439
+    ],
+    "median": 83439
+   },
+   "nested_loader_us": {
+    "values": [
+     75713,
+     53193,
+     66629
+    ],
+    "median": 66629
+   },
+   "engine_static_before_arrival_mib": {
+    "values": [
+     39.456,
+     39.456,
+     39.456
+    ],
+    "median": 39.456
+   },
+   "upfront_250ms_lead_us": {
+    "values": [
+     252488,
+     253940,
+     255932
+    ],
+    "median": 253940
+   },
+   "5_shape_hashes_match": true,
+   "inclusive_cpu_wall_us_by_phase": {
+    "compatibility_resource_guard": {
+     "trials": [
+      285693,
+      7590,
+      4995
+     ],
+     "median": 7590
+    },
+    "new_instance": {
+     "trials": [
+      96668,
+      66565,
+      83439
+     ],
+     "median": 83439
+    },
+    "existing_refresh": {
+     "trials": [
+      26638,
+      19447,
+      21605
+     ],
+     "median": 21605
+    },
+    "retained_reactivated": {
+     "trials": [
+      6,
+      4,
+      7
+     ],
+     "median": 6
+    },
+    "appearance_change": {
+     "trials": [
+      12157,
+      7462,
+      11922
+     ],
+     "median": 11922
+    }
+   }
+  },
+  "candidate": {
+   "first_new_instance_us": {
+    "values": [
+     86753,
+     58929,
+     44446
+    ],
+    "median": 58929
+   },
+   "nested_loader_us": {
+    "values": [
+     49590,
+     34697,
+     26819
+    ],
+    "median": 34697
+   },
+   "engine_static_before_arrival_mib": {
+    "values": [
+     47.536,
+     47.534,
+     47.504
+    ],
+    "median": 47.534
+   },
+   "upfront_250ms_lead_us": {
+    "values": [
+     322517,
+     256129,
+     255043
+    ],
+    "median": 256129
+   },
+   "5_shape_hashes_match": true,
+   "ready_us": {
+    "values": [
+     64711,
+     88223,
+     89716
+    ],
+    "median": 88223
+   },
+   "inclusive_cpu_wall_us_by_phase": {
+    "compatibility_resource_guard": {
+     "trials": [
+      31799,
+      13588,
+      3312
+     ],
+     "median": 13588
+    },
+    "new_instance": {
+     "trials": [
+      86753,
+      58929,
+      44446
+     ],
+     "median": 58929
+    },
+    "existing_refresh": {
+     "trials": [
+      26318,
+      46765,
+      34235
+     ],
+     "median": 34235
+    },
+    "retained_reactivated": {
+     "trials": [
+      6,
+      4,
+      57
+     ],
+     "median": 6
+    },
+    "appearance_change": {
+     "trials": [
+      8361,
+      19023,
+      11276
+     ],
+     "median": 11276
+    }
+   }
+  }
+ },
+ "trials": [
+  {
+   "candidate": false,
+   "errors": [],
+   "events": [
+    {
+     "frame": 37,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 284604
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 284604
+     },
+     "ticks_us": 1915495,
+     "wall_us": 285693
+    },
+    {
+     "frame": 37,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 8968
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 31822
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 7602
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 2685
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 2890
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 3060
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 8911
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 5842
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 2988
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 941
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 4
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 342,
+      "animation_validation_setup": 190,
+      "clothing_details": 5786,
+      "footwear": 2009,
+      "hair": 13678,
+      "instantiate": 454,
+      "materials": 24295,
+      "pack_far": 5472,
+      "refresh_now": 95385,
+      "resource_load": 75713,
+      "rig_scene_attach": 210,
+      "skeleton_bind": 40,
+      "skeleton_discovery": 15
+     },
+     "ticks_us": 2201877,
+     "wall_us": 96668
+    },
+    {
+     "frame": 39,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 12795
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 3904
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 171,
+      "clothing_details": 89,
+      "footwear": 5824,
+      "hair": 5033,
+      "instantiate": 292,
+      "materials": 861,
+      "pack_far": 1,
+      "refresh_now": 26594,
+      "resource_load": 16699,
+      "rig_scene_attach": 115,
+      "skeleton_bind": 40,
+      "skeleton_discovery": 15
+     },
+     "ticks_us": 2307584,
+     "wall_us": 26638
+    },
+    {
+     "frame": 40,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 2336111,
+     "wall_us": 6
+    },
+    {
+     "frame": 41,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 13
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 43,
+      "animation_validation_setup": 34,
+      "clothing_details": 3952,
+      "footwear": 117,
+      "hair": 858,
+      "instantiate": 629,
+      "materials": 563,
+      "pack_far": 4612,
+      "refresh_now": 11620,
+      "resource_load": 13,
+      "rig_scene_attach": 583,
+      "skeleton_bind": 53,
+      "skeleton_discovery": 10
+     },
+     "ticks_us": 2337117,
+     "wall_us": 12157
+    }
+   ],
+   "mem_approach": 41372303,
+   "mem_setup": 41090819,
+   "memory": 60731881,
+   "prefetch": {},
+   "prep_wall_us": 252488,
+   "preparation_ready_us": null,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "A1"
+  },
+  {
+   "candidate": true,
+   "errors": [],
+   "events": [
+    {
+     "frame": 23,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 26515
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 26515
+     },
+     "ticks_us": 1802254,
+     "wall_us": 31799
+    },
+    {
+     "frame": 23,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 90
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 3
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 7
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 4
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 18961
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 9251
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 10570
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 4009
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 4804
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 1886
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 5
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 321,
+      "animation_validation_setup": 550,
+      "clothing_details": 10172,
+      "footwear": 8189,
+      "hair": 1477,
+      "instantiate": 1981,
+      "materials": 51008,
+      "pack_far": 11161,
+      "refresh_now": 85630,
+      "resource_load": 49590,
+      "rig_scene_attach": 165,
+      "skeleton_bind": 39,
+      "skeleton_discovery": 24
+     },
+     "ticks_us": 1834132,
+     "wall_us": 86753
+    },
+    {
+     "frame": 25,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 11433
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 4248
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 129,
+      "clothing_details": 143,
+      "footwear": 5837,
+      "hair": 4648,
+      "instantiate": 2152,
+      "materials": 898,
+      "pack_far": 1,
+      "refresh_now": 26280,
+      "resource_load": 15681,
+      "rig_scene_attach": 113,
+      "skeleton_bind": 40,
+      "skeleton_discovery": 42
+     },
+     "ticks_us": 1924987,
+     "wall_us": 26318
+    },
+    {
+     "frame": 26,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 1954232,
+     "wall_us": 6
+    },
+    {
+     "frame": 27,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 10
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 43,
+      "animation_validation_setup": 22,
+      "clothing_details": 2119,
+      "footwear": 4,
+      "hair": 134,
+      "instantiate": 298,
+      "materials": 464,
+      "pack_far": 4871,
+      "refresh_now": 8185,
+      "resource_load": 10,
+      "rig_scene_attach": 103,
+      "skeleton_bind": 38,
+      "skeleton_discovery": 9
+     },
+     "ticks_us": 1955150,
+     "wall_us": 8361
+    },
+    {
+     "frame": 28,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod2.glb",
+       "us": 1530
+      }
+     ],
+     "reason": "appearance_change",
+     "replacement_failed": true,
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 75,
+      "clothing_details": 506,
+      "refresh_now": 2831,
+      "resource_load": 1530,
+      "rig_scene_attach": 50,
+      "skeleton_bind": 19
+     },
+     "ticks_us": 1965486,
+     "wall_us": 3157
+    },
+    {
+     "frame": 28,
+     "loads": [],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 33,
+      "animation_validation_setup": 21,
+      "clothing_details": 69,
+      "footwear": 47,
+      "hair": 209,
+      "instantiate": 282,
+      "materials": 133,
+      "pack_far": 221,
+      "refresh_now": 1179,
+      "rig_scene_attach": 77,
+      "skeleton_bind": 31,
+      "skeleton_discovery": 11
+     },
+     "ticks_us": 1968738,
+     "wall_us": 1297
+    }
+   ],
+   "mem_approach": 49844896,
+   "mem_setup": 41093075,
+   "memory": 61381642,
+   "prefetch": {
+    "collect_us": 96,
+    "completed": 4,
+    "failed": 0,
+    "held": 4,
+    "pending": 0,
+    "pending_peak": 2,
+    "request_us": 144,
+    "requests": 4
+   },
+   "prep_wall_us": 322517,
+   "preparation_ready_us": 64711,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "B1"
+  },
+  {
+   "candidate": true,
+   "errors": [],
+   "events": [
+    {
+     "frame": 28,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 10837
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 10837
+     },
+     "ticks_us": 1758700,
+     "wall_us": 13588
+    },
+    {
+     "frame": 28,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 10
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 3
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 8
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 6
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 7472
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 4286
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 9081
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 6369
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 4666
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 2790
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 6
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 147,
+      "animation_validation_setup": 334,
+      "clothing_details": 14239,
+      "footwear": 1660,
+      "hair": 1125,
+      "instantiate": 1804,
+      "materials": 32943,
+      "pack_far": 4653,
+      "refresh_now": 57467,
+      "resource_load": 34697,
+      "rig_scene_attach": 182,
+      "skeleton_bind": 42,
+      "skeleton_discovery": 162
+     },
+     "ticks_us": 1772314,
+     "wall_us": 58929
+    },
+    {
+     "frame": 30,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 22816
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 8517
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 140,
+      "clothing_details": 483,
+      "footwear": 8354,
+      "hair": 10139,
+      "instantiate": 420,
+      "materials": 2578,
+      "pack_far": 1,
+      "refresh_now": 46723,
+      "resource_load": 31333,
+      "rig_scene_attach": 214,
+      "skeleton_bind": 39,
+      "skeleton_discovery": 77
+     },
+     "ticks_us": 1840749,
+     "wall_us": 46765
+    },
+    {
+     "frame": 31,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 1889592,
+     "wall_us": 4
+    },
+    {
+     "frame": 32,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 318
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 67,
+      "animation_validation_setup": 29,
+      "clothing_details": 4060,
+      "footwear": 5,
+      "hair": 235,
+      "instantiate": 870,
+      "materials": 1876,
+      "pack_far": 9147,
+      "refresh_now": 17250,
+      "resource_load": 318,
+      "rig_scene_attach": 530,
+      "skeleton_bind": 77,
+      "skeleton_discovery": 15
+     },
+     "ticks_us": 1894922,
+     "wall_us": 19023
+    },
+    {
+     "frame": 33,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod2.glb",
+       "us": 2723
+      }
+     ],
+     "reason": "appearance_change",
+     "replacement_failed": true,
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 40,
+      "clothing_details": 778,
+      "refresh_now": 3957,
+      "resource_load": 2723,
+      "rig_scene_attach": 46,
+      "skeleton_bind": 19
+     },
+     "ticks_us": 1917468,
+     "wall_us": 4224
+    },
+    {
+     "frame": 33,
+     "loads": [],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 26,
+      "animation_validation_setup": 17,
+      "clothing_details": 175,
+      "footwear": 39,
+      "hair": 122,
+      "instantiate": 527,
+      "materials": 107,
+      "pack_far": 203,
+      "refresh_now": 2032,
+      "rig_scene_attach": 367,
+      "skeleton_bind": 35,
+      "skeleton_discovery": 106
+     },
+     "ticks_us": 1921771,
+     "wall_us": 2129
+    }
+   ],
+   "mem_approach": 49843472,
+   "mem_setup": 41093075,
+   "memory": 61381642,
+   "prefetch": {
+    "collect_us": 64,
+    "completed": 4,
+    "failed": 0,
+    "held": 4,
+    "pending": 0,
+    "pending_peak": 2,
+    "request_us": 534,
+    "requests": 4
+   },
+   "prep_wall_us": 256129,
+   "preparation_ready_us": 88223,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "B2"
+  },
+  {
+   "candidate": false,
+   "errors": [],
+   "events": [
+    {
+     "frame": 38,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 7405
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 7405
+     },
+     "ticks_us": 1852380,
+     "wall_us": 7590
+    },
+    {
+     "frame": 38,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 3601
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 22930
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 3631
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 1779
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 2202
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 3064
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 6919
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 3251
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 3190
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 2622
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 4
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 458,
+      "animation_validation_setup": 298,
+      "clothing_details": 7232,
+      "footwear": 1345,
+      "hair": 5938,
+      "instantiate": 227,
+      "materials": 18075,
+      "pack_far": 4199,
+      "refresh_now": 65557,
+      "resource_load": 53193,
+      "rig_scene_attach": 434,
+      "skeleton_bind": 38,
+      "skeleton_discovery": 12
+     },
+     "ticks_us": 1859997,
+     "wall_us": 66565
+    },
+    {
+     "frame": 40,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 7901
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 3420
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 347,
+      "clothing_details": 86,
+      "footwear": 5007,
+      "hair": 3859,
+      "instantiate": 200,
+      "materials": 1338,
+      "pack_far": 1,
+      "refresh_now": 19416,
+      "resource_load": 11321,
+      "rig_scene_attach": 105,
+      "skeleton_bind": 37,
+      "skeleton_discovery": 12
+     },
+     "ticks_us": 1928763,
+     "wall_us": 19447
+    },
+    {
+     "frame": 41,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 1949825,
+     "wall_us": 4
+    },
+    {
+     "frame": 42,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 9
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 37,
+      "animation_validation_setup": 18,
+      "clothing_details": 2780,
+      "footwear": 4,
+      "hair": 128,
+      "instantiate": 496,
+      "materials": 384,
+      "pack_far": 3223,
+      "refresh_now": 7333,
+      "resource_load": 9,
+      "rig_scene_attach": 76,
+      "skeleton_bind": 35,
+      "skeleton_discovery": 31
+     },
+     "ticks_us": 1950784,
+     "wall_us": 7462
+    }
+   ],
+   "mem_approach": 41372303,
+   "mem_setup": 41090819,
+   "memory": 60719221,
+   "prefetch": {},
+   "prep_wall_us": 253940,
+   "preparation_ready_us": null,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "A2"
+  },
+  {
+   "candidate": false,
+   "errors": [],
+   "events": [
+    {
+     "frame": 38,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 4752
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 4752
+     },
+     "ticks_us": 1735640,
+     "wall_us": 4995
+    },
+    {
+     "frame": 38,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 5955
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 22489
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 7971
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 1558
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 3335
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 5430
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 12628
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 4067
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 2723
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 470
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 3
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 50,
+      "animation_validation_setup": 226,
+      "clothing_details": 4434,
+      "footwear": 2009,
+      "hair": 10044,
+      "instantiate": 297,
+      "materials": 28913,
+      "pack_far": 6731,
+      "refresh_now": 82140,
+      "resource_load": 66629,
+      "rig_scene_attach": 137,
+      "skeleton_bind": 39,
+      "skeleton_discovery": 14
+     },
+     "ticks_us": 1740658,
+     "wall_us": 83439
+    },
+    {
+     "frame": 40,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 8938
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 3076
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 229,
+      "clothing_details": 123,
+      "footwear": 6094,
+      "hair": 3463,
+      "instantiate": 330,
+      "materials": 1524,
+      "pack_far": 2,
+      "refresh_now": 21567,
+      "resource_load": 12014,
+      "rig_scene_attach": 230,
+      "skeleton_bind": 67,
+      "skeleton_discovery": 16
+     },
+     "ticks_us": 1829778,
+     "wall_us": 21605
+    },
+    {
+     "frame": 41,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 1852564,
+     "wall_us": 7
+    },
+    {
+     "frame": 42,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 70
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 375,
+      "animation_validation_setup": 197,
+      "clothing_details": 4285,
+      "footwear": 6,
+      "hair": 166,
+      "instantiate": 295,
+      "materials": 736,
+      "pack_far": 5094,
+      "refresh_now": 11167,
+      "resource_load": 70,
+      "rig_scene_attach": 129,
+      "skeleton_bind": 79,
+      "skeleton_discovery": 11
+     },
+     "ticks_us": 1853589,
+     "wall_us": 11922
+    }
+   ],
+   "mem_approach": 41372303,
+   "mem_setup": 41090819,
+   "memory": 60719221,
+   "prefetch": {},
+   "prep_wall_us": 255932,
+   "preparation_ready_us": null,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "A3"
+  },
+  {
+   "candidate": true,
+   "errors": [],
+   "events": [
+    {
+     "frame": 37,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod1.glb",
+       "us": 3161
+      }
+     ],
+     "reason": "compatibility_resource_guard",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "resource_load": 3161
+     },
+     "ticks_us": 1977762,
+     "wall_us": 3312
+    },
+    {
+     "frame": 37,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/motion.res",
+       "us": 6
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483_lod.glb",
+       "us": 2
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/prepared_hair_0496.res",
+       "us": 4
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483_lod.glb",
+       "us": 3
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/skin_face_normalized.png",
+       "us": 3377
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/iris_brown.png",
+       "us": 5885
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/hair_neutral.png",
+       "us": 7298
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/scalp_neutral.png",
+       "us": 3193
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_headwear_0496_glasses.res",
+       "us": 6026
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/prepared_garments_0496.res",
+       "us": 1019
+      },
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 6
+      }
+     ],
+     "reason": "new_instance",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 49,
+      "animation_validation_setup": 146,
+      "clothing_details": 8769,
+      "footwear": 2749,
+      "hair": 210,
+      "instantiate": 310,
+      "materials": 23423,
+      "pack_far": 8114,
+      "refresh_now": 44117,
+      "resource_load": 26819,
+      "rig_scene_attach": 147,
+      "skeleton_bind": 42,
+      "skeleton_discovery": 13
+     },
+     "ticks_us": 1981097,
+     "wall_us": 44446
+    },
+    {
+     "frame": 39,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/arianna_483.glb",
+       "us": 11093
+      },
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/city_original_049/characters/male_young/hair_1/arianna_483.glb",
+       "us": 4495
+      }
+     ],
+     "reason": "existing_refresh",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "animation_validation_setup": 139,
+      "clothing_details": 152,
+      "footwear": 6960,
+      "hair": 5126,
+      "instantiate": 2563,
+      "materials": 5984,
+      "pack_far": 2,
+      "refresh_now": 34193,
+      "resource_load": 15588,
+      "rig_scene_attach": 1178,
+      "skeleton_bind": 153,
+      "skeleton_discovery": 26
+     },
+     "ticks_us": 2030531,
+     "wall_us": 34235
+    },
+    {
+     "frame": 40,
+     "loads": [],
+     "reason": "retained_reactivated",
+     "resident_id": 12,
+     "retained_hit": true,
+     "stages_us": {},
+     "ticks_us": 2068038,
+     "wall_us": 57
+    },
+    {
+     "frame": 41,
+     "loads": [
+      {
+       "engine_cache_hit": true,
+       "path": "res://benchmark/character482_assets/normal_weave.png",
+       "us": 57
+      }
+     ],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 46,
+      "animation_validation_setup": 29,
+      "clothing_details": 2883,
+      "footwear": 5,
+      "hair": 176,
+      "instantiate": 943,
+      "materials": 1026,
+      "pack_far": 5138,
+      "refresh_now": 11079,
+      "resource_load": 57,
+      "rig_scene_attach": 483,
+      "skeleton_bind": 42,
+      "skeleton_discovery": 15
+     },
+     "ticks_us": 2071073,
+     "wall_us": 11276
+    },
+    {
+     "frame": 42,
+     "loads": [
+      {
+       "engine_cache_hit": false,
+       "path": "res://assets/characters/citizen_lod2.glb",
+       "us": 1689
+      }
+     ],
+     "reason": "appearance_change",
+     "replacement_failed": true,
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 39,
+      "clothing_details": 553,
+      "refresh_now": 2649,
+      "resource_load": 1689,
+      "rig_scene_attach": 40,
+      "skeleton_bind": 18
+     },
+     "ticks_us": 2084070,
+     "wall_us": 2900
+    },
+    {
+     "frame": 42,
+     "loads": [],
+     "reason": "appearance_change",
+     "resident_id": 12,
+     "retained_hit": false,
+     "stages_us": {
+      "actor_setup_attach": 30,
+      "animation_validation_setup": 18,
+      "clothing_details": 78,
+      "footwear": 39,
+      "hair": 113,
+      "instantiate": 669,
+      "materials": 131,
+      "pack_far": 205,
+      "refresh_now": 1713,
+      "rig_scene_attach": 160,
+      "skeleton_bind": 32,
+      "skeleton_discovery": 10
+     },
+     "ticks_us": 2087053,
+     "wall_us": 1816
+    }
+   ],
+   "mem_approach": 49811852,
+   "mem_setup": 41093075,
+   "memory": 61348598,
+   "prefetch": {
+    "collect_us": 78,
+    "completed": 4,
+    "failed": 0,
+    "held": 4,
+    "pending": 0,
+    "pending_peak": 2,
+    "request_us": 791,
+    "requests": 4
+   },
+   "prep_wall_us": 255043,
+   "preparation_ready_us": 89716,
+   "structures": [
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "a3433154b19b176e9a9046c46c1fb32da32c9904fa4c2a6c6328a1e1a9c757ea",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "7deb9948dd353f8eedb702092d658cf00bf02bdde66dd7f25c98512dbd567004",
+    "39cd825816c79829d22dcff9dedc13fa1b26e959c169219ac24724b94d4ac8e8"
+   ],
+   "trial": "B3"
+  }
+ ],
+ "ring_integration": {
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "renderer": "headless",
+  "graphics_setting": "Ultra",
+  "public_registry": 176,
+  "eligible_before_crossing": 8,
+  "prepared_professional_rigs": 8,
+  "prewarmed_arrivals": 8,
+  "visible_before_crossing": 4,
+  "visible_after_session_teardown": 0,
+  "visible_awaiting_rig": 0,
+  "peak_rigs_started_per_tick": 1,
+  "trace_event_count": 22,
+  "prefetch": {
+   "requests": 2,
+   "completed": 2,
+   "pending_peak": 2,
+   "held_before_teardown": 2,
+   "failures": 0,
+   "request_us": 41,
+   "collect_us": 33
+  },
+  "failure_count": 0
+ }
+}

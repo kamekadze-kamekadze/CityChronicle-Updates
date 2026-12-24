@@ -5,11 +5,12 @@ const LIVE=preload("res://diagnostics/deep/live_probe.gd")
 const SAVE=preload("res://world_save.gd")
 const HOST=preload("res://host.gd")
 const STORAGE=preload("res://perf/android_report_storage.gd")
+const CLIP=preload("res://diagnostics/deep/live_clip.gd")
 const CONTROL="user://live_matrix_control_v1.json"
 const PRIMARY="user://quarter.json"
 const FACTORS=["exterior_shadows","exterior_color","cafe_lights","cafe_glass","cafe_transparency","cafe_reflections"]
 const CASES=["stock","npc","cafe","both"]
-var summary:Dictionary={"runs":[],"attribution":[],"visuals":[],"same_scene_rgb8":[],"completed":false,"error":"","attempted":0}
+var summary:Dictionary={"runs":[],"attribution":[],"visuals":[],"clips":[],"same_scene_rgb8":[],"completed":false,"error":"","attempted":0}
 var child
 var cafe
 var armed:=false
@@ -42,7 +43,7 @@ func _ready():
 func _notification(w:int):
 	if busy and w in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:lost_focus=true
 func performance_context()->Dictionary:
-	return child.performance_context() if is_instance_valid(child) else {"phase":"startup","scene":"live_matrix"}
+	return child.performance_context() if is_instance_valid(child) else {"phase":"startup","scene":"live_matrix","location":"Матрица тестов","action":"Подготовка","profile":""}
 func performance_feature_state()->Dictionary:
 	return child.performance_feature_state() if is_instance_valid(child) else {}
 
@@ -138,9 +139,16 @@ func run(lane:String):
 func conditions(g)->Dictionary:
 	var cr=g.boulevard.crowd
 	var ids:Array=cr.visible_ids.duplicate();ids.sort()
+	var named:Array=[];var anim:Array=[]
+	for i in g.boulevard.walkers.size():
+		var w=g.boulevard.walkers[i]
+		if is_instance_valid(w) and w.is_visible_in_tree():
+			named.append(i)
+			var visual=w.get_node_or_null("CharacterVisual")
+			if visual and is_instance_valid(visual.animation) and visual.animation.is_playing():anim.append(i)
 	var q=g.performance_context()
 	return {"minute":g.latest.get("minutes"),"weather":g.district.weather,"place":g.me.get("place"),"camera":str(g.camera.global_transform),
-		"visible_ids":ids,"npc_visible":q.get("npc_visible"),"animated":q.get("npc_animated"),"professional":cr.professional_visible,"batched":cr.batched_person_count,
+		"named_walker_slots":named,"animated_walker_slots":anim,"crowd_active_pose":cr.active_pose_count,"visible_ids":ids,"npc_visible":q.get("npc_visible"),"animated":q.get("npc_animated"),"professional":cr.professional_visible,"batched":cr.batched_person_count,
 		"world_seconds":g.host_server.world.seconds,"time_usec":Time.get_ticks_usec(),"frame":Engine.get_process_frames()}
 
 func arm_cafe(p)->Dictionary:
@@ -236,12 +244,37 @@ func pictures(p):
 			if triple.size()==3 and triple.all(func(x):return x.available):
 				exact=triple[0].size==triple[1].size and triple[1].size==triple[2].size and triple[0].rgb8_sha256==triple[1].rgb8_sha256 and triple[1].rgb8_sha256==triple[2].rgb8_sha256
 			summary.same_scene_rgb8.append({"pose":pose[0],"exact":exact,"source":"identical frozen live world/camera; native RGB8 before gallery encoding"})
+	if probe and not lost_focus:
+		for role in ["stock","cafe_candidate"]:
+			if role!="stock":
+				var applied:Dictionary=probe.apply(role)
+				if not applied.get("ready",false):continue
+			var frames:Array=[];var observed:Array=[];var clip_h:=0
+			var n:=6 if ci else 18
+			for i in n:
+				if lost_focus:break
+				var u:=float(i)/(n-1)
+				var eye:=cafe_root.to_global(Vector3(-1.2+2.4*u,1.8,4.8-2.1*u))
+				c.global_transform=Transform3D(Basis.IDENTITY,eye).looking_at(cafe_root.to_global(Vector3(0,1,0)),Vector3.UP)
+				if probe.prefix:probe.prefix.refresh()
+				await RenderingServer.frame_post_draw
+				var tex:Image=g.get_viewport().get_texture().get_image()
+				if tex==null or tex.is_empty() or [tex.get_width(),tex.get_height()] not in [p.result.output_px,p.result.internal_px]:break
+				observed.append({"frame":Engine.get_frames_drawn(),"wall_usec":Time.get_ticks_usec(),"source_px":[tex.get_width(),tex.get_height()]})
+				var h:=maxi(2,2*roundi(320.0*tex.get_height()/tex.get_width()))
+				if clip_h!=0 and h!=clip_h:break
+				clip_h=h
+				tex.convert(Image.FORMAT_RGB8);tex.resize(640,h,Image.INTERPOLATE_LANCZOS);frames.append(tex.save_jpg_to_buffer(.65))
+			if frames.size()==n:
+				var data:=CLIP.encode(frames,640,clip_h,12)
+				summary.clips.append({"role":role,"frame_count":n,"capture":observed,"width":640,"height":clip_h,"playback_hz":12,"avi_b64":Marshalls.raw_to_base64(data)})
+			probe.restore()
 	c.global_transform=original
 	if cafe and cafe.prefix:cafe.prefix.refresh()
 	g.ui.visible=old_ui;hud.show();p.status_label.show()
 
 static func key(c:Dictionary)->Array:
-	return [c.get("minute"),c.get("weather"),c.get("place"),c.get("camera"),c.get("visible_ids"),c.get("npc_visible"),c.get("animated"),c.get("batched"),c.get("professional")]
+	return [c.get("minute"),c.get("weather"),c.get("place"),c.get("camera"),c.get("visible_ids"),c.get("named_walker_slots"),c.get("animated_walker_slots"),c.get("crowd_active_pose"),c.get("npc_visible"),c.get("animated"),c.get("batched"),c.get("professional")]
 
 static func compare_rows(a:Dictionary,b:Dictionary,z:Dictionary)->Dictionary:
 	var reasons:Array=[]
@@ -260,10 +293,31 @@ static func compare_rows(a:Dictionary,b:Dictionary,z:Dictionary)->Dictionary:
 		gdrift=absf(a.gpu_median_ms-z.gpu_median_ms)
 		var gbase:float=(a.gpu_median_ms+z.gpu_median_ms)*.5
 		if gdrift<=gbase*.1 and a.gpu_samples>=a.frames*.8 and b.gpu_samples>=b.frames*.8 and z.gpu_samples>=z.frames*.8:gd=gbase-b.gpu_median_ms
-	return {"comparable":reasons.is_empty(),"reasons":reasons,"thermal_unknown":unknown,"wall_control_drift_ms":drift,"gpu_control_drift_ms":gdrift,"wall_delta_ms":base-float(b.wall_ms)/b.frames if reasons.is_empty() else null,"gpu_delta_ms":gd if reasons.is_empty() else null}
+	return {"comparable":reasons.is_empty(),"reasons":reasons,"thermal_unknown":unknown,"wall_control_drift_ms":drift,"gpu_control_drift_ms":gdrift,"p95_delta_ms":(a.p95_ms+z.p95_ms)*.5-b.p95_ms if reasons.is_empty() else null,"p99_delta_ms":(a.p99_ms+z.p99_ms)*.5-b.p99_ms if reasons.is_empty() else null,"wall_delta_ms":base-float(b.wall_ms)/b.frames if reasons.is_empty() else null,"gpu_delta_ms":gd if reasons.is_empty() else null}
+
+static func classify_long_frames(r:Dictionary)->Array:
+	var result:Array=[]
+	var events:Array=r.get("npc_visual",{}).get("events",[])
+	for ph in r.phases:
+		var row:Dictionary=r.phases[ph]
+		if not row.has("interval_start_usec"):continue
+		var cursor:int=row.interval_start_usec
+		var index:=0
+		for duration in row.frame_ms:
+			var end:=cursor+roundi(duration*1000.0)
+			if duration>100:
+				var aligned:Array=[];var covered:=0
+				for e in events:
+					var overlap:=mini(end,e.ticks_us+e.wall_us)-maxi(cursor,e.ticks_us)
+					if overlap>0:
+						aligned.append({"id":e.resident_id,"frame":e.frame,"reason":e.reason,"event_ms":e.wall_us/1000.0,"overlap_ms":overlap/1000.0,"stages_us":e.stages_us});covered+=overlap
+				result.append({"phase":ph,"index":index,"interval_ms":duration,"covered_ms":covered/1000.0,"unexplained_ms":maxf(0,duration-covered/1000.0),"aligned_visual_events":aligned})
+			cursor=end;index+=1
+	return result
 
 func analyze():
 	summary.pairs=[]
+	for run_record in summary.runs:run_record.critical_frames=classify_long_frames(run_record)
 	for rep in 3:
 		var pool:Array=summary.runs.filter(func(r):return r.config.rep==rep and r.config.cache_class=="warm_process_fresh_scene" and r.ok)
 		if pool.size()<3 or pool[0].config.name!="stock" or pool[-1].config.name!="stock":continue
@@ -272,7 +326,28 @@ func analyze():
 			for ph in b.phases:
 				if pool[0].phases.has(ph) and pool[-1].phases.has(ph):
 					var row:=compare_rows(pool[0].phases[ph],b.phases[ph],pool[-1].phases[ph])
+					if b.config.cafe:
+						var seen:int=b.get("cafe_after",{}).get("candidate",{}).get("peak_skipped",0)
+						if ph!="inside_cafe" or seen<=0:
+							row.comparable=false;row.wall_delta_ms=null;row.gpu_delta_ms=null;row.p95_delta_ms=null;row.p99_delta_ms=null
+							row.reasons.append("cafe_switch_inactive_in_phase" if ph!="inside_cafe" else "no_cafe_instances_trimmed")
 					row.rep=rep;row.phase=ph;row.config=b.config.name;summary.pairs.append(row)
+	summary.contrasts=[]
+	var groups:Dictionary={}
+	for row in summary.pairs:
+		var k:String=str(row.config)+"/"+str(row.phase)
+		if not groups.has(k):groups[k]=[]
+		groups[k].append(row)
+	for group in groups:
+		var usable:Array=[];var tails:Array=[];var beyond:=0;var gpu:Array=[];var warm_unknown:=false
+		for row in groups[group]:
+			if not row.comparable:continue
+			usable.append(row.wall_delta_ms);tails.append(row.p99_delta_ms)
+			if row.wall_delta_ms>row.wall_control_drift_ms:beyond+=1
+			if row.gpu_delta_ms!=null:gpu.append(row.gpu_delta_ms)
+			warm_unknown=warm_unknown or row.thermal_unknown
+		usable.sort();tails.sort();gpu.sort()
+		summary.contrasts.append({"group":group,"usable_repeats":usable.size(),"planned_repeats":3,"all_three_wall_improvements_exceed_drift":usable.size()==3 and beyond==3,"median_wall_saving_ms":usable[1] if usable.size()==3 else null,"median_p99_saving_ms":tails[1] if tails.size()==3 else null,"median_gpu_saving_ms":gpu[1] if gpu.size()==3 else null,"thermal_unconfirmed":warm_unknown,"accepted":false})
 	for a in summary.attribution:
 		if a.complete:a.pair=compare_rows(a.phases[0],a.phases[1],a.phases[2])
 	summary.skipped=summary.runs.filter(func(r):return not r.ok).map(func(r):return {"config":r.config,"reason":r.error})
@@ -301,7 +376,22 @@ static func export_report(d:Dictionary)->Dictionary:
 		for ph in r.phases:
 			var v=r.phases[ph]
 			html+="<tr><td>%s / %d / %s</td><td>%s</td><td>%d</td><td>%.2f</td><td>%.2f / %.2f / %.2f</td><td>%.2f / %.2f</td><td>%s</td><td>%s</td></tr>"%[r.config.name,r.config.rep+1,r.config.cache_class,ph,v.frames,v.fps,v.p95_ms,v.p99_ms,v.max_ms,v.frames_gt50*100.0/v.frames,v.frames_gt100*100.0/v.frames,str(v.gpu_median_ms) if v.gpu_median_ms!=null else "н/д","%.2f"%(v.pss_start/1048576.0) if v.pss_start!=null else "н/д"]
-	html+="</table><h2>Парные сравнения</h2><p>Расхождения камеры, игрового времени и видимых жителей помечены. Разность в пределах разброса контрольных прогонов не считается выигрышем. Нагрев без данных не подтверждён.</p>"
+	html+="</table><h2>Создание NPC и задержки</h2><p>Длительности вложенных участков не складываются. Время события сопоставлено с монотонными границами интервала, не только с номером кадра. Остаток не приписывается GPU или Android без доказательств. Счётчики видимости по границам фаз не доказывают идентичность каждого кадра.</p>"
+	for r in d.runs:
+		var trace:Dictionary=r.get("npc_visual",{})
+		var events:Array=trace.get("events",[]).duplicate()
+		events.sort_custom(func(a,b):return a.wall_us>b.wall_us)
+		html+="<details><summary>%s / повтор %d: событий %d, вытеснено %d, кадров &gt;100 мс: %d</summary>"%[r.config.name,r.config.rep+1,trace.get("total_events",0),trace.get("overwritten",0),r.critical_frames.size()]
+		for e in events.slice(0,3):
+			html+="<div>Кадр %d, %s, NPC %d: %.2f мс; участки (мкс) %s</div>"%[e.frame,str(e.reason).xml_escape(),e.resident_id,e.wall_us/1000.0,JSON.stringify(e.stages_us).xml_escape()]
+		for h in r.critical_frames:html+="<div>%s: %.2f мс, внутри визуализации NPC %.2f мс, не атрибутировано %.2f мс</div>"%[h.phase,h.interval_ms,h.covered_ms,h.unexplained_ms]
+		if r.config.cafe:
+			var peak:Dictionary=r.get("cafe_after",{}).get("candidate",{})
+			html+="<div>Кафе: отсечено в пике %d из %d исходных экземпляров; максимум обновления %d мкс. Ноль не считается выигрышем.</div>"%[peak.get("peak_skipped",0),peak.get("slots",0),peak.get("max_update_us",0)]
+		html+="<div>Подготовка и открытие мира: %s мс; активация кафе: %s мс; откат: %s мс; весь маршрут: %s мс.</div></details>"%[str(r.get("boot_and_open_ms")),str(r.get("cafe_setup_ms")),str(r.get("cafe_restore_ms")),str(r.get("route_total_ms"))]
+	html+="<h2>Парные сравнения</h2><p>Расхождения камеры, игрового времени и видимых жителей помечены. Разность в пределах разброса контрольных прогонов не считается выигрышем. Нагрев без данных не подтверждён.</p>"
+	for g in d.contrasts:
+		html+="<div><b>%s</b>: сопоставимых повторов %d/3, медиана Δ кадра / P99 / GPU: %s / %s / %s мс. Все три выигрыша времени кадра больше дрейфа: %s; контроль температуры: %s.</div>"%[g.group,g.usable_repeats,str(g.median_wall_saving_ms),str(g.median_p99_saving_ms),str(g.median_gpu_saving_ms),"да" if g.all_three_wall_improvements_exceed_drift else "нет","не подтверждён" if g.thermal_unconfirmed or g.usable_repeats!=3 else "доступен"]
 	for row in d.pairs:html+="<div>%s / %s / %d: %s</div>"%[row.config,row.phase,row.rep+1,("Δ %.3f мс; дрейф %.3f мс"%[row.wall_delta_ms,row.wall_control_drift_ms]) if row.comparable else ("несопоставимо: "+str(row.reasons).xml_escape())]
 	html+="<h2>Изоляция кафе (не игровой FPS)</h2>"
 	for a in d.attribution:html+="<div>%s / %d: %s</div>"%[a.factor,a.rep+1,str(a.get("pair",a.get("activation",{}))).xml_escape()]
@@ -310,6 +400,11 @@ static func export_report(d:Dictionary)->Dictionary:
 	for item in d.visuals:
 		var meta:Dictionary=item.duplicate(false);meta.erase("jpeg_b64");copy.visuals.append(meta)
 		if item.get("available",false):html+="<details><summary>%s · %s · %s · %s</summary><img src='data:image/jpeg;base64,%s'></details>"%[item.config,item.pose,item.role,item.gallery_size,item.jpeg_b64]
+	copy.clips=[]
+	html+="<h2>Сравнение движения камеры</h2><p>Немые видео MJPEG AVI, ширина 640 пикселей с сохранением пропорций, воспроизведение 12 кадров/с. Исходные кадры реально отрисованы в полном разрешении; запись и сжатие выполнялись вне измеряемых фаз, не показывают частоту кадров игры.</p>"
+	for clip in d.clips:
+		var meta:Dictionary=clip.duplicate(false);meta.erase("avi_b64");copy.clips.append(meta)
+		html+="<a download='CityChronicle-%s.avi' href='data:video/x-msvideo;base64,%s'>Видео: %s (%d кадров)</a><br>"%[clip.role,clip.avi_b64,clip.role,clip.frame_count]
 	var raw:=JSON.stringify(copy).to_utf8_buffer()
 	html+="<script id='live-stutter-data' type='application/octet-stream' data-codec='gzip+base64' data-raw-bytes='%d'>%s</script></html>"%[raw.size(),Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))]
 	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)

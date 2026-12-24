@@ -59,7 +59,7 @@ func prepare(g)->Dictionary:
 		if boxes.size()!=authored.size():continue
 		rows.append({"node":n,"m":m,"mesh":m.mesh,"mat":mat,"native":full if dummy else native,"boxes":boxes,"blocks":blocks,"count":authored.size(),"written":-1})
 		stats.slots+=m.instance_count
-	stats.batches=rows.size();stats.ready=not rows.is_empty();stats.buffer_source="original fixed landscape.flush stone/wood transforms; headless AABB reconstructed only for geometric checks" 
+	stats.batches=rows.size();stats.ready=not rows.is_empty();stats.buffer_source="original fixed landscape.flush stone/wood transforms; headless AABB reconstructed only for geometric checks"
 	if stats.ready:stats.reason=""
 	return stats
 

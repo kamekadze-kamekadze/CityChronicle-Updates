@@ -38,12 +38,20 @@ jobs:
           project="$RUNNER_TEMP/lab-packed";g="$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64"
           for test in tests/graphics_live_cafe.gd tests/live_npc_ring.gd tests/live_npc_resource_probe.gd tests/performance_reports_0484.gd tests/performance_formats_0485.gd; do
             x="$RUNNER_TEMP/$test/citychronicle-live-ci";mkdir -p "$x"
-            XDG_DATA_HOME="$x" timeout 300 "$g" --headless --path "$project" --script "$PWD/$test" -- --city-graphics-candidate-049
+            case "${test##*/}" in
+              graphics_live_cafe.gd) marker='^CAFE_REAL_PASS errors=\[\]' ;;
+              live_npc_ring.gd) marker='^CROWD_PREWARM .*registry=176 failures=0' ;;
+              live_npc_resource_probe.gd) marker='^NPC_LIVE_PROBE .*"errors":\[\]' ;;
+              performance_reports_0484.gd) marker='^Telemetry reports/journal: 0 failures' ;;
+              performance_formats_0485.gd) marker='^PASS ZIP/TXT/export schema' ;;
+              *) exit 1 ;;
+            esac
+            XDG_DATA_HOME="$x" bash tools/graphics_lab/check_godot_run.sh "$x/test.log" "$marker" timeout 300 "$g" --headless --path "$project" --script "$PWD/$test" -- --city-graphics-candidate-049
           done
           x="$RUNNER_TEMP/B/citychronicle-live-ci";mkdir -p "$x"
-          XDG_DATA_HOME="$x" timeout 300 "$g" --headless --path "$project" --script "$PWD/tests/live_npc_resource_probe.gd" -- --city-graphics-candidate-049 --npc-prefetch-B
+          XDG_DATA_HOME="$x" bash tools/graphics_lab/check_godot_run.sh "$x/test.log" '^NPC_LIVE_PROBE .*"errors":\[\]' timeout 300 "$g" --headless --path "$project" --script "$PWD/tests/live_npc_resource_probe.gd" -- --city-graphics-candidate-049 --npc-prefetch-B
           export XDG_DATA_HOME="$RUNNER_TEMP/matrix/citychronicle-live-ci";mkdir -p "$XDG_DATA_HOME"
-          timeout 1500 "$g" --headless --path "$project" --script "$PWD/tests/graphics_live_matrix.gd" -- --city-live-lab-ci --city-graphics-candidate-049
+          bash tools/graphics_lab/check_godot_run.sh "$RUNNER_TEMP/matrix-headless.log" '^LIVE_MATRIX_SMOKE runs=4 views=0 errors=\[\]' timeout 1500 "$g" --headless --path "$project" --script "$PWD/tests/graphics_live_matrix.gd" -- --city-live-lab-ci --city-graphics-candidate-049
           python3 tools/graphics_lab/verify_live_html.py --root "$XDG_DATA_HOME" --commit "$(git rev-parse HEAD)"
       - name: Packed Mesa Vulkan structural smoke (not POCO FPS)
         timeout-minutes: 50
@@ -57,11 +65,9 @@ jobs:
           export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"
           g="$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64";project="$RUNNER_TEMP/lab-packed"
           x="$RUNNER_TEMP/rendered-cafe/citychronicle-live-ci";mkdir -p "$x"
-          XDG_DATA_HOME="$x" timeout 420 xvfb-run -a "$g" --path "$project" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script "$PWD/tests/graphics_live_cafe.gd" -- --city-graphics-candidate-049
+          XDG_DATA_HOME="$x" bash tools/graphics_lab/check_godot_run.sh "$x/test.log" '^CAFE_REAL_PASS errors=\[\]' timeout 420 xvfb-run -a "$g" --path "$project" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script "$PWD/tests/graphics_live_cafe.gd" -- --city-graphics-candidate-049
           export XDG_DATA_HOME="$RUNNER_TEMP/rendered/citychronicle-live-ci";mkdir -p "$XDG_DATA_HOME"
           log="$RUNNER_TEMP/matrix-render.log"
-          timeout 2600 xvfb-run -a "$g" --path "$project" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script "$PWD/tests/graphics_live_matrix.gd" -- --city-live-lab-ci --city-graphics-candidate-049 >"$log" 2>&1 || { tail -80 "$log";exit 1; }
-          if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$log";then exit 1;fi
-          tail -10 "$log"
+          bash tools/graphics_lab/check_godot_run.sh "$log" '^LIVE_MATRIX_SMOKE runs=4 views=21 errors=\[\]' timeout 2600 xvfb-run -a "$g" --path "$project" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script "$PWD/tests/graphics_live_matrix.gd" -- --city-live-lab-ci --city-graphics-candidate-049
           /usr/bin/python3 tools/graphics_lab/verify_live_html.py --root "$XDG_DATA_HOME" --commit "$(git rev-parse HEAD)" --rendered
       # No release credentials, public artifacts or publication.
