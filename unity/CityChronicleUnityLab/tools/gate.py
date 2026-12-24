@@ -32,6 +32,24 @@ def payloads(value):
     elif isinstance(value,list):
         for v in value:yield from payloads(v)
     elif isinstance(value,str) and value.startswith(("textures/","meshdata/")):yield value
+def raw_map(nodes):
+    hidden=[];renderers=[];groups=[]
+    for n in nodes:
+        path="@name:"+n["gltfNode"]
+        if not n.get("visible",True) and n["path"]!="." and n.get("gltfIndices"):hidden.append(path)
+        if n["class"]=="MeshInstance3D" and n.get("gltfIndices"):
+            need("layers" in n and "castsShadows" in n,"missing source renderer masks")
+            renderers.append(dict(nodePath=path,layers=n["layers"],castsShadows=n["castsShadows"]))
+        if n.get("instances"):
+            groups.append(dict(parentPath=path,instancePaths=["@name:"+v["gltfNode"] for v in n["instances"]],
+              layers=n["layers"],castsShadows=n["castsShadows"],visibilityRange=n["visibilityRange"],hasCustomData=any("color" in v or "custom" in v for v in n["instances"])))
+    return dict(initiallyHidden=hidden,rendererSettings=renderers,instanceGroups=groups)
+def verify_raw(nodes,asset):
+    for k,v in raw_map(nodes).items():need(k in asset and asset[k]==v,"mismatched raw mapping: "+k)
+def structural(report,expected):
+    need(report.get("structuralPass") is True,"source geometry structural checks did not pass")
+    ids=[row[0] for row in report["objects"]]
+    need(len(ids)==len(set(ids)) and set(ids)==set(expected),"source geometry coverage mismatch")
 def inputs(root):
     mf=root/"bindings.json"
     need(mf.is_file(),"missing reviewed bindings.json; cannot build a substitute district")
@@ -47,6 +65,11 @@ def inputs(root):
     need(h.get("logicalResidents")==100 and h.get("performanceMeasurement") is False,"wrong capture scope/resident fixture")
     need(h.get("geometryExportRequested") is True,"capture must include matching geometry")
     assets={a["id"]:a for a in b["objects"]};need(len(assets)==len(b["objects"])>0,"missing/duplicate geometry")
+    unused=b["unreferencedReceipts"];unique(unused,"id");not_drawn={r["id"] for r in unused}
+    need(not (not_drawn & set(assets)),"ambiguous unused/input binding")
+    for r in unused:
+        rec=json.loads(add(r["sidecar"],r["sidecarSha256"]).read_text());need(rec["rootId"]==r["id"] and rec["sourceCommit"]==CONTROL and bool(r["reason"]),"invalid extra source receipt");add(rec["glb"],rec["sha256"])
+    structural(json.loads(add("geometry-validation.json",b["geometryValidationSha256"]).read_text()),set(assets)|not_drawn)
     required_adapters=set()
     for a in assets.values():
         need(a["path"].endswith((".glb",".prefab")),"expected imported GLB or reviewed prefab")
@@ -57,9 +80,7 @@ def inputs(root):
         required_adapters.update(sc["adapterRequirements"])
         # Raw GLB must restore authored MultiMesh grouping, not draw expanded tree leaves one-by-one.
         if a["path"].endswith(".glb"):
-            expected=sorted(tuple("@name:"+v["gltfNode"] for v in row["instances"]) for row in sc["nodes"] if row.get("instances"))
-            actual=sorted(tuple(g["instancePaths"]) for g in a.get("instanceGroups",[]))
-            need(expected==actual,f"incomplete MultiMesh grouping in {a['id']}")
+            verify_raw(sc["nodes"],a)
         for relative in set(payloads([sc["meshStreams"],sc["textures"]])):
             if relative not in paths:add(relative,Path(relative).stem)
         need(a["role"] in {"horizon","cafe","actor","vehicle","cell"},"unknown geometry role")

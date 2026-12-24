@@ -24,6 +24,14 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
  readonly List<Sample> rows=new List<Sample>();readonly List<Timing> timed=new List<Timing>();readonly FrameTiming[] buffer=new FrameTiming[8];
  readonly HashSet<ulong> stamps=new HashSet<ulong>();string dir; bool running;
  long begin,firstInterval,warmStart,lastWarm;double preparedMs,warmMs;List<double> warmIntervals=new List<double>();int drain;int index,queued=-1,pass=-1,warm,checks;
+ string engineError;
+ void OnEnable(){Application.logMessageReceived+=ObserveLog;}
+ void OnDisable(){Application.logMessageReceived-=ObserveLog;}
+ void ObserveLog(string condition,string trace,LogType type){
+    if(running && engineError==null && (type==LogType.Error || type==LogType.Assert || type==LogType.Exception))engineError=condition;
+ }
+ void VerifyNoDrawErrors(){if(SourceInstanceGroup.FatalReason!=null)throw new InvalidOperationException(SourceInstanceGroup.FatalReason);
+    if(engineError!=null)throw new InvalidOperationException("Engine reported an error: "+engineError);}
  int mode; // 0: validate/warm, 1: replay, 2: final allocation check, 3: parity captures, 4: done
  public static string Num(double v)=>v.ToString("R",CultureInfo.InvariantCulture);
  void Start(){
@@ -56,7 +64,7 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
         var t=buffer[j];if(t.frameStartTimestamp!=0 && stamps.Add(t.frameStartTimestamp))timed.Add(new Timing{received=Time.frameCount,data=t});}
  }
  void Step(){
-    long now=Stopwatch.GetTimestamp();
+    VerifyNoDrawErrors();long now=Stopwatch.GetTimestamp();
     if(mode==0){
         warmIntervals.Add((now-lastWarm)*1000.0/Stopwatch.Frequency);lastWarm=now;if(++warm<30)return;warmMs=(now-warmStart)*1000.0/Stopwatch.Frequency;firstInterval=now;Check(true);TargetProbe.checkAllocation=false;
         mode=1;pass=0;index=0;queued=-1;
@@ -74,7 +82,7 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
         if(drain==0){Check(true);TargetProbe.checkAllocation=false;}PollTimings();if(++drain<8)return;WriteDeviceReading("after");mode=3;index=0;StartCoroutine(Screens());return;
     }
  }
- bool Guard(Action work){try{work();return true;}catch(Exception ex){Stop(ex);return false;}}
+ bool Guard(Action work){try{VerifyNoDrawErrors();work();VerifyNoDrawErrors();return true;}catch(Exception ex){Stop(ex);return false;}}
  void Screenshot(Frame f){
     var tex=new Texture2D(2712,1220,TextureFormat.RGB24,false);
     try{tex.ReadPixels(new Rect(0,0,2712,1220),0,0);tex.Apply();

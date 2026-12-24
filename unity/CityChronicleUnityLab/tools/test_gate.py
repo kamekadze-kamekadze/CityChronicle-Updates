@@ -36,6 +36,22 @@ class GateTests(unittest.TestCase):
     def test_actual_first_visibility_required(self):
         with self.assertRaisesRegex(ValueError,"visibility"):
             gate.clip_coverage({"first_cafe","bus_approach","bus_arrival","day_park"},False)
+    def test_raw_group_cannot_drop_shadow_flags(self):
+        node=dict(instances=[dict(gltfNode="CCN00001I0000")],gltfNode="CCN00001",layers=1,castsShadows=1,visibilityRange=[0,0,0,0],visible=True,path="0",gltfIndices=[1],**{"class":"MultiMeshInstance3D"})
+        data=gate.raw_map([node]);data["instanceGroups"][0]["castsShadows"]=0
+        with self.assertRaisesRegex(ValueError,"instanceGroups"):
+            gate.verify_raw([node],data)
+    def test_raw_mesh_visibility_required(self):
+        node=dict(gltfNode="N",visible=False,path="1",gltfIndices=[7],layers=4,castsShadows=2,**{"class":"MeshInstance3D"})
+        data=gate.raw_map([node]);data["initiallyHidden"]=[]
+        with self.assertRaisesRegex(ValueError,"initiallyHidden"):
+            gate.verify_raw([node],data)
+    def test_geometry_receipt_cannot_hide_failed_capture(self):
+        with self.assertRaisesRegex(ValueError,"structural"):
+            gate.structural({"structuralPass":False,"objects":[["cafe",0]]},{"cafe"})
+    def test_geometry_receipt_exact_id_coverage(self):
+        with self.assertRaisesRegex(ValueError,"coverage"):
+            gate.structural({"structuralPass":True,"objects":[["bus",1]]},{"cafe"})
     def test_order(self):
         with self.assertRaisesRegex(ValueError, "monotonic"):
             gate.order({"tick":1,"t":2}, {"tick":1,"t":3})

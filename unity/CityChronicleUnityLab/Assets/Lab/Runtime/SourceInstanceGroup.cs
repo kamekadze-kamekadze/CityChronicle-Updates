@@ -11,6 +11,9 @@ namespace City050.Lab {
 [Serializable] public class SourceNodeBinding {public string nodePath;public int layers,castsShadows;}
 public sealed class SourceInstanceGroup : MonoBehaviour {
  // One source MultiMesh = one culling group; never merge different source groups/cells.
+ public static string FatalReason {get;private set;}
+ [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+ static void ResetFailure(){FatalReason=null;}
  const int MaxBatch=511;
  Transform[] sources; Mesh mesh;Material[] materials;Matrix4x4[][] matrices;bool receive;int layer;ShadowCastingMode shadow;
  public void Init(Transform root,Transform[] items,SourceGroupBinding spec){
@@ -40,6 +43,10 @@ public sealed class SourceInstanceGroup : MonoBehaviour {
  public static int SourceLayer(int mask){Contract.Require(mask>0 && (mask&(mask-1))==0,"multi-bit layer needs reviewed adapter");
     int i=0;while((mask>>i)!=1)i++;return i;}
  void LateUpdate(){
+    if(FatalReason!=null)return;
+    try{Submit();}catch(Exception ex){FatalReason="Instanced submission failed on "+gameObject.name+": "+ex;enabled=false;}
+ }
+ void Submit(){
     if(local==null)return;var world=transform.localToWorldMatrix;
     if(!ready||world!=last){for(int b=0;b<local.Length;b++)for(int j=0;j<local[b].Length;j++)matrices[b][j]=world*local[b][j];last=world;ready=true;}
     for(int j=0;j<materials.Length;j++){var args=new RenderParams(materials[j]){layer=layer,shadowCastingMode=shadow,receiveShadows=receive};
