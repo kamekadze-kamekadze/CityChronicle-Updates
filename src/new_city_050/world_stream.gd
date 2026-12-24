@@ -1,0 +1,197 @@
+extends Node3D
+## Private district visual residency. Persistent city/NPC/physics data are NOT
+## children of these cells. Cell meshes are authored in district coordinates.
+const FULL := 0
+const OUTLINE := 1
+const UNLOADED := 2
+const HALF_CELL := 12.0
+const NEAR_IN := 17.0
+const NEAR_OUT := 23.0
+const MEDIUM_IN := 47.0
+const MEDIUM_OUT := 54.0
+const MAX_CELLS := 26
+const PRELOAD_SECONDS := 0.85
+const MAX_LEAD := 8.0
+
+var _art
+var _centers := {}
+var _resident := {} # id -> {level, node}; exactly one attached root per id
+var _horizon: Node3D
+var _far := {} # cell id -> Array[Node3D]; distant landmarks only
+var _desired := {}
+var _jobs: Array[Dictionary] = []
+var _cursor := 0
+var _inside := false
+var _dirty := true
+var _last_focus := Vector3.INF
+var _last_lead := Vector3.ZERO
+var _built := 0
+var _evicted := 0
+var _failed := 0
+var _peak := 0
+var _last_work_us := 0
+var _max_work_us := 0
+
+func configure(art, centers: Dictionary) -> void:
+	for id in _resident.keys():
+		_remove(str(id))
+	if is_instance_valid(_horizon): _horizon.free()
+	_far.clear()
+	_art = art
+	_centers = centers.duplicate()
+	if _art!=null and _art.has_method("build_horizon"):
+		_horizon=_art.build_horizon()
+		if is_instance_valid(_horizon):
+			add_child(_horizon)
+			for part in _horizon.find_children("*","Node3D",true,false):
+				if not part.has_meta("far_cell_050"): continue
+				var id: String = str(part.get_meta("far_cell_050"))
+				if not _far.has(id): _far[id]=[]
+				_far[id].append(part)
+				_sync_far(id)
+	_jobs.clear()
+	_cursor = 0
+	_dirty = true
+
+func _distance(p: Vector3, c: Vector3) -> float:
+	# Minimum distance to the 24 m square, not its centre: protects edges.
+	return Vector2(maxf(0.0,absf(p.x-c.x)-HALF_CELL),maxf(0.0,absf(p.z-c.z)-HALF_CELL)).length()
+
+func _in_window_region(center: Vector3) -> bool:
+	# Café glazing faces +Z. Keep immediate surroundings and a wedge across
+	# the actual avenue. No SubViewport, no miniature/duplicate city.
+	var delta := center - Vector3(-18,0,-12)
+	return delta.z >= -HALF_CELL and delta.z <= 60.0 and absf(delta.x) <= 22.0 + maxf(delta.z,0.0)*0.65
+
+func _replan(focus: Vector3, lead: Vector3) -> void:
+	_last_focus = focus
+	_last_lead = lead
+	_dirty = false
+	_desired.clear()
+	_jobs.clear()
+	_cursor = 0
+	var candidates: Array[Dictionary] = []
+	for id in _centers:
+		var c: Vector3 = _centers[id]
+		var old := int(_resident[id].level) if _resident.has(id) else UNLOADED
+		var actual := _distance(focus,c)
+		var anticipated := minf(actual,_distance(focus+lead,c))
+		if _inside and not _in_window_region(c):
+			continue
+		var level := UNLOADED
+		if anticipated <= NEAR_IN or (old==FULL and actual<=NEAR_OUT):
+			level = FULL
+		elif anticipated <= MEDIUM_IN or (old!=UNLOADED and actual<=MEDIUM_OUT):
+			level = OUTLINE
+		if level!=UNLOADED:
+			candidates.append({"id":id,"level":level,"distance":anticipated,"center_distance":c.distance_squared_to(focus)})
+	candidates.sort_custom(func(a,b):
+		if a.level!=b.level: return a.level<b.level
+		if a.distance!=b.distance: return a.distance<b.distance
+		if a.center_distance!=b.center_distance: return a.center_distance<b.center_distance
+		return a.id<b.id)
+	for i in mini(candidates.size(),MAX_CELLS):
+		var item := candidates[i]
+		_desired[item.id] = item.level
+	# An unloaded/stale cell can't occupy a slot needed for a new one.
+	# Interleave evictions with loads rather than waiting for a teleport's
+	# entire old neighbourhood to be freed before showing the new location.
+	var removals: Array[Dictionary] = []
+	for id in _resident:
+		if not _desired.has(id):
+			removals.append({"id":id,"level":UNLOADED})
+	var predicted_size := _resident.size()
+	for item in candidates:
+		if not _desired.has(item.id): continue
+		if _resident.has(item.id) and _resident[item.id].level==item.level: continue
+		if not _resident.has(item.id):
+			if predicted_size>=MAX_CELLS and not removals.is_empty():
+				_jobs.append(removals.pop_back())
+				predicted_size-=1
+			predicted_size+=1
+		_jobs.append(item)
+	_jobs.append_array(removals)
+
+func _sync_far(id: String) -> void:
+	if not _far.has(id): return
+	var show_far := not _resident.has(id)
+	if _inside:
+		show_far = show_far and _centers.has(id) and _in_window_region(_centers[id])
+	for part: Node3D in _far[id]: part.visible=show_far
+
+func _remove(id: String) -> void:
+	if not _resident.has(id): return
+	var old: Node3D = _resident[id].node
+	_resident.erase(id)
+	remove_child(old)
+	old.free()
+	_evicted+=1
+	_sync_far(id)
+
+func _mask(node: Node3D, center: Vector3) -> void:
+	node.visible = not _inside or _in_window_region(center)
+	# Do not scan the SceneTree or meshes every frame. Exterior shell nodes
+	# are discovered once, while the cell is built.
+	for shell: Node3D in node.get_meta("cafe_shells_050",[]):
+		shell.visible = not _inside
+
+func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=0.016) -> void:
+	if _art==null: return
+	var lead := (Vector3(velocity.x,0,velocity.z)*PRELOAD_SECONDS).limit_length(MAX_LEAD)
+	if _dirty or focus.distance_squared_to(_last_focus)>2.25 or lead.distance_squared_to(_last_lead)>4.0:
+		_replan(focus,lead)
+	_last_work_us = 0
+	if _cursor>=_jobs.size(): return
+	var job := _jobs[_cursor]
+	_cursor+=1
+	var id: String = job.id
+	var started := Time.get_ticks_usec()
+	if job.level==UNLOADED:
+		_remove(id)
+	else:
+		var new_root: Node3D = _art.build_cell(id,job.level)
+		if not is_instance_valid(new_root):
+			_failed+=1
+		else:
+			var shells: Array[Node3D] = []
+			for part in new_root.find_children("*","Node3D",true,false):
+				if part.has_meta("district_050_cafe_shell"): shells.append(part)
+			if new_root.has_meta("district_050_cafe_shell"): shells.append(new_root)
+			new_root.set_meta("cafe_shells_050",shells)
+			# Replacement created detached; old and new are never rendered together.
+			_remove(id)
+			add_child(new_root)
+			_resident[id] = {"node":new_root,"level":job.level}
+			_sync_far(id)
+			_mask(new_root,_centers[id])
+			_built+=1
+			_peak=maxi(_peak,_resident.size())
+	_last_work_us=Time.get_ticks_usec()-started
+	_max_work_us=maxi(_max_work_us,_last_work_us)
+
+func set_interior(active: bool) -> void:
+	if _inside==active: return
+	_inside=active
+	for id in _far: _sync_far(str(id))
+	for id in _resident:
+		_mask(_resident[id].node,_centers[id])
+	_dirty=true
+
+func stats() -> Dictionary:
+	var far_visible := 0
+	for parts: Array in _far.values():
+		for part: Node3D in parts:
+			if part.visible: far_visible+=1
+	var full := 0
+	var medium := 0
+	var visible_cells := 0
+	for rec in _resident.values():
+		if rec.level==FULL: full+=1
+		else: medium+=1
+		if rec.node.visible: visible_cells+=1
+	return {"full":full,"medium":medium,"unloaded":_centers.size()-_resident.size(),
+		"loaded":_resident.size(),"visible_cells":visible_cells,"peak_loaded":_peak,
+		"far_landmarks_visible":far_visible,"horizon_loaded":is_instance_valid(_horizon),
+		"capacity":MAX_CELLS,"queued":_jobs.size()-_cursor,"builds":_built,
+		"evictions_including_lod_swaps":_evicted,"build_errors":_failed,
+		"interior":_inside,"last_activation_us":_last_work_us,"max_activation_us":_max_work_us}

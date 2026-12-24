@@ -1,0 +1,41 @@
+name: District 050 (private offline lab, no publication)
+on:
+  push:
+    branches: [city-050-district]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: district-050-lab
+  cancel-in-progress: true
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/city-050-district'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pin baseline, Android SDK 36 and stock Godot 4.7.2
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin f26bf72a1bbe7196fbb36dcb94c475a7cb58021f
+          export XDG_DATA_HOME="$RUNNER_TEMP/district-data"
+          bash tools/release_ci/install_sdk.sh
+          bash tools/release_ci/install_engine.sh "$RUNNER_TEMP/district-godot" build
+      - name: Stage, package, sign with disposable lab identity and verify
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/district-data" ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
+          export JAVA_HOME="$JAVA_HOME_21_X64" GODOT_BIN="$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64"
+          python3 -B tools/050_district_lab/test_stage.py
+          bash tools/050_district_lab/build.sh "$RUNNER_TEMP/district-output"
+          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/district-output/CityChronicle-District050Lab.apk" "$RUNNER_TEMP/district-packed"
+      - name: Boot real APK project and test its offline boundary
+        run: |
+          set -euo pipefail
+          x="$RUNNER_TEMP/citychronicle-district-ci"; mkdir -p "$x"
+          export XDG_DATA_HOME="$x" CITY050_EXPECTED_COMMIT="$(git rev-parse HEAD)"
+          bash tools/050_district_lab/check_godot_run.sh "$RUNNER_TEMP/district-smoke.log" '^PASS packed district source' timeout 300 "$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$RUNNER_TEMP/district-packed" --script "$PWD/tools/050_district_lab/packed_smoke.gd" -- --city-050-district-ci
+      # No public artefacts, release credentials, network publication or installer links.
