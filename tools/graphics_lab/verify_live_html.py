@@ -46,11 +46,12 @@ def check(root,commit,rendered):
     assert len(views)==len(gallery.images)
     if rendered:
         from PIL import Image
-        assert len(views)>=7 and len({v['pose'] for v in views})>=7
+        assert len(views)==21 and len({v['pose'] for v in views})==7
+        for pose in {v['pose'] for v in views}:assert {v['role'] for v in views if v['pose']==pose}=={'stock_A','candidate_B','stock_A2'}
         for v,blob in zip(views,gallery.images):
-            assert re.fullmatch('[0-9a-f]{64}',v['raw_rgb8_sha256'])
+            assert re.fullmatch('[0-9a-f]{64}',v['rgb8_sha256'])
             with Image.open(io.BytesIO(base64.b64decode(blob,validate=True))) as im:
-                im.load();assert im.format=='JPEG' and 0<im.width<=v['size'][0] and 0<im.height<=v['size'][1]
+                im.load();assert im.format=='JPEG' and list(im.size)==v['gallery_size'] and 0<im.width<=v['size'][0] and 0<im.height<=v['size'][1]
     print('PASS packed HTML:',len(data['runs']),'routes,',total,'actual measured frames,',len(views),'embedded views; not hardware acceptance')
 
 if __name__=='__main__':

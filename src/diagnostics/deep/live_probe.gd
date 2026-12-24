@@ -12,8 +12,8 @@ const MARKER := "user://deep_live_fixture_v1.marker"
 const TAG := "citychronicle-lightshadowlab-live-v1"
 const OWNER := "111104960000111104960000111104960000111104960000"
 const FIXTURE_SEED := 496735
-const NAMESPACE := "CityChronicleLightShadowLab"
-const PACKAGE := "org.citychronicle.firstday.lightshadowlab"
+const NAMESPACE := "CityChronicleLiveStutterLab"
+const PACKAGE := "org.citychronicle.firstday.livestutterlab"
 var result := {"kind":"live_control_unmodified","seed":FIXTURE_SEED,"phases":{},"ok":false,"error":"","save_verified":false,"walk_observed":false,"cafe_visible":false,"clock_advanced":false,"video_recorded":false}
 var game
 var monitor
@@ -27,12 +27,17 @@ var measured: Array[float] = []
 var phase_gpu: Array[float] = []
 var phase_cpu: Array[float] = []
 var phase_start_thermal: Variant
+var trial: Dictionary = {}
+var ctx:Dictionary={}
+var memory:Dictionary={}
+var render_counts:Dictionary={}
+const COUNT_FIELDS=[["visible_draws",Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME],["visible_primitives",Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME],["shadow_draws",Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME],["shadow_primitives",Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME]]
 
 
 static func environment_ok() -> bool:
 	if not FLAGS.active():return false
 	if OS.get_name()=="Android":
-		if not OS.has_feature("city_graphics_diagnostic") or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false) or ProjectSettings.get_setting("application/config/custom_user_dir_name","")!=NAMESPACE:return false
+		if not OS.has_feature("city_live_stutter_lab") or not OS.has_feature("city_graphics_diagnostic") or not ProjectSettings.get_setting("application/config/use_custom_user_dir",false) or ProjectSettings.get_setting("application/config/custom_user_dir_name","")!=NAMESPACE:return false
 		if not Engine.has_singleton("AndroidRuntime"):return false
 		var activity=Engine.get_singleton("AndroidRuntime").getActivity()
 		return activity!=null and str(activity.getPackageName())==PACKAGE
@@ -112,6 +117,7 @@ func begin():
 	game.profile.set_value("local","owner",OWNER)
 	game.nickname.text="Лаборатория";game.capital.select(2);game.tutorial=false
 	game.graphics_settings.choose("extreme")
+	if not trial.is_empty():game.boulevard.crowd.configure_live_probe(bool(trial.npc))
 	game.open_world(false)
 	if not game.running or not game.host_server or game.me.is_empty():
 		await finish("Реальный локальный Host не открыл тестовый мир.");return
@@ -159,7 +165,22 @@ func begin():
 	result.cafe_visible=game.original_street_049.active and is_instance_valid(game.original_street_049.cafe) and game.original_street_049.cafe.is_visible_in_tree()
 	if not result.cafe_visible:
 		await finish("Видимость основного кафе не подтверждена.");return
+	if not trial.is_empty():
+		var stamp:=Time.get_ticks_usec()
+		result.cafe_apply=get_parent().arm_cafe(self)
+		result.cafe_setup_ms=(Time.get_ticks_usec()-stamp)/1000.0
+		if not result.cafe_apply.get("ready",false):
+			await finish("Кафе: "+str(result.cafe_apply.get("reason","не применён вариант")));return
 	await stationary("inside_cafe",12 if ci else 120)
+	if not trial.is_empty():
+		result.cafe_active=get_parent().verify_cafe()
+		if get_parent().cafe:result.cafe_after=get_parent().cafe.diagnostics()
+		if trial.get("attribution",false) or trial.get("visual",false):await get_parent().cafe_evidence(self)
+		var stamp:=Time.get_ticks_usec()
+		result.cafe_restored=get_parent().restore_cafe()
+		result.cafe_restore_ms=(Time.get_ticks_usec()-stamp)/1000.0
+		if not result.cafe_active or not result.cafe_restored:
+			await finish("Кафе не восстановлено.");return
 	if not await command_phase("exit","square","square"):
 		await finish("Возврат на площадь не завершён.");return
 	var host=game.host_server
@@ -197,7 +218,9 @@ func begin():
 func phase_start(id:String):
 	note("Живая игра · "+id)
 	measured.clear();phase_gpu.clear();phase_cpu.clear()
-	phase_start_thermal=METRICS.sample().thermal_status
+	memory=METRICS.sample();phase_start_thermal=memory.thermal_status
+	render_counts.clear()
+	if not trial.is_empty():ctx=get_parent().conditions(game)
 	last_frame=Time.get_ticks_usec()
 
 func next_frame():
@@ -208,6 +231,10 @@ func next_frame():
 		var t:=METRICS.sample_viewport_timing(game.get_viewport())
 		if t.render_gpu_ms!=null:phase_gpu.append(float(t.render_gpu_ms))
 		if t.render_cpu_ms!=null:phase_cpu.append(float(t.render_cpu_ms))
+		if not trial.is_empty():
+			for field in COUNT_FIELDS:
+				if not render_counts.has(field[0]):render_counts[field[0]]=[]
+				render_counts[field[0]].append(game.get_viewport().get_render_info(field[1],field[2]))
 
 func phase_end(id:String):
 	if measured.is_empty():return
@@ -230,6 +257,16 @@ func phase_end(id:String):
 		"thermal_start":phase_start_thermal,"thermal_end":METRICS.sample().thermal_status,"wall_ms":total,"fps":1000.0*values.size()/total if total>0 else null,
 		"p95_ms":values[ceili(values.size()*0.95)-1],"p99_ms":values[ceili(values.size()*0.99)-1],"max_ms":values[-1],
 		"frames_gt50":long50,"frames_gt100":long100,"minute":game.latest.get("minutes"),"location":game.me.get("place")}
+
+	if not trial.is_empty():
+		var row:Dictionary=result.phases[id]
+		row.start_condition=ctx;row.end_condition=get_parent().conditions(game)
+		row.pss_start=memory.pss_bytes;row.rss_start=memory.rss_bytes;row.static_start=memory.godot_static_bytes
+		row.frame_ms=measured.duplicate();row.end_frame_id=Engine.get_process_frames()
+		row.first_frame_id=int(row.end_frame_id)-measured.size()+1
+		row.render_count_medians={}
+		for k in render_counts:
+			var arr:Array=render_counts[k];arr.sort();row.render_count_medians[k]=arr[ceili(arr.size()*.5)-1]
 
 func stationary(id:String,count:int):
 	phase_start(id)
@@ -287,6 +324,9 @@ func command_phase(id:String,action:String,expected:String)->bool:
 func finish(error:String):
 	active=false;result.error=error;result.ok=error.is_empty()
 	if interrupted:result.error="Потеря фокуса: живой прогон неполный.";result.ok=false
+	if not trial.is_empty():
+		if game and game.boot_ready and game.boulevard.crowd.has_method("snapshot_live_probe"):result.npc_visual=game.boulevard.crowd.snapshot_live_probe()
+		route_finished.emit(result);return
 	if monitor and game and game.running:
 		var snapshot:Dictionary=monitor.report()
 		export_worker=Thread.new()

@@ -144,6 +144,11 @@ func flush():
 				if not refined_legacy.has(tag):refined_legacy[tag]=[]
 				refined_legacy[tag].append(mi)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Isolated profiler provenance, only on the static stone/wood batches.
+			# Keep existing authored rows without copying or a GPU-buffer readback.
+			if key in ["stone","wood"] and chunk.size()>=32 and (OS.has_feature("city_graphics_diagnostic") or "--city-graphics-candidate-049" in OS.get_cmdline_user_args()):
+				mi.set_meta("cafe_lab_static_rows",chunk)
+				mi.set_meta("cafe_lab_static_rid",mesh.get_instance_id())
 			game.add_child(mi)
 			if key.begins_with("house_"): houses[mi] = entries[0][0].origin
 			if key.begins_with("garden_"): blocks.append(mi)

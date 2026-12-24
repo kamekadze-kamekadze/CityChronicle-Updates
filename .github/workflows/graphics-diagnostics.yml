@@ -28,7 +28,7 @@ jobs:
           python3 tools/graphics_lab/test_stage.py
           base=9a60f9ba962df2e59003e879367c7c21bea66a36
           git fetch --no-tags --depth=1 origin "$base"
-          git diff --exit-code "$base" HEAD -- src ':!src/diagnostics' ':!src/crowd.gd' ':!src/character_visual.gd' ':!src/professional_character_049.gd' ':!src/professional_details_049.gd' ':!src/professional_clothing.gd' ':!src/npc_rig_trace.gd' ':!src/npc_rig_prefetch.gd' update.json update-v2.json .github/citychronicle-release-request.json .github/workflows/citychronicle-android-release.yml tools/release_ci
+          git diff --exit-code "$base" HEAD -- src ':!src/diagnostics' ':!src/landscape.gd' ':!src/crowd.gd' ':!src/character_visual.gd' ':!src/professional_character_049.gd' ':!src/professional_details_049.gd' ':!src/professional_clothing.gd' ':!src/npc_rig_trace.gd' ':!src/npc_rig_prefetch.gd' update.json update-v2.json .github/citychronicle-release-request.json .github/workflows/citychronicle-android-release.yml tools/release_ci
           bash tools/graphics_lab/build.sh "$RUNNER_TEMP/lab-output"
           python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-LiveStutterLab.apk" "$RUNNER_TEMP/lab-packed"
       - name: Packed source and functional regressions
