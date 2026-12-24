@@ -38,12 +38,13 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
     try{
     dir=Path.Combine(Application.persistentDataPath,"GraphicsLab",DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ"));Directory.CreateDirectory(dir);
     Contract.Require(Application.platform==RuntimePlatform.Android && Application.identifier==Contract.Package,"Android lab player required");
+    Contract.Require(QualitySettings.activeColorSpace==ColorSpace.Linear,"Linear color space required");
     Contract.Require(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Vulkan,"Vulkan required");
     var urp=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
     Contract.Require(urp && !urp.useAdaptivePerformance && urp.renderScale==1f && urp.msaaSampleCount==4 && urp.supportsMainLightShadows && urp.shadowCascadeCount==4 && urp.shadowDistance==100 && urp.mainLightShadowmapResolution==4096,"URP profile mismatch");
     Application.targetFrameRate=60;QualitySettings.vSyncCount=0;Screen.sleepTimeout=SleepTimeout.NeverSleep;Screen.SetResolution(2712,1220,FullScreenMode.FullScreenWindow);
     long prep=Stopwatch.GetTimestamp();world.Bind();preparedMs=(Stopwatch.GetTimestamp()-prep)*1000.0/Stopwatch.Frequency;Contract.Require(world.trace.frames.Length>=3,"missing frames");
-    TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;world.Apply(0);
+    TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;world.Apply(0);DynamicGI.UpdateEnvironment();
     rows.Capacity=Math.Max(world.trace.frames.Length*minimumPasses,minimumSeconds*60+world.trace.frames.Length);timed.Capacity=rows.Capacity;running=true;
     WriteDeviceReading("before");warmStart=lastWarm=Stopwatch.GetTimestamp();
     }catch(Exception ex){Stop(ex);}
@@ -74,7 +75,7 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
             Check(false);rows.Add(new Sample{i=queued,pass=pass,start=begin,end=now,ms=(now-begin)*1000.0/Stopwatch.Frequency});
             PollTimings();
             if(index==world.trace.frames.Length){pass++;index=0;}
-            if(index==0 && pass>=minimumPasses && (now-firstInterval)/(double)Stopwatch.Frequency>=minimumSeconds){mode=2;TargetProbe.checkAllocation=true;world.Apply(0);return;}
+            if(index==0 && pass>=minimumPasses && (now-firstInterval)/(double)Stopwatch.Frequency>=minimumSeconds){mode=2;TargetProbe.checkAllocation=true;world.Apply(0);DynamicGI.UpdateEnvironment();return;}
         }
         queued=index++;begin=now;world.Apply(queued);FrameTimingManager.CaptureFrameTimings();return;
     }

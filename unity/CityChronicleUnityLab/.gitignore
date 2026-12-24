@@ -19,3 +19,7 @@ __pycache__/
 /ProjectSettings/PackageManager.policy
 
 /preview-desktop/
+
+/preview-desktop-linear/
+
+/private-prepare.log

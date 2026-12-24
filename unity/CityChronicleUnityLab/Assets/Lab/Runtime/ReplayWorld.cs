@@ -68,7 +68,7 @@ public sealed class ReplayWorld : MonoBehaviour {
         if(a.role=="cafe")cafes.Add(n);
         if(a.role!="horizon" && a.role!="cafe"){temporal.Add(n);Active(n.root,false);}
     }
-    lookup.Clear();RenderSettings.skybox=sky;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
+    lookup.Clear();RenderSettings.skybox=sky;RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Skybox;RenderSettings.defaultReflectionMode=UnityEngine.Rendering.DefaultReflectionMode.Skybox;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
  }
  void Show(Node n,int i){n.seen=i;Active(n.root,true);}
  public void Apply(int i){
