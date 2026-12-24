@@ -10,3 +10,10 @@
 /Assets/LabGenerated.meta
 __pycache__/
 /private-build.log
+
+/Assets/LabImportProbe/
+/Assets/LabImportProbe.meta
+/import-audit-*.json
+/import-audit-*.log
+
+/ProjectSettings/PackageManager.policy

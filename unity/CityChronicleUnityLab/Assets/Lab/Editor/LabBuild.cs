@@ -21,9 +21,9 @@ public static class LabBuild {
  static string Hash(Stream s){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
  static string Digest(string path){using(var s=File.OpenRead(path))return Hash(s);}
  static void Verify(string p,string digest){Contract.Require(Digest(PathOf(p))==digest,"input hash mismatch "+p);}
- static void CheckVersion(){Contract.Require(Application.unityVersion=="6000.7.1f1","unexpected Unity version");
+ static void CheckVersion(){Contract.Require(Application.unityVersion=="6000.3.31f1","unexpected Unity version");
     var pkgs=UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
-    Contract.Require(pkgs.Any(p=>p.name=="com.unity.render-pipelines.universal" && p.version=="17.7.0") &&
+    Contract.Require(pkgs.Any(p=>p.name=="com.unity.render-pipelines.universal" && p.version=="17.3.0") &&
       pkgs.Any(p=>p.name=="com.unity.cloud.gltfast" && p.version=="6.22.0"),"unexpected package versions");}
  public static void SelfTest(){
     CheckVersion();
@@ -42,17 +42,20 @@ public static class LabBuild {
     PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;PlayerSettings.Android.renderOutsideSafeArea=true;
     EditorUserBuildSettings.buildAppBundle=false;EditorUserBuildSettings.exportAsGoogleAndroidProject=false;
  }
- static void Pipeline(){
+ static SerializedProperty Must(SerializedObject so,string name){var property=so.FindProperty(name);Contract.Require(property!=null,"URP property missing: "+name);return property;}
+ internal static UniversalRenderPipelineAsset Pipeline(string output=Out){
     var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();renderer.renderingMode=RenderingMode.Forward;
-    AssetDatabase.CreateAsset(renderer,Out+"/Forward.asset");
+    AssetDatabase.CreateAsset(renderer,output+"/Forward.asset");
     var probe=ScriptableObject.CreateInstance<TargetProbe>();probe.name="Pre-resolve target observer";AssetDatabase.AddObjectToAsset(probe,renderer);renderer.rendererFeatures.Add(probe);EditorUtility.SetDirty(renderer);
     var p=UniversalRenderPipelineAsset.Create(renderer);p.renderScale=1f;p.msaaSampleCount=4;p.shadowDistance=100;p.shadowCascadeCount=4;p.mainLightShadowmapResolution=4096;
-    var so=new SerializedObject(p);so.FindProperty("m_Cascade4Split").vector3Value=new Vector3(.1f,.2f,.5f);var shadows=so.FindProperty("m_MainLightShadowsSupported");Contract.Require(shadows!=null,"URP API changed");shadows.boolValue=true;
-    var perPixel=so.FindProperty("m_AdditionalLightsRenderingMode");perPixel.intValue=(int)LightRenderingMode.PerPixel;
-    var maxLights=so.FindProperty("m_AdditionalLightsPerObjectLimit");maxLights.intValue=8;
-    var soft=so.FindProperty("m_SoftShadowsSupported");soft.boolValue=true;so.ApplyModifiedPropertiesWithoutUndo();
-    AssetDatabase.CreateAsset(p,Out+"/Extreme.asset");GraphicsSettings.defaultRenderPipeline=p;
+    p.cascade4Split=new Vector3(.1f,.2f,.5f);p.maxAdditionalLightsCount=8;p.useAdaptivePerformance=false;
+    var so=new SerializedObject(p);Must(so,"m_MainLightShadowsSupported").boolValue=true;
+    Must(so,"m_AdditionalLightsRenderingMode").intValue=(int)LightRenderingMode.PerPixel;
+    Must(so,"m_SoftShadowsSupported").boolValue=true;so.ApplyModifiedPropertiesWithoutUndo();
+    Contract.Require(p.supportsMainLightShadows&&p.supportsSoftShadows&&p.additionalLightsRenderingMode==LightRenderingMode.PerPixel&&p.maxAdditionalLightsCount==8&&p.cascade4Split==new Vector3(.1f,.2f,.5f)&&!p.useAdaptivePerformance&&p.shadowCascadeCount==4&&p.shadowDistance==100&&p.mainLightShadowmapResolution==4096&&p.renderScale==1&&p.msaaSampleCount==4,"URP serialized profile mismatch");
+    AssetDatabase.CreateAsset(p,output+"/Extreme.asset");GraphicsSettings.defaultRenderPipeline=p;
     int old=QualitySettings.GetQualityLevel();for(int i=0;i<QualitySettings.names.Length;i++){QualitySettings.SetQualityLevel(i,false);QualitySettings.renderPipeline=p;QualitySettings.antiAliasing=4;}QualitySettings.SetQualityLevel(old,false);
+    AssetDatabase.SaveAssets();return p;
  }
  [MenuItem("CityChronicle Lab/Build private Android replay")]
  public static void Build(){
@@ -82,7 +85,7 @@ public static class LabBuild {
     w.sun=new GameObject("Directional sun").AddComponent<Light>();w.sun.type=LightType.Directional;w.sun.shadows=LightShadows.Soft;
     w.instances=new GameObject[b.objects.Length];
     for(int i=0;i<b.objects.Length;i++){var obj=b.objects[i];Verify(obj.path,obj.sha256);Verify(obj.sidecar,obj.sidecarSha256);
-        var go=(GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(obj.path));Contract.Require(go!=null,"GLB/prefab import failed "+obj.id);
+        if(obj.path.EndsWith(".glb",StringComparison.OrdinalIgnoreCase))AssetDatabase.ImportAsset(PathOf(obj.path),ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate); var go=(GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(obj.path));Contract.Require(go!=null,"GLB/prefab import failed "+obj.id);
         w.instances[i]=go;go.name=obj.id; foreach(var a in go.GetComponentsInChildren<Animator>(true))a.enabled=false;
         var rec=JsonUtility.FromJson<Receipt>(Load<TextAsset>(obj.sidecar).text);
         Contract.Require(rec.schema=="citychronicle.geometry/1" && rec.sourceCommit==Contract.Control && rec.control=="stream" && rec.rootId==obj.id,"wrong source geometry receipt");

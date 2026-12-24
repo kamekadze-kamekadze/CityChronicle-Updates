@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu -o pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-: "${UNITY_EDITOR:?provide an existing licensed Unity 6000.7.1f1 with Android build support; this script does not install or activate Unity}"
+: "${UNITY_EDITOR:?provide an existing licensed Unity 6000.3.31f1 with Android build support; this script does not install or activate Unity}"
 : "${1:?path to reviewed capture-input directory}"
 test -x "$UNITY_EDITOR"
 cd "$here"

@@ -40,7 +40,7 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
     Contract.Require(Application.platform==RuntimePlatform.Android && Application.identifier==Contract.Package,"Android lab player required");
     Contract.Require(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Vulkan,"Vulkan required");
     var urp=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-    Contract.Require(urp && urp.renderScale==1f && urp.msaaSampleCount==4 && urp.supportsMainLightShadows && urp.shadowCascadeCount==4 && urp.shadowDistance==100 && urp.mainLightShadowmapResolution==4096,"URP profile mismatch");
+    Contract.Require(urp && !urp.useAdaptivePerformance && urp.renderScale==1f && urp.msaaSampleCount==4 && urp.supportsMainLightShadows && urp.shadowCascadeCount==4 && urp.shadowDistance==100 && urp.mainLightShadowmapResolution==4096,"URP profile mismatch");
     Application.targetFrameRate=60;QualitySettings.vSyncCount=0;Screen.sleepTimeout=SleepTimeout.NeverSleep;Screen.SetResolution(2712,1220,FullScreenMode.FullScreenWindow);
     long prep=Stopwatch.GetTimestamp();world.Bind();preparedMs=(Stopwatch.GetTimestamp()-prep)*1000.0/Stopwatch.Frequency;Contract.Require(world.trace.frames.Length>=3,"missing frames");
     TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;world.Apply(0);
