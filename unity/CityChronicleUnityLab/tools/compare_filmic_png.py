@@ -13,6 +13,7 @@ if __name__=="__main__":
    need(m["repeatedPixelsStable"] and m["traceSha256"]==ref["traceSha256"] and m["nativeGraphAllocationVerified"] and m["cameraTransformVerified"],"unstable or unverified candidate")
    for tag,suffix in [("identity","-warm2"),("source-filmic","-source-filmic-candidate")]:
       path=Path(str(stem)+suffix+".png");digest=hashlib.sha256(path.read_bytes()).hexdigest()
+      if tag=="source-filmic" and m.get("sourceFilmicPngSha256"):need(digest==m["sourceFilmicPngSha256"],"filmic output digest mismatch")
       if tag=="identity":need(digest==m["repeatPngSha256"],"warm input digest mismatch")
       pixels,meta=read_png(path);metrics=compare(inp,pixels,a.out/(seg+"-"+tag+"-error.png"));report["results"].append(dict(segment=seg,tick=tick,setup=tag,pngSha256=digest,traceSha256=m["traceSha256"],**metrics))
       (a.out/"filmic-comparison.json").write_text(json.dumps(report,indent=2))

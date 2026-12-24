@@ -39,7 +39,7 @@ public sealed class ReplayWorld : MonoBehaviour {
     BindObjects(false);
  }
  #if UNITY_EDITOR
- public void BindForEditorPreview(Bindings prepared,Trace source){b=prepared;trace=source;BindObjects(true);}
+ public void BindForEditorPreview(Bindings prepared,Trace source,bool expanded=true){b=prepared;trace=source;BindObjects(expanded);}
  #endif
  void BindObjects(bool expandedEditorPreview){
     for(int j=0;j<trace.frames.Max(f=>f.lights.Length);j++){var lamp=new GameObject("TraceLamp"+j).AddComponent<Light>();lamp.type=LightType.Point;lamp.enabled=false;lamps.Add(lamp);}

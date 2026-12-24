@@ -55,10 +55,11 @@ public static class LabBuild {
     EditorUserBuildSettings.buildAppBundle=false;EditorUserBuildSettings.exportAsGoogleAndroidProject=false;
  }
  static SerializedProperty Must(SerializedObject so,string name){var property=so.FindProperty(name);Contract.Require(property!=null,"URP property missing: "+name);return property;}
- internal static UniversalRenderPipelineAsset Pipeline(string output=Out){
+ internal static UniversalRenderPipelineAsset Pipeline(string output=Out,bool liveFilmic=false){
     var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();renderer.renderingMode=RenderingMode.Forward;
     AssetDatabase.CreateAsset(renderer,output+"/Forward.asset");
     var probe=ScriptableObject.CreateInstance<TargetProbe>();probe.name="Pre-resolve target observer";AssetDatabase.AddObjectToAsset(probe,renderer);renderer.rendererFeatures.Add(probe);EditorUtility.SetDirty(renderer);
+    if(liveFilmic){var sh=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Lab/Shaders/SourceFilmicRenderGraph.shader");Contract.Require(sh&&sh.isSupported,"live Filmic shader unavailable");var mat=new Material(sh){name="Source Filmic"};AssetDatabase.AddObjectToAsset(mat,renderer);var fx=ScriptableObject.CreateInstance<SourceFilmicFeature>();fx.name="Source Filmic after all geometry";fx.material=mat;AssetDatabase.AddObjectToAsset(fx,renderer);renderer.rendererFeatures.Add(fx);EditorUtility.SetDirty(renderer);}
     var p=UniversalRenderPipelineAsset.Create(renderer);p.renderScale=1f;p.msaaSampleCount=4;p.shadowDistance=100;p.shadowCascadeCount=4;p.mainLightShadowmapResolution=4096;
     p.cascade4Split=new Vector3(.1f,.2f,.5f);p.maxAdditionalLightsCount=8;p.useAdaptivePerformance=false;
     var so=new SerializedObject(p);Must(so,"m_MainLightShadowsSupported").boolValue=true;

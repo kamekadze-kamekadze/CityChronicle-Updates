@@ -46,12 +46,16 @@ public sealed class SourceInstanceGroup : MonoBehaviour {
     if(FatalReason!=null)return;
     try{Submit();}catch(Exception ex){FatalReason="Instanced submission failed on "+gameObject.name+": "+ex;enabled=false;}
  }
- void Submit(){
-    if(local==null)return;var world=transform.localToWorldMatrix;
+ #if UNITY_EDITOR
+ public int SourceInstanceCount => sources?.Length??0;
+ public int SubmitEditorPreview(Camera camera){Contract.Require(camera!=null&&isActiveAndEnabled,"unbound/inactive preview group");return Submit(camera);}
+ #endif
+ int Submit(Camera camera=null){
+    if(local==null)return 0;int count=0;var world=transform.localToWorldMatrix;
     if(!ready||world!=last){for(int b=0;b<local.Length;b++)for(int j=0;j<local[b].Length;j++)matrices[b][j]=world*local[b][j];last=world;ready=true;}
-    for(int j=0;j<materials.Length;j++){var args=new RenderParams(materials[j]){layer=layer,shadowCastingMode=shadow,receiveShadows=receive};
-        foreach(var batch in matrices)Graphics.RenderMeshInstanced(args,mesh,j,batch);}
+    for(int j=0;j<materials.Length;j++){var args=new RenderParams(materials[j]){camera=camera,layer=layer,shadowCastingMode=shadow,receiveShadows=receive};
+        foreach(var batch in matrices){Graphics.RenderMeshInstanced(args,mesh,j,batch);count++;}}return count;
  }
- void OnDestroy(){if(local!=null)foreach(var m in materials)Destroy(m);}
+ void OnDestroy(){if(local!=null)foreach(var m in materials){if(Application.isPlaying)Destroy(m);else DestroyImmediate(m);}}
 }
 }
