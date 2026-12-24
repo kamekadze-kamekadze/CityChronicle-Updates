@@ -15,7 +15,7 @@ All three reports completed. Raw compressed frame arrays were independently deco
 | >100 ms |39|0|2|
 | Median Draw Calls |549|541|809|
 | Median primitives |1015141|1004462|1334417|
-| Median shadow primitives |635460|629000 approximately|830735|
+| Median shadow primitives |635460|629322|830735|
 | Median GPU ms |17.77|17.88|19.38|
 | Median CPU render ms |4.62|4.60|5.40|
 | Peak PSS MiB |922.79|889.61|918.02|
@@ -35,7 +35,7 @@ Combined: all 8,364 intervals >33.3 ms retained, 2,570 operations, zero omitted/
 
 Stream-only exact traces: 5,040 long intervals >33.3 ms, 2,683 ops, no omitted/dropped. 6 of 67 >50 overlap stream, 1 play; max operation 19.958 ms. No >100. Streaming improvement remains the best tested baseline; this single run does not establish universal zero freezes.
 
-Combined park-day median: 3,883,296 primitives, 2,655,436 shadow primitives (~68.4% by counts, not time), 1,130 draws, GPU 25.79 ms, CPU render 7.09 ms. Stream-only park-day 3,801,300 primes, 2,578,000 approximately shadows, 984 calls, GPU 26.50, CPU 8.02. Actual median counters do not sum pass costs; cannot conclude eliminating shadows would save 68% GPU time. All modes failed numerical district acceptance. No evidence of data loss. Peak PSS/short series does not prove leak.
+Combined park-day median: 3,883,296 primitives, 2,655,436 shadow primitives (~68.4% by counts, not time), 1,130 draws, GPU 25.79 ms, CPU render 7.09 ms. Stream-only park-day 3,801,300 primitives, 2,578,479.5 shadow primitives, 984 calls, GPU 26.50, CPU 8.02. Actual median counters do not sum pass costs; cannot conclude eliminating shadows would save 68% GPU time. All modes failed numerical district acceptance. No evidence of data loss. Peak PSS/short series does not prove leak.
 
 ## Decision and next hypothesis
 
