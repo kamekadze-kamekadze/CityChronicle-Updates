@@ -8,6 +8,7 @@ namespace City050.Lab {
 public sealed class TargetProbe : ScriptableRendererFeature {
  public static Camera eye;public static bool checkAllocation;
  public static Matrix4x4 renderedView,renderedProjection;public static long observedSerial;
+ public static UnityEngine.Experimental.Rendering.GraphicsFormat physicalFormat;
  public static int frame=-1,w,h,samples,physicalFrame=-1,physicalW,physicalH,physicalSamples;
  sealed class ProbePass : ScriptableRenderPass {
     sealed class Data {internal TextureHandle handle;}
@@ -20,7 +21,7 @@ public sealed class TargetProbe : ScriptableRendererFeature {
         using(var builder=graph.AddUnsafePass<Data>("City050 outside-timing allocation verification",out var data)){
             data.handle=handle;builder.UseTexture(handle,AccessFlags.Read);builder.AllowPassCulling(false);
             builder.SetRenderFunc((Data d,UnsafeGraphContext ctx)=>{
-                RenderTexture rt=d.handle;physicalFrame=Time.frameCount;
+                RenderTexture rt=d.handle;physicalFrame=Time.frameCount;physicalFormat=rt&&rt.IsCreated()?rt.graphicsFormat:UnityEngine.Experimental.Rendering.GraphicsFormat.None;
                 physicalW=rt && rt.IsCreated()?rt.width:-1;physicalH=rt && rt.IsCreated()?rt.height:-1;physicalSamples=rt && rt.IsCreated()?rt.antiAliasing:-1;
             });
         }

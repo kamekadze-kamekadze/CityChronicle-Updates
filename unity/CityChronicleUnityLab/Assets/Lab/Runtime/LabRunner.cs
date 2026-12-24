@@ -20,7 +20,7 @@ public sealed class LabRunner : MonoBehaviour {
  public int minimumDurationSeconds,minimumRepeatCount,expectedPoseIntervals,executedPoseIntervals,uniqueTimingSamples,gpuPositiveSamples;
  public double tracePreparationMs,warmupMs;
  public string remainingGates="First cafe visibility uses preloaded assets: not a cold load. Paired visual and physical acceptance are external, not inferred.";
-public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;public Group[] groups;}
+public string originalGeometryFormat,liveFilmicFormat;public int liveFilmicSamples;public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;public Group[] groups;}
  readonly List<Sample> rows=new List<Sample>();readonly List<Timing> timed=new List<Timing>();readonly FrameTiming[] buffer=new FrameTiming[8];
  readonly HashSet<ulong> stamps=new HashSet<ulong>();string dir; bool running;
  long begin,firstInterval,warmStart,lastWarm;double preparedMs,warmMs;List<double> warmIntervals=new List<double>();int drain;int index,queued=-1,pass=-1,warm,checks;
@@ -54,10 +54,11 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
  void Stop(Exception ex){running=false;TargetProbe.checkAllocation=false;UnityEngine.Debug.LogError(ex.ToString());
     if(dir!=null){File.WriteAllText(Path.Combine(dir,"INCOMPLETE.txt"),ex.ToString());if(rows.Count>0)Save("INCOMPLETE");}}
  void Check(bool physical){
+    SourceFilmicFeature.RequireSignal(Time.frameCount-1);
     Contract.Require(Screen.width==2712 && Screen.height==1220 && TargetProbe.frame==Time.frameCount-1 &&
         TargetProbe.w==2712 && TargetProbe.h==1220 && TargetProbe.samples==4,"graph color target is not verified native 2712x1220 MSAA4");
     if(physical){Contract.Require(TargetProbe.physicalFrame==Time.frameCount-1 && TargetProbe.physicalW==2712 &&
-       TargetProbe.physicalH==1220 && TargetProbe.physicalSamples==4,"pre-resolve allocation unavailable or mismatched");checks++;}
+       TargetProbe.physicalH==1220 && TargetProbe.physicalSamples==4&&SourceFilmicFeature.IsApprovedHDR(TargetProbe.physicalFormat)&&TargetProbe.physicalFormat==SourceFilmicFeature.sourceFormat,"pre-resolve HDR allocation unavailable or mismatched");checks++;}
  }
  void Update(){if(!running)return;try{Step();}catch(Exception ex){Stop(ex);}}
  void PollTimings(){
@@ -108,7 +109,7 @@ public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;pub
     var report=new Report{minimumDurationSeconds=minimumSeconds,minimumRepeatCount=minimumPasses,expectedPoseIntervals=Math.Max(minimumPasses,pass)*world.trace.frames.Length,executedPoseIntervals=rows.Count,
      uniqueTimingSamples=timed.Count,gpuPositiveSamples=timed.Count(x=>x.data.gpuFrameTime>0),tracePreparationMs=preparedMs,warmupMs=warmMs,control=Contract.Control,revision=world.labRevision,traceSha=world.b.traceSha256,bindingsSha=world.bindingsSha,engine=Application.unityVersion,device=SystemInfo.deviceModel,
      driver=SystemInfo.graphicsDeviceVersion,api=SystemInfo.graphicsDeviceType.ToString(),utc=DateTime.UtcNow.ToString("o"),status=status,
-     width=TargetProbe.physicalW,height=TargetProbe.physicalH,msaa=TargetProbe.physicalSamples,frameCap=Application.targetFrameRate,physicalChecks=checks,stopwatchHz=Stopwatch.Frequency,
+     originalGeometryFormat=TargetProbe.physicalFormat.ToString(),liveFilmicFormat=SourceFilmicFeature.sourceFormat.ToString(),liveFilmicSamples=SourceFilmicFeature.originalSamples,width=TargetProbe.physicalW,height=TargetProbe.physicalH,msaa=TargetProbe.physicalSamples,frameCap=Application.targetFrameRate,physicalChecks=checks,stopwatchHz=Stopwatch.Frequency,
      timingScope="Update-to-Update ordered rendered pose interval; Unity CPU/GPU FrameTiming reported separately by its own source timestamp, not Godot pass times."};
     var groups=new List<Group>();foreach(var rep in rows.GroupBy(x=>x.pass)){groups.Add(new Group{pass=rep.Key,phase="ALL",metrics=Metrics.Of(rep.Select(x=>x.ms))});
       foreach(var g in rep.GroupBy(x=>world.trace.frames[x.i].phase))groups.Add(new Group{pass=rep.Key,phase=g.Key,metrics=Metrics.Of(g.Select(x=>x.ms))});}

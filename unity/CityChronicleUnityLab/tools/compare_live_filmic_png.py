@@ -19,9 +19,9 @@ def compare_sets(exp,inst,out):
             metas.append(m);images.append(read_png(pic)[0])
         a,b=metas
         for k in ('traceSha256','tick','phase','renderedCameraWorld','renderedProjection','labelsReceiptSha256','exactSourceLabels','glyphLayers'):need(a[k]==b[k],'control differs: '+k)
-        need(b['nativeFilmicPass'] and b['nativeFilmicRequests']==3,'missing native pass on one of the three requests')
+        need(b['nativeFilmicPass'] and b['nativeFilmicRequests']==3 and b['nativeFilmicSourceSamples']==4 and b['nativeFilmicHDRFormat']==b['geometryHDRFormat'] and b['nativeFilmicHDRFormat'] in ('R16G16B16A16_SFloat','B10G11R11_UFloatPack32'),'missing native pass on one of the three requests')
         measured=compare(*images,out/(seg+'-live-tone-error.png'))
-        report['rows'].append(dict(segment=seg,tick=tick,passInputs=b['nativeFilmicSourceSamples'],requests=b['nativeFilmicRequests'],**measured))
+        report['rows'].append(dict(segment=seg,tick=tick,passInputs=b['nativeFilmicSourceSamples'],actualHDRFormat=b['nativeFilmicHDRFormat'],requests=b['nativeFilmicRequests'],**measured))
     (out/'live-filmic-comparison.json').write_text(json.dumps(report,indent=2),encoding='utf8')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('expanded',type=Path);p.add_argument('instanced',type=Path);p.add_argument('out',type=Path);a=p.parse_args();compare_sets(a.expanded,a.instanced,a.out)

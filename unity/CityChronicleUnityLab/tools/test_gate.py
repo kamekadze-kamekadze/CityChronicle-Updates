@@ -4,6 +4,10 @@ from pathlib import Path
 import gate
 
 class GateTests(unittest.TestCase):
+    def test_missing_reviewed_label_receipt_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError,"missing reviewed exact label"):
+                gate.verify_exact_labels(Path(d),{}, {}, {"cafe"})
     def test_missing_capture(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaisesRegex(ValueError, "missing"):

@@ -33,6 +33,10 @@ public sealed class SourceInstanceGroup : MonoBehaviour {
         clones[j]=new Material(materials[j]);clones[j].enableInstancing=true;
         Contract.Require(clones[j].enableInstancing,"instancing not supported by material");}
     materials=clones;
+    #if UNITY_EDITOR
+    playLoopRenderers=expected.ToArray();
+    playLoopOriginalMaterials=playLoopRenderers.Select(r=>r.sharedMaterials).ToArray();
+    #endif
     sources=expected.Select(r=>r.transform).ToArray();matrices=new Matrix4x4[(sources.Length+MaxBatch-1)/MaxBatch][];
     for(int b=0;b<matrices.Length;b++){matrices[b]=new Matrix4x4[Math.Min(MaxBatch,sources.Length-b*MaxBatch)];
         for(int i=0;i<matrices[b].Length;i++)matrices[b][i]=root.worldToLocalMatrix*sources[b*MaxBatch+i].localToWorldMatrix;}
@@ -44,10 +48,48 @@ public sealed class SourceInstanceGroup : MonoBehaviour {
     int i=0;while((mask>>i)!=1)i++;return i;}
  void LateUpdate(){
     if(FatalReason!=null)return;
-    try{Submit();}catch(Exception ex){FatalReason="Instanced submission failed on "+gameObject.name+": "+ex;enabled=false;}
+    try{
+      int draws=Submit();
+      #if UNITY_EDITOR
+      PlayLoopFrame=Time.frameCount;PlayLoopDraws=draws;
+      #endif
+    }catch(Exception ex){FatalReason="Instanced submission failed on "+gameObject.name+": "+ex;enabled=false;}
  }
  #if UNITY_EDITOR
  public int SourceInstanceCount => sources?.Length??0;
+ MeshRenderer[] playLoopRenderers;
+ Material[][] playLoopOriginalMaterials;
+ public int PlayLoopFrame {get;private set;}=-1;
+ public int PlayLoopDraws {get;private set;}
+ public void SetPlayLoopExpanded(bool expanded){
+    Contract.Require(Application.isPlaying && local!=null && playLoopRenderers.Length==SourceInstanceCount,"not a prepared PlayMode group");
+    if(expanded)enabled=false;
+    for(int i=0;i<playLoopRenderers.Length;i++){
+       var r=playLoopRenderers[i];
+       Contract.Require(r && r.gameObject.activeInHierarchy && r.sharedMaterials.SequenceEqual(playLoopOriginalMaterials[i]) &&
+          r.GetComponent<MeshFilter>().sharedMesh==mesh && r.receiveShadows==receive,"instance material / mesh / receiver drift");
+       // The source group is authoritative for both arms (the old expanded editor path did not copy these group settings).
+       r.shadowCastingMode=shadow;r.gameObject.layer=layer;r.enabled=expanded;
+    }
+    PlayLoopFrame=-1;PlayLoopDraws=0;
+    if(!expanded)enabled=true;
+ }
+ public void CheckPlayLoopMatrices(bool expanded){
+    for(int b=0;b<local.Length;b++)for(int j=0;j<local[b].Length;j++){
+       var r=playLoopRenderers[b*MaxBatch+j];
+       var world=transform.localToWorldMatrix*local[b][j];
+       var original=r.localToWorldMatrix;
+       for(int i=0;i<16;i++) Contract.Require(Mathf.Abs(world[i]-original[i])<.0001f,"expanded / source matrix drift");
+       Contract.Require(r.enabled==expanded && r.shadowCastingMode==shadow && r.gameObject.layer==layer,"instance visibility / shadow / layer drift");
+    }
+ }
+ public string PlayLoopGeometryDigestLine(){
+    var sb=new System.Text.StringBuilder();
+    sb.Append(mesh.GetInstanceID()).Append('|').Append(shadow).Append('|').Append(receive).Append('|').Append(layer);
+    foreach(var r in playLoopRenderers){foreach(var m in r.sharedMaterials)sb.Append('|').Append(m.GetInstanceID());
+      for(int i=0;i<16;i++)sb.Append('|').Append(r.localToWorldMatrix[i].ToString("R",System.Globalization.CultureInfo.InvariantCulture));}
+    return sb.ToString();
+ }
  public int SubmitEditorPreview(Camera camera){Contract.Require(camera!=null&&isActiveAndEnabled,"unbound/inactive preview group");return Submit(camera);}
  #endif
  int Submit(Camera camera=null){

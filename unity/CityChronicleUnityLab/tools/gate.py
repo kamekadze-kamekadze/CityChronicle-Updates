@@ -50,6 +50,26 @@ def structural(report,expected):
     need(report.get("structuralPass") is True,"source geometry structural checks did not pass")
     ids=[row[0] for row in report["objects"]]
     need(len(ids)==len(set(ids)) and set(ids)==set(expected),"source geometry coverage mismatch")
+def verify_exact_labels(root, review, paths, object_ids):
+    receipt=review.get("exactLabels")
+    need(isinstance(receipt,dict) and receipt.get("path") in paths and paths[receipt["path"]]==receipt.get("sha256"),"missing reviewed exact label bundle dependency")
+    rel=receipt["path"]
+    bundle=json.loads(checked_file(root,rel,receipt["sha256"]).read_text(encoding="utf-8"))
+    need(bundle.get("schema")=="citychronicle.labels/1" and bundle.get("sourceControl")==CONTROL and bundle.get("exactEngine") is True and bundle.get("structuralPass") is True and bundle.get("calibrationOnly") is False and bundle.get("fontMSDF") is False and bundle.get("engineHash","").startswith("ed1daf0bf"),"wrong exact label source")
+    labels=bundle.get("labels",[])
+    need(len(labels)==17 and sum(len(l.get("surfaces",[])) for l in labels)==33,"wrong original label/layer coverage")
+    unique([dict(key=(l["id"],l["path"],l["gltfNode"])) for l in labels],"key")
+    need(all(l["id"] in object_ids for l in labels),"label bind root missing")
+    for label in labels:
+        for surface in label["surfaces"]:
+            atlas=surface["atlas"]
+            need(re.fullmatch(r"atlas/[a-f0-9]{64}\.png",atlas) is not None,"invalid exact atlas path")
+            path=str(PurePosixPath(rel).parent/PurePosixPath(atlas))
+            digest=PurePosixPath(atlas).stem
+            need(paths.get(path)==digest,"missing reviewed label atlas dependency "+path)
+            checked_file(root,path,digest)
+    return bundle
+
 def inputs(root):
     mf=root/"bindings.json"
     need(mf.is_file(),"missing reviewed bindings.json; cannot build a substitute district")
@@ -94,6 +114,7 @@ def inputs(root):
         receipt=review.get("adapterEvidence",{}).get(adapter,{})
         need(receipt.get("path") in paths and paths[receipt["path"]]==receipt.get("sha256"),"missing reviewed adapter evidence "+adapter)
     need(review.get("unresolved")==[],"unresolved parity objects; refusing build")
+    verify_exact_labels(root,review,paths,set(assets))
     seen=set(); prev=None; keys=set();first_visibility=False;counts={}
     for line in trace.open(encoding="utf-8"):
         f=json.loads(line)

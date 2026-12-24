@@ -14,7 +14,7 @@ namespace City050.Lab.Editor {
 public static class LabBuild {
  [Serializable] class StageReceipt {public string schema,sourceCommit,traceSha256;public Dependency[] files;}
  [Serializable] class Receipt {public string schema,control,sourceCommit,rootId;public int sourceTriangleInstances;}
- [Serializable] class Review {public string[] unresolved;public string materials,water,lights,labels,lod,rigs,sky,colorManagement,projection,geometry;}
+ [Serializable] class Review {public string[] unresolved;public string materials,water,lights,labels,lod,rigs,sky,colorManagement,projection,geometry;public Dependency exactLabels;}
  const string Inputs="Assets/LabInputs/",Out="Assets/LabGenerated";
  static string PathOf(string rel){string root=Path.GetFullPath(Inputs).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
     string target=Path.GetFullPath(Path.Combine(root,rel));Contract.Require(target.StartsWith(root,StringComparison.Ordinal),"path escape");return Inputs+rel;}
@@ -30,7 +30,15 @@ public static class LabBuild {
     Contract.Require(stage.schema=="city050-reviewed-stage-v1"&&stage.sourceCommit==Contract.Control&&!string.IsNullOrEmpty(stage.traceSha256),"wrong reviewed stage identity");
     Contract.Require(stage.files!=null&&stage.files.Select(x=>x.path).Distinct().Count()==stage.files.Length,"invalid stage manifest");
     foreach(var f in stage.files)Verify(f.path,f.sha256);
-    foreach(string required in new[]{"bindings.json","lab-frames.bytes","geometry-validation.json"})Contract.Require(stage.files.Any(f=>f.path==required),"unreviewed stage missing "+required); return stage;
+    foreach(string required in new[]{"bindings.json","lab-frames.bytes","geometry-validation.json"})Contract.Require(stage.files.Any(f=>f.path==required),"unreviewed stage missing "+required);
+    // Stage receipt must cover every exact-label artifact and the reviewed mapping which authorized it.
+    var b=JsonUtility.FromJson<Bindings>(Load<TextAsset>("bindings.json").text);
+    Contract.Require(b!=null&&stage.files.Any(x=>x.path==b.mappingReview&&x.sha256==b.mappingReviewSha256),"review is outside verified stage");
+    Verify(b.mappingReview,b.mappingReviewSha256);
+    var review=JsonUtility.FromJson<Review>(Load<TextAsset>(b.mappingReview).text);
+    Contract.Require(review!=null,"review is absent");
+    PlayerLabelBake.VerifyReviewed(review.exactLabels,b,stage.files,PathOf);
+    return stage;
  }
  static void CheckVersion(){Contract.Require(Application.unityVersion=="6000.3.31f1","unexpected Unity version");
     var pkgs=UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
@@ -86,15 +94,17 @@ public static class LabBuild {
     using(var raw=File.OpenRead(PathOf("lab-frames.bytes")))using(var gz=new GZipStream(raw,CompressionMode.Decompress))
         Contract.Require(Hash(gz)==b.traceSha256,"packed trace mismatch");
     Contract.Require(!AssetDatabase.IsValidFolder(Out),"use a clean private working copy (generated assets already exist)");
-    AssetDatabase.CreateFolder("Assets","LabGenerated");AndroidSettings();Pipeline();
+    AssetDatabase.CreateFolder("Assets","LabGenerated");AndroidSettings();Pipeline(Out,true);
+    var labelBaker=new PlayerLabelBake(Out,PathOf(review.exactLabels.path));
     var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
     var host=new GameObject("Private render-only replay");var w=host.AddComponent<ReplayWorld>();
     w.bindingsJson=bindings;w.bindingsSha=Digest(PathOf("bindings.json"));w.labRevision=revision;w.compressedFrames=Load<TextAsset>("lab-frames.bytes");
     w.rigJson=Load<TextAsset>(b.rigsPath);w.headerJson=Load<TextAsset>(b.headerPath);
     w.sky=Load<Material>(b.skyPath);foreach(var prop in new[]{"_SkyTop","_SkyHorizon","_GroundBottom","_GroundHorizon"})Contract.Require(w.sky.HasProperty(prop),"unmapped sky field: "+prop);
-    var volume=host.AddComponent<Volume>();volume.isGlobal=true;volume.sharedProfile=Load<VolumeProfile>(b.volumePath);Contract.Require(volume.sharedProfile.components.Count>0,"missing tone/color mapping");
-    w.eye=new GameObject("Replay camera").AddComponent<Camera>();w.eye.tag="MainCamera";w.eye.allowDynamicResolution=false;w.eye.allowMSAA=true;w.eye.aspect=2712f/1220f;
-    w.eye.GetUniversalAdditionalCameraData().renderPostProcessing=true;w.eye.clearFlags=CameraClearFlags.Skybox;
+    // Keep the prior hashed dependency gate; its VolumeProfile is deliberately not attached.
+    Contract.Require(Load<VolumeProfile>(b.volumePath).components.Count>0,"missing legacy tone/color mapping evidence");
+    w.eye=new GameObject("Replay camera").AddComponent<Camera>();w.eye.tag="MainCamera";w.eye.allowDynamicResolution=false;w.eye.allowMSAA=true;w.eye.allowHDR=true;w.eye.aspect=2712f/1220f;
+    w.eye.GetUniversalAdditionalCameraData().renderPostProcessing=false;w.eye.clearFlags=CameraClearFlags.Skybox;
     w.sun=new GameObject("Directional sun").AddComponent<Light>();w.sun.type=LightType.Directional;w.sun.shadows=LightShadows.Soft;
     w.instances=new GameObject[b.objects.Length];
     for(int i=0;i<b.objects.Length;i++){var obj=b.objects[i];Verify(obj.path,obj.sha256);Verify(obj.sidecar,obj.sidecarSha256);
@@ -109,11 +119,19 @@ public static class LabBuild {
         Contract.Require(tris>=rec.sourceTriangleInstances,"source triangles missing on "+obj.id);
         foreach(var r in go.GetComponentsInChildren<Renderer>(true))
             Contract.Require(r.sharedMaterials.All(m=>m!=null && m.shader!=null && m.shader.name!="Hidden/InternalErrorShader"),"unmapped shader on "+obj.id);
+        labelBaker.Attach(go,obj.id,PathOf(obj.sidecar));
     }
     var runner=host.AddComponent<LabRunner>();runner.world=w;
     string duration=Environment.GetEnvironmentVariable("CITY050_LAB_MIN_SECONDS");
     if(!string.IsNullOrEmpty(duration)){Contract.Require(int.TryParse(duration,out int seconds) && seconds>=0 && seconds<=3600,"invalid minimum seconds");runner.minimumSeconds=seconds;}
+    labelBaker.RequireTotals(17,33);
+    PlayerLabelBake.CheckTone(scene,w.eye,Out+"/Forward.asset");
     var scenePath=Out+"/Replay.unity";Contract.Require(EditorSceneManager.SaveScene(scene,scenePath),"scene save failed");AssetDatabase.SaveAssets();
+    var reopened=EditorSceneManager.OpenScene(scenePath,OpenSceneMode.Single);
+    var replayRoots=reopened.GetRootGameObjects();
+    var replay=replayRoots.SelectMany(x=>x.GetComponentsInChildren<ReplayWorld>(true)).Single();
+    labelBaker.VerifyReopened(reopened);
+    PlayerLabelBake.CheckTone(reopened,replay.eye,Out+"/Forward.asset");
     Directory.CreateDirectory("Builds");var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{scenePath},locationPathName="Builds/CityChronicle-050-UnityLab.apk",
       target=BuildTarget.Android,options=BuildOptions.StrictMode});
     Contract.Require(result.summary.result==BuildResult.Succeeded,"Android build failed "+result.summary.result);

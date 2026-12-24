@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
@@ -11,7 +12,13 @@ namespace City050.Lab {
 public sealed class SourceFilmicFeature : ScriptableRendererFeature {
     public Material material;
     public static long recorded;
-    public static int sourceWidth,sourceHeight,originalSamples;
+    public static int sourceWidth,sourceHeight,originalSamples,observedFrame=-1;
+    public static GraphicsFormat sourceFormat;
+    public static bool IsApprovedHDR(GraphicsFormat x) => x==GraphicsFormat.R16G16B16A16_SFloat || x==GraphicsFormat.B10G11R11_UFloatPack32;
+    public static void RequireSignal(int expectedFrame){
+        if(observedFrame!=expectedFrame||sourceWidth!=2712||sourceHeight!=1220||originalSamples!=4||!IsApprovedHDR(sourceFormat))
+            throw new InvalidOperationException("Live source Filmic not observed on a verified native HDR/MSAA4 camera attachment");
+    }
     sealed class TonePass : ScriptableRenderPass {
         internal Material curve;
         public TonePass(){renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing;requiresIntermediateTexture=true;}
@@ -21,7 +28,7 @@ public sealed class SourceFilmicFeature : ScriptableRendererFeature {
             if(r.isActiveTargetBackBuffer||!r.activeColorTexture.IsValid()||curve==null)
                 throw new InvalidOperationException("Source Filmic needs a real HDR camera color attachment");
             var src=r.activeColorTexture;var desc=src.GetDescriptor(graph);
-            sourceWidth=desc.width;sourceHeight=desc.height;originalSamples=(int)desc.msaaSamples;
+            sourceWidth=desc.width;sourceHeight=desc.height;originalSamples=(int)desc.msaaSamples;sourceFormat=desc.colorFormat;observedFrame=Time.frameCount;RequireSignal(Time.frameCount);
             if(sourceWidth!=2712||sourceHeight!=1220)
                 throw new InvalidOperationException("Unexpected Filmic input dimensions");
             desc.name="City050 source-filmic output";desc.clearBuffer=false;
