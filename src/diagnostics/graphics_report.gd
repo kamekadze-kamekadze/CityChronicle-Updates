@@ -91,7 +91,7 @@ static func _judge(rows:Array)->Dictionary:
 			if not _number(t) or int(t)<0 or int(t)>6:unknown_heat=true
 			elif int(t)>=3 or (heat!=-1 and heat!=int(t)):return {"reason":"изменился термальный класс или зафиксирован сильный нагрев"}
 			else:heat=int(t)
-	if b.get("comparison")=="extreme_implementation_v1":
+	if b.get("comparison") in ["extreme_implementation_v1","extreme_deep_v2"]:
 		for r in [a,b,c]:
 			if r.get("profile")!="extreme" or r.get("actual_msaa")!=Viewport.MSAA_4X or r.get("scale")!=1.0 or r.get("renderer")!="mobile" or str(r.get("driver","")).to_lower()!="vulkan" or not _same_positive_size(r.get("required_size"),r.get("render_size")) or r.get("settings")!=a.get("settings") or r.get("fps_cap")!=60:
 				return {"reason":"нарушены фактические условия Extreme"}
@@ -105,7 +105,10 @@ static func _judge(rows:Array)->Dictionary:
 		if absf(sa.gpu_render_ms-sc.gpu_render_ms)<=MAX_CONTROL_DRIFT*gc:gpu=gc-sb.gpu_render_ms
 		else:gpu_note="дрейф GPU > 10%"
 	else:gpu_note="GPU-таймер отсутствует или покрытие < 80%"
-	return {"reason":"","visual":b.get("visual_gate","not measured"),"comparison":b.get("comparison","legacy"),"factor":b.factor,"condition":b.condition_key,"renderer":b.renderer,"render_size":b.render_size,"output_size":b.output_size,"fps_cap":b.fps_cap,"minute":b.get("minute"),"repetition":b.repetition,"frame_gain_ms":baseline-sb.mean_ms,"gpu_gain_ms":gpu,"gpu_note":gpu_note,"heat_unknown":unknown_heat,"thermal":null if unknown_heat else heat,"frames":sb.frames,"scale_test":scale_test,"baseline_size":a.render_size,"wall_control_difference_ms":absf(sa.mean_ms-sc.mean_ms)}
+	var counters:={}
+	for k in ["draws","primitives","shadow_draws","shadow_primitives","visible_primitives","visible_draws"]:
+		counters[k]=(sa[k]+sc[k])*0.5-sb[k] if _number(sa[k]) and _number(sb[k]) and _number(sc[k]) else null
+	return {"reason":"","frame_control_ms":baseline,"gpu_control_ms":(sa.gpu_render_ms+sc.gpu_render_ms)*0.5 if gpu!=null else null,"counter_deltas":counters,"kind":b.get("kind","legacy"),"visual":b.get("visual_gate","not measured"),"comparison":b.get("comparison","legacy"),"factor":b.factor,"condition":b.condition_key,"renderer":b.renderer,"render_size":b.render_size,"output_size":b.output_size,"fps_cap":b.fps_cap,"minute":b.get("minute"),"repetition":b.repetition,"frame_gain_ms":baseline-sb.mean_ms,"gpu_gain_ms":gpu,"gpu_note":gpu_note,"observed_thermal":heat if heat>=0 else null,"heat_unknown":unknown_heat,"thermal":null if unknown_heat else heat,"frames":sb.frames,"scale_test":scale_test,"baseline_size":a.render_size,"wall_control_difference_ms":absf(sa.mean_ms-sc.mean_ms)}
 
 static func analyze(runs:Array)->Dictionary:
 	var pairs:={};var groups:={};var details:=[]
@@ -130,14 +133,48 @@ static func analyze(runs:Array)->Dictionary:
 			if d.gpu_gain_ms!=null:gpu.append(d.gpu_gain_ms)
 		wall.sort();gpu.sort();jitter.sort()
 		if duplicate or seen.size()<MIN_REPETITIONS:continue
-		var visual_unverified:bool=g.any(func(d):return d.comparison=="extreme_implementation_v1" and d.visual!="exact")
+		var visual_unverified:bool=g.any(func(d):return (d.comparison=="extreme_implementation_v1" or d.kind=="quality_candidate") and d.visual!="exact")
 		var bucket:Array=preliminary if (g[0].heat_unknown or visual_unverified) else (scale_comparisons if g[0].scale_test else ranking)
 		bucket.append({"quality_needs_review":visual_unverified,"heat_unknown":g[0].heat_unknown,"baseline_size":g[0].baseline_size,"factor":g[0].factor,"condition":g[0].condition,"renderer":g[0].renderer,"render_size":g[0].render_size,"output_size":g[0].output_size,"minute":g[0].minute,"fps_cap":g[0].fps_cap,"thermal":g[0].thermal,"reps":g.size(),"frame_gain_ms":_median(wall),"gpu_gain_ms":_median(gpu) if gpu.size()==g.size() else null,"min_gain_ms":wall[0],"max_gain_ms":wall[-1],"median_control_difference_ms":_median(jitter),"mixed":wall[0]<0 and wall[-1]>0})
 	ranking.sort_custom(func(x,y):return float(x.frame_gain_ms)>float(y.frame_gain_ms))
 	var gpu_ranking:Array=ranking.filter(func(d):return d.gpu_gain_ms!=null)
 	gpu_ranking.sort_custom(func(x,y):return float(x.gpu_gain_ms)>float(y.gpu_gain_ms))
 	preliminary.sort_custom(func(x,y):return float(x.frame_gain_ms)>float(y.frame_gain_ms))
-	return {"ranking":ranking,"preliminary":preliminary,"gpu_ranking":gpu_ranking,"scale_comparisons":scale_comparisons,"pairs":details}
+	return {"factorials":factorial(details),"ranking":ranking,"preliminary":preliminary,"gpu_ranking":gpu_ranking,"scale_comparisons":scale_comparisons,"pairs":details}
+
+## Signed intervention contrast: joint saving minus the two separate savings.
+## Positive => larger joint saving, negative => overlap. This sign convention is
+## for SAVINGS; it is not the interaction coefficient of the absolute costs.
+static func factorial(details:Array)->Array:
+	var factors_by_time:={780:["sun_off","vegetation_hidden","vegetation_hidden_sun_off"],1320:["bank_off","street_off","all_off"]}
+	var grouped:={}
+	for d in details:
+		if not d.get("reason","unvalidated").is_empty():continue
+		var factors:Array=factors_by_time.get(int(d.minute),[])
+		if d.factor not in factors:continue
+		var key:=JSON.stringify([d.minute,d.condition,d.renderer,d.render_size,d.output_size,d.fps_cap,d.repetition,d.thermal,d.get("observed_thermal")])
+		if not grouped.has(key):grouped[key]={}
+		var group:Dictionary=grouped[key]
+		if group.has(d.factor):group[d.factor]=null
+		else:group[d.factor]=d
+	var rows:Array=[]
+	for key in grouped:
+		var group:Dictionary=grouped[key];var info:Array=JSON.parse_string(key)
+		var f:Array=factors_by_time[int(info[0])]
+		if not (group.get(f[0]) is Dictionary and group.get(f[1]) is Dictionary and group.get(f[2]) is Dictionary):continue
+		var row:={"minute":int(info[0]),"repetition":int(info[6]),"heat_unknown":info[7]==null,"first":f[0],"second":f[1],"joint":f[2],"condition":info[1],"gpu":null,"wall":null,"invalid_reason":{}}
+		for metric in ["gpu","wall"]:
+			var k:String="gpu_gain_ms" if metric=="gpu" else "frame_gain_ms"
+			var ck:String="gpu_control_ms" if metric=="gpu" else "frame_control_ms"
+			var a=group[f[0]].get(k);var b=group[f[1]].get(k);var both=group[f[2]].get(k)
+			var controls:=_values([group[f[0]].get(ck),group[f[1]].get(ck),group[f[2]].get(ck)],false)
+			if controls.size()!=3 or not (_number(a) and _number(b) and _number(both)):
+				row.invalid_reason[metric]="контроль или таймер недоступен";continue
+			if (float(controls.max())-float(controls.min()))>MAX_CONTROL_DRIFT*float(_median(controls)):
+				row.invalid_reason[metric]="исходные контроли между тройками разошлись >10%";continue
+			row[metric]={"first_gain":a,"second_gain":b,"joint_gain":both,"interaction":both-a-b,"first_without_second":both-b,"second_without_first":both-a,"control_range":controls}
+		rows.append(row)
+	return rows
 
 static func _group_rank(rows:Array)->Dictionary:
 	var groups:={}
@@ -172,7 +209,7 @@ static func render_html(data:Dictionary)->String:
 	var h:=PackedStringArray()
 	h.append("<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>CityChronicle: диагностика графики</title><style>body{font:16px system-ui;background:#f6f8fa;color:#162735;max-width:1120px;margin:auto;padding:1em}h1,h2{color:#183f50}table{border-collapse:collapse;background:white}th,td{padding:.4em .6em;border:1px solid #cad5da;text-align:left}th{background:#e5eef2}.scroll{overflow:auto;margin:1em 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}details{margin:.6em 0}</style><h1>CityChronicle: диагностика графики</h1>")
 	h.append("<p>Это контролируемый тест отрисовки основной сцены, не показатель FPS всей игры. Только замеры на физическом POCO F6 относятся к этому устройству. Стенд, программный GPU и эмулятор не заменяют аппаратный тест.</p><h2>Условия запуска</h2><pre>"+_txt(JSON.stringify(data.get("metadata",{}),"  "))+"</pre>")
-	h.append("<h2>Extreme: исходная реализация A и новый кандидат B</h2><p>Ни одна подсистема не выключается ради результата. Каждая тройка: A, затем B, затем восстановленная A. Прогоны повторяются в изменённом порядке. Сравниваются один маршрут, состав города, время, 100% разрешения и MSAA 4×. На устройстве обязательны Mobile Vulkan и фактические 2712×1220. Программный прогон проверяет стенд при размере его окна.</p><p>Δ мс = среднее двух контролей минус B (для GPU сначала берутся медианы); плюс означает ускорение, минус — замедление. Это отдельные эксперименты, их результаты нельзя складывать. Значения в пределах шума или смешанного знака не подтверждают выигрыш. В подтверждённый ранг не попадают серии без совпадения контрольных изображений и варианта, без трёх повторов или с неизвестной температурой.</p>")
+	h.append("<h2>Что именно проверялось</h2><p>A всегда означает исходный Extreme; после B проверяется восстановленный A. Все варианты, кроме night_receiver_candidate, специально отключают или меняют измеряемый элемент. Их выигрыш оценивает чувствительность этой сцены, это <b>не оптимизации и не кандидаты на публикацию</b>. Единственный вариант без намеренного изменения изображения: разбиение поверхности-получателя ночного света. Комбинированного кандидата нет.</p><p>В каждом измерении неизменны снимок мира, жители, маршрут, MSAA 4×, 100% разрешения и 60 FPS. На устройстве обязательны фактические 2712×1220 и Mobile Vulkan. Δ = среднее двух контролей минус B, для GPU используются медианы. Положительное значение означает уменьшение затрат. По отдельным дельтам нельзя предсказывать итоговый FPS; неизвестный нагрев, дрейф и неполные серии ограничивают вывод.</p>")
 
 	if analysis.ranking.is_empty():h.append("<p><b>Данных для подтверждённого ранжирования пока недостаточно.</b> Оценки отдельных пар — ниже.</p>")
 	else:
@@ -207,6 +244,21 @@ static func render_html(data:Dictionary)->String:
 		h.append(END)
 	h.append("<h2>Одинаковые сцены: контроль качества</h2><p>Снимки сняты отдельно от замера после сброса камеры, клипов, LOD и дождя. exact: A, B и восстановленная A попиксельно совпали в полном RGB8. unstable_controls: даже A/A различаются, вывод о качестве не доказан. review_difference: B отличается от стабильной A, нужна проверка владельца. unavailable: сравнить нельзя. Эти кадры не доказывают эквивалентность всего города. Полные исходные A/B без сжатия доступны в APK после завершения: «Сравнить кадры A/B без сжатия», масштаб 1:1. Миниатюры JPEG в HTML предназначены для ориентира. Размер нативного захвата может соответствовать внутреннему 3D-буферу, а не размеру выходной текстуры; фактические размеры всех трёх кадров отмечены ниже. Для сравнения требуются три одинаковых нативных размера без масштабирования.</p>")
 	var visuals:Dictionary=data.get("visuals",{})
+	h.append("<p>Последовательность motion0–motion3 показывает четыре реальных кадра прохода камеры от центра к парку в A/B/A. Это не видеозапись и не измерение плавности по миниатюрам.</p>")
+	var sequence:=[]
+	for key in visuals:
+		if visuals[key].has("sequence_frame"):sequence.append(key)
+	sequence.sort()
+	if sequence.size()==4:
+		h.append("<details open><summary>Покадровое движение (A слева, B справа)</summary><label>Положение <input aria-label='Кадр последовательности' type='range' min='0' max='3' value='0' oninput='for(const x of document.querySelectorAll(&quot;.motionstep&quot;))x.hidden=x.dataset.index!==this.value'></label>")
+		for ix in sequence.size():
+			var shot:Dictionary=visuals[sequence[ix]]
+			h.append("<div class='motionstep' data-index='"+str(ix)+"' "+("" if ix==0 else "hidden")+"><b>Кадр "+str(shot.sequence_frame)+" / "+str(int(shot.sequence_length)-1)+"</b><br>")
+			for role in ["baseline","variant"]:
+				var thumb:String=shot.get("frames",{}).get(role,"")
+				if not thumb.is_empty():h.append("<img width='45%' alt='"+role+"' src='data:image/jpeg;base64,"+_txt(thumb)+"'>")
+			h.append("</div>")
+		h.append("</details>")
 	for id in visuals:
 		var visual:Dictionary=visuals[id]
 		h.append("<details><summary>"+_txt(id)+" · "+_txt(visual.get("status"))+"</summary><p>Исходный кадр: "+_txt(visual.get("width"))+" × "+_txt(visual.get("height"))+"; метрики различия B/A: "+_txt(visual.get("candidate_metrics","—"))+"; контроль A/A: "+_txt(visual.get("control_metrics","—"))+"</p>")
@@ -222,11 +274,51 @@ static func render_html(data:Dictionary)->String:
 				elif role!="restored":h.append("<small>Полноразмерный JPEG не встроен: бюджет пересылки; PNG в APK: "+_txt(visual.get("lossless_local",{}).get(role,"н/д"))+"</small>")
 				h.append("</figure>")
 		h.append("</details>")
-	h.append("<h2>Совместная проверка</h2><p>Не сумма отдельных эффектов. Выполняется только после сопоставимых отдельных кадров при совпадении всех трёх пар данной сцены. Общая конфигурация проверяется отдельно.</p><pre>"+_txt(JSON.stringify(data.get("combination_gates",{}),"  "))+"</pre>")
-	h.append("<h2>Статусы кандидатов</h2><pre>"+_txt(JSON.stringify(data.get("candidates",{}),"  "))+"</pre>")
+	h.append("<h2>Взаимодействие факторов 2×2</h2><p>Для каждого повтора D1, D2, D12 — выигрыши от отключений по сравнению с соседними A. Взаимодействие I = D12 − D1 − D2. Отрицательное значение означает перекрытие, положительное — дополнительный совместный выигрыш. Стоимость первого при отключённом втором = D12 − D2, второго при отключённом первом = D12 − D1. Прямых GPU-таймеров отдельных каскадов нет. Смена числа каскадов, если выбрана, измеряет время целого кадра, а не конкретного каскада.</p>")
+	h.append(_table(["Минута / повтор","Первый / второй","Метрика","D1","D2","D12","I, мс","1 без 2","2 без 1","Статус"]))
+	for d in analysis.factorials:
+		for m in ["gpu","wall"]:
+			var t:Dictionary=d[m] if d[m] is Dictionary else {}
+			h.append(_row([str(d.minute)+" / "+str(d.repetition+1),d.first+" / "+d.second,m,_fmt(t.get("first_gain")),_fmt(t.get("second_gain")),_fmt(t.get("joint_gain")),_fmt(t.get("interaction")),_fmt(t.get("first_without_second")),_fmt(t.get("second_without_first")),d.invalid_reason.get(m,"предварительно: нагрев неизвестен" if d.heat_unknown else "сопоставимый повтор")]))
+	h.append(END)
+	h.append("<h2>Конфигурации и инвентаризация</h2><p>affected — число изменённых целей, не число отрисовок. Реальные draw calls и примитивы указаны отдельно. Геометрические пересечения границ — оценки, а не список фрагментов GPU.</p>")
+	var candidates:Dictionary=data.get("candidates",{});var shown:={}
+	h.append(_table(["Пара","Статус","Вид","Цели","Подготовка мс","Включение мс","Возврат мс","Причина"]))
+	for id in candidates:
+		var c:Dictionary=candidates[id];var pre:Dictionary=c.get("prepare",{})
+		h.append(_row([id,c.get("status"),c.get("kind"),pre.get("affected"),_fmt(float(c.prepare_usec)/1000.0) if c.has("prepare_usec") else "н/д",_fmt(float(c.enable_usec)/1000.0) if c.has("enable_usec") else "н/д",_fmt(float(c.restore_usec)/1000.0) if c.has("restore_usec") else "н/д",pre.get("reason",pre.get("guard_reason",""))]))
+	h.append(END)
+	for id in candidates:
+		var c:Dictionary=candidates[id];var key:=str(c.minute)+"/"+str(c.factor)
+		if shown.has(key):continue
+		shown[key]=true
+		h.append("<details><summary>"+_txt(key)+" · исходная инвентаризация</summary><pre>"+_txt(JSON.stringify(c.get("prepare",{}),"  "))+"</pre></details>")
+	var shown_casters:=false;var shown_lights:=false
+	for id in candidates:
+		var r:Dictionary=candidates[id];var p:Dictionary=r.get("prepare",{})
+		if not shown_casters and not p.get("group_inventory",{}).is_empty():
+			shown_casters=true
+			h.append("<h2>Кто отбрасывает дневные тени</h2><p>Инвентаризация при одной камере: цели вне кадра с возможной тенью — консервативная геометрическая оценка, не доказательство вызова GPU. LOD0 здесь не учитывает отсечение и фактический LOD. Для измеренного изменения теневых примитивов и draws смотрите конкретную пару ниже.</p>")
+			h.append(_table(["Группа","Геометрия","Кастеры-узлы","Экземпляры кастеров","Исходные треуг. LOD0","Кастеры с неизвестной топологией","Вне кадра: тень возможна","Границы неизвестны"]))
+			for category in p.group_inventory:
+				var g:Dictionary=p.group_inventory[category];var bounds:Dictionary=g.get("bound_counts",{})
+				h.append(_row([category,g.get("geometry_nodes"),g.get("caster_nodes"),g.get("caster_part_instances"),g.get("known_lod0_caster_triangles"),g.get("caster_nodes_topology_unknown"),bounds.get("off_camera_possible",0),bounds.get("unknown",0)]))
+			h.append(END)
+		if not shown_lights and not p.get("receiver_inventory",{}).is_empty():
+			shown_lights=true
+			h.append("<h2>Кому может попадать ночной свет</h2><p>Это консервативное пересечение сферы с границами объекта и фильтр слоёв, не фактические фрагменты или стоимость материала. Оригинальные восемь источников, излучающие поверхности и все материалы сохранены в A и в единственном визуальном кандидате.</p>")
+			h.append(_table(["Источник","Группа","Дальность м","Энергия","Затухание","Тень"]))
+			for light in p.get("lights",[]):h.append(_row([light.path,light.group,_fmt(light.range_m),_fmt(light.energy),_fmt(light.attenuation),light.casts_shadows]))
+			h.append(END)
+			h.append(_table(["Категория получателя","Узлы в дереве","Пары по слоям","Пары в границах","Пар вне границ","Обе группы","Куб пересёк, сфера нет"]))
+			var classes:Dictionary=p.receiver_inventory.get("by_owner_class",{})
+			for cat in classes:
+				var c:Dictionary=classes[cat]
+				h.append(_row([cat,c.get("visible_tree_mesh_instances",0),c.get("mask_eligible_pairs",0),c.get("bound_hit_pairs",0),c.get("outside_reported_bounds_pairs",0),c.get("both_groups_receivers",0),c.get("cube_hits_but_sphere_misses",0)]))
+			h.append(END)
 	h.append("<h2>Парные сравнения</h2><p>Для ранга нужны не менее трёх независимых повторов с теми же условиями, положительным числом целей и сопоставимым термальным классом ниже 3. Дрейф контроля свыше 10%, разные размеры, ошибки и отсутствие цели исключают сравнение. Недоступный термальный статус допускает только предварительную оценку.</p>")
-	h.append(_table(["Пара","Статус/причина","Δ кадра, мс","Δ GPU, мс","Оговорки GPU"]))
-	for d in analysis.pairs:h.append(_row([d.pair_id,d.reason if not d.reason.is_empty() else ("предварительно: нагрев неизвестен" if d.heat_unknown else "сопоставимая пара"),_fmt(d.get("frame_gain_ms")),_fmt(d.get("gpu_gain_ms")),d.get("gpu_note","")]))
+	h.append(_table(["Пара","Статус/причина","Δ кадра, мс","Δ GPU, мс","Оговорки GPU","Δ draw calls","Δ примитивов","Δ теневых draw calls","Δ теневых примитивов"]))
+	for d in analysis.pairs:h.append(_row([d.pair_id,d.reason if not d.reason.is_empty() else ("предварительно: нагрев неизвестен" if d.heat_unknown else "сопоставимая пара"),_fmt(d.get("frame_gain_ms")),_fmt(d.get("gpu_gain_ms")),d.get("gpu_note",""),_fmt(d.get("counter_deltas",{}).get("draws")),_fmt(d.get("counter_deltas",{}).get("primitives")),_fmt(d.get("counter_deltas",{}).get("shadow_draws")),_fmt(d.get("counter_deltas",{}).get("shadow_primitives"))]))
 	h.append(END)
 	h.append("<h2>Все прогоны в порядке выполнения</h2><p>FPS = число кадров / время. 1% Low = 1000 / среднее время самых медленных ⌈1%⌉ кадров (при N ≥ 100). P95/P99 — порядковые квантили времени кадра. Накладные расходы, VSync и ожидания входят в межкадровое время. Недоступные таймеры — н/д, не ноль. CPU Render измеряет рендер на CPU, а Process — работу одного раздела движка; ни одно не равно полному времени CPU-кадра без трассировки. Остальные счётчики — медианы доступных наблюдений конкретного прогона.</p>")
 	h.append(_table(["№","Случай","Роль","Повтор","Цели","Рендерер","Размер 3D","Кадры","FPS","1% Low","P95 мс","P99 мс","Макс. мс","Кадры >33,3 / >50 / >100 / >250 мс","CPU render мс","Process мс","GPU render мс","Draw calls","Примитивы","Теневые прим.","Объекты","PSS МиБ","RSS МиБ","Терм. начало/конец","Валиден"]))
@@ -260,7 +352,7 @@ static func write_report(data:Dictionary)->Dictionary:
 	var err:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(root))
 	if err!=OK:failure.error=error_string(err);return failure
 	var stamp:=Time.get_datetime_string_from_system(true).replace(":","-")
-	var name:="CityChronicle-GraphicsCompare-%s-%d"%[stamp,Time.get_ticks_usec()]
+	var name:="CityChronicle-LightShadowLab-%s-%d"%[stamp,Time.get_ticks_usec()]
 	var path:=root.path_join(name+".html")
 	var n:=0
 	while FileAccess.file_exists(path) or FileAccess.file_exists(path+".tmp"):

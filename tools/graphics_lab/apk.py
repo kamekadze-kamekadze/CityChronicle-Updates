@@ -64,15 +64,23 @@ def repair(apk):
         finally:
             Path(name).unlink(missing_ok=True)
 
+# Require code and both entry scenes rather than .uid names or dangling remaps.
+PACKED_REQUIRED = (
+    'diagnostics/graphics_diagnostic.tscn', 'diagnostics/graphics_diagnostic.gd',
+    'diagnostics/graphics_report.gd', 'diagnostics/optimizations/night_lights.gd',
+    'diagnostics/deep/night_probe.gd', 'diagnostics/deep/shadow_probe.gd',
+    'diagnostics/deep/live_probe.gd', 'diagnostics/deep/live_probe.tscn',
+    'diagnostics/deep/internal_size_probe.gd',
+)
+
 def require_candidates(names,read=lambda _:b""):
-    # A mere .uid or empty/dangling .remap is not an implementation.
     entries=set(names)
-    for factor in ("night_lights","sun_shadows","vegetation","buildings"):
-        base="assets/diagnostics/optimizations/"+factor+".gd"
-        if base in entries or base+"c" in entries: continue
-        require(base+".remap" in entries, "missing packed implementation: "+factor)
+    for rel in PACKED_REQUIRED:
+        base="assets/"+rel
+        if base in entries or (base.endswith(".gd") and base+"c" in entries): continue
+        require(base+".remap" in entries, "missing packed implementation: "+rel)
         target=re.search(rb'(?m)^path="res://([^"\r\n]+)"',read(base+".remap"))
-        require(target and "assets/"+target.group(1).decode("utf8") in entries, "dangling packed optimization: "+factor)
+        require(target and "assets/"+target.group(1).decode("utf8") in entries, "dangling packed implementation: "+rel)
 
 def verify(apk,bt,sha):
     badging=subprocess.check_output([bt/'aapt2','dump','badging',apk],text=True)
@@ -98,7 +106,7 @@ def verify(apk,bt,sha):
             require(val.encode() in p,"missing packed project setting: "+val)
         require_candidates(names,z.read)
         ident=json.loads(z.read("assets/build_identity.json"))
-        require(ident['source_commit']==sha and ident['kind']=='offline-graphics-compare',"wrong source identity")
+        require(ident['source_commit']==sha and ident['kind']=='offline-light-shadow-lab',"wrong source identity")
         require(any(n.startswith('assets/diagnostics/graphics_diagnostic.tscn') for n in names),"packed lab main scene absent")
     with apk.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
     print(json.dumps(dict(package=PACKAGE,version=VERSION,code=84,source_commit=sha,bytes=apk.stat().st_size,sha256=digest,certificate_sha256=cert[0],abi="arm64-v8a",aligned_16k=True,production_certificate=False),indent=2))

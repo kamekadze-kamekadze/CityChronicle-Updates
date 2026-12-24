@@ -1,15 +1,15 @@
-name: Graphics comparison (private test binary, no release)
+name: Light & Shadow Lab (offline diagnostic, no release)
 on:
   push:
-    branches: [graphics-performance-0496]
+    branches: [graphics-light-shadow-0496]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   isolated-android:
-    if: github.ref == 'refs/heads/graphics-performance-0496'
+    if: github.ref == 'refs/heads/graphics-light-shadow-0496'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -30,23 +30,27 @@ jobs:
           git diff --exit-code f26bf72a1bbe7196fbb36dcb94c475a7cb58021f HEAD -- src ':!src/diagnostics' update.json update-v2.json .github/citychronicle-release-request.json .github/workflows/citychronicle-android-release.yml
           bash tools/graphics_lab/build.sh "$RUNNER_TEMP/lab-output"
       - name: Packed software rendering smoke (Mesa Vulkan, not POCO FPS)
-        timeout-minutes: 22
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers python3-pil
           dir="$RUNNER_TEMP/lab-packed-smoke"
-          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-GraphicsCompare.apk" "$dir"
+          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/lab-output/CityChronicle-LightShadowLab.apk" "$dir"
           export XDG_DATA_HOME="$RUNNER_TEMP/citychronicle-graphics-diagnostic"
-          for test in tests/graphics_opt_*.gd tests/performance_reports_0484.gd tests/performance_formats_0485.gd; do
+          for test in tests/graphics_deep_{harness,night,shadows}.gd tests/performance_reports_0484.gd tests/performance_formats_0485.gd; do
             timeout 240 "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$dir" --script "$PWD/$test" -- --city-graphics-candidate-049
           done
+          mkdir -p "$RUNNER_TEMP/citychronicle-live-ci"
+          XDG_DATA_HOME="$RUNNER_TEMP/citychronicle-live-ci" timeout 300 "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$dir" --script "$PWD/tests/graphics_deep_live.gd" -- --city-live-lab-ci --city-graphics-candidate-049
           export LIBGL_ALWAYS_SOFTWARE=1
           ICD="$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
           test -n "$ICD"; export VK_DRIVER_FILES="$ICD" VK_ICD_FILENAMES="$ICD"
+          live="$RUNNER_TEMP/rendered-live/citychronicle-live-ci"; mkdir -p "$live"
+          XDG_DATA_HOME="$live" timeout 420 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --resolution 640x360 --script "$PWD/tests/graphics_deep_live.gd" -- --city-live-lab-ci --city-graphics-candidate-049
           log="$RUNNER_TEMP/lab-packed-smoke.log"
-          timeout 1100 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
+          timeout 2020 xvfb-run -a "$RUNNER_TEMP/lab-godot/Godot_v4.7.2-stable_linux.x86_64" --path "$dir" --display-driver x11 --rendering-method mobile --resolution 640x360 -- --city-graphics-candidate-049 --graphics-diag-smoke > "$log" 2>&1 || { tail -100 "$log"; exit 1; }
           grep -F 'GRAPHICS_DIAG Завершено' "$log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compilation failed' "$log"; then exit 1; fi
           tail -35 "$log"
@@ -55,7 +59,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           from html.parser import HTMLParser
-          files=list(Path(os.environ['XDG_DATA_HOME']).rglob('CityChronicle-GraphicsCompare-*.html'))
+          files=list(Path(os.environ['XDG_DATA_HOME']).rglob('CityChronicle-LightShadowLab-*.html'))
           assert files, 'missing comparison HTML report'
           path=max(files,key=lambda p:p.stat().st_mtime_ns)
           html=path.read_text()
@@ -72,14 +76,19 @@ jobs:
           payload=json.loads(gzip.decompress(base64.b64decode(match.group(1),validate=True)))
           assert not payload['metadata'].get('abort_reason'), payload['metadata']
           runs=payload['runs']
-          assert runs and all(r.get('valid') and r.get('state_verified') and len(r.get('frame_ms',[]))==8 for r in runs), 'actual valid samples required'
+          assert runs and all(r.get('valid') and r.get('state_verified') and len(r.get('frame_ms',[]))==4 for r in runs), 'actual valid samples required'
           assert all(r.get('renderer')=='mobile' and r.get('resolution_verified') and all(r.get(k)==[640,360] for k in ('required_size','render_size')) and len(r['output_size'])==2 and min(r['output_size'])>0 and r.get('actual_msaa')==2 for r in runs), 'renderer, actual render dimensions or 4x MSAA changed'
           assert {r['minute'] for r in runs}=={780,1320}, 'both day and night are required'
           candidates=payload['candidates']; visuals=payload['visuals']
-          assert {k.rsplit(':',1)[-1] for k in candidates}=={'sun_shadows','night_lights','vegetation','buildings'}
-          assert len(candidates)==6 and {v['status'] for v in candidates.values()}<={'measured','not applicable / zero targets'}, 'missing or failed candidate'
+          primary={'bank_off','street_off','all_off','night_receiver_candidate','sun_off','vegetation_hidden','vegetation_hidden_sun_off','vegetation_shadows_off','buildings_shadows_off','npc_shadows_off','transport_shadows_off','terrain_shadows_off'}
+          factors={v['factor'] for v in candidates.values()}
+          assert factors>=primary, ('missing factor',primary-factors)
+          assert all(v['status'] in {'measured','not applicable / zero targets'} for v in candidates.values()), 'factor failed'
           ready=[key for key,v in candidates.items() if v['status']=='measured']
-          assert {candidates[key]['factor'] for key in ready}=={'sun_shadows','night_lights','vegetation','buildings'}, 'every requested subsystem needs at least one real measured target'
+          must_measure={'bank_off','street_off','all_off','night_receiver_candidate','sun_off','vegetation_hidden','vegetation_hidden_sun_off'}
+          assert {candidates[key]['factor'] for key in ready}>=must_measure, 'missing factorial or receiver measures'
+          assert all(r['kind']==('quality_candidate' if r['factor']=='night_receiver_candidate' else 'DIAGNOSTIC_ABLATION_NOT_OPTIMIZATION') for r in runs), 'confused ablation with optimization'
+          assert all(r['scale']==1 and r['adaptive']==0 for r in runs), 'smoke must not adapt quality'
           def finite(values):
               return [float(x) for x in values if type(x) in (int,float) and math.isfinite(x) and x>0]
           def small_metrics(values):
@@ -99,15 +108,20 @@ jobs:
                   errors.append(f'{key}: incomplete timing A/B/A: {roles}')
               if len(sizes)!=1:
                   errors.append(f'{key}: timed output changed: {sizes}')
-              visual=visuals.get(key,{})
-              evidence=dict(platform='software Mesa; 8 frames per run; not device performance',case=key,target_diagnostics=small_metrics(candidates[key].get('active',{})),visual_status=visual.get('status','missing'),rgb_exact=visual.get('candidate_exact'),restored_rgb_exact=visual.get('restoration_exact'),native_rgb_B_A=small_metrics(visual.get('candidate_metrics',{})),native_rgb_restored_A=small_metrics(visual.get('control_metrics',{})),actual_outputs=sorted(sizes),actual_render=[640,360],visual_size=[visual.get('width'),visual.get('height')],visual_attempts=visual.get('attempts',[]),target_prepare=small_metrics(candidates[key].get('prepare',{})),target_disabled=small_metrics(candidates[key].get('disabled',{})),available_roles=sorted(visual.get('frames',{})),windows={r['role']:role_metrics(r) for r in rows})
-              print('MESA_SMOKE_EVIDENCE',json.dumps(evidence,separators=(',',':'),allow_nan=False),flush=True)
-          for key in ready:
-              rows=[r for r in runs if r['pair_id']==key]
+              print('MESA_SMOKE_EVIDENCE',json.dumps(dict(platform='Mesa software; not hardware acceptance',case=key,output_sizes=sorted(sizes),render=[640,360],active=small_metrics(candidates[key].get('active',{})),prepare=small_metrics(candidates[key].get('prepare',{})),disabled=small_metrics(candidates[key].get('disabled',{})),windows={r['role']:role_metrics(r) for r in rows}),separators=(',',':'),allow_nan=False),flush=True)
+          source='1320:0:night_receiver_candidate'
+          expected_visuals={source+'@'+v for v in ('center','bank','street','motion0','motion1','motion2','motion3')}
+          assert set(visuals)==expected_visuals,('missing/unexpected real captures',expected_visuals^set(visuals))
+          moves=[visuals[source+'@motion'+str(i)] for i in range(4)]
+          assert [v['sequence_frame'] for v in moves]==[0,1,2,3] and all(v['sequence_length']==4 for v in moves), 'not actual sequential route samples'
+          assert len({v['camera_transform'] for v in moves})==4, 'camera did not actually move'
+          assert len({visuals[source+'@'+v]['camera_transform'] for v in ('center','bank','street')})==3, 'static viewpoints not distinct'
+          for key in sorted(expected_visuals):
+              rows=[r for r in runs if r['pair_id']==source]
               sizes={tuple(r['output_size']) for r in rows}
               if len(sizes)!=1: continue
               output=next(iter(sizes))
-              visual=visuals.get(key,{})
+              visual=visuals[key]
               status=visual.get('status','missing')
               claimed=(visual.get('width'),visual.get('height'))
               rd=(640,360)
@@ -135,7 +149,14 @@ jobs:
                           assert img.format in ('JPEG','PNG') and img.width>0 and img.height>0, 'invalid thumbnail format/size'
                           img.load()
                           print(f'MESA_SMOKE_IMAGE {key} {role}: thumbnail {img.format} {img.size}',flush=True)
-                      if role!='restored':
+                      if '@motion' in key:
+                          png=key.replace(':','-')+'-'+role+'.png'
+                          natives=list(Path(os.environ['XDG_DATA_HOME']).rglob(png))
+                          assert len(natives)==1,'native lossless moving capture missing/ambiguous'
+                          with Image.open(natives[0]) as img:
+                              assert img.format=='PNG' and img.size==claimed, f'native movement {img.size} != {claimed}'
+                              img.load()
+                      elif role!='restored':
                           full_data=captures.items['CityChronicle-'+key+'-'+role+'.jpg']
                           with Image.open(io.BytesIO(base64.b64decode(full_data,validate=True))) as img:
                               assert img.format=='JPEG' and img.size==claimed, f'full capture actual={img.size}, expected={claimed}'
@@ -146,6 +167,6 @@ jobs:
           if errors:
               for error in errors: print('MESA_SMOKE_ERROR '+error,flush=True)
               raise SystemExit('Visual/timing smoke failed: '+str(len(errors))+' validation errors above')
-          print('PASS packed Linux/Mesa smoke (not Adreno validation):',len(runs),'measured windows;',len(ready),'real candidates with three decodable screenshots each, 640x360 / 4x MSAA')
+          print('PASS packed Mesa structural smoke, NOT Adreno measurements:',len(runs),'timed windows;',len(ready),'measured conditions;',len(visuals),'visual A/B/A triples. 640x360 / 4x MSAA.')
           PYREPORT
       # Never upload APKs, reports with device metadata, release assets, manifests or signing keys.
