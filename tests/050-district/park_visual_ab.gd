@@ -5,12 +5,63 @@ const Art=preload("res://new_city_050/district_art.gd")
 func _initialize()->void:run.call_deferred()
 func draw_still()->void:RenderingServer.force_draw(false)
 func _still(path:String)->bool:
+	var started:=Time.get_ticks_msec()
 	for i in 2:await process_frame
 	call_deferred("draw_still")
 	await RenderingServer.frame_post_draw
 	var image:=root.get_texture().get_image()
-	return image!=null and not image.is_empty() and image.save_png(path)==OK
+	var ok:=image!=null and not image.is_empty() and image.save_png(path)==OK
+	print("PARK_STILL ",path.get_file()," render_wall_ms=",Time.get_ticks_msec()-started," saved=",ok)
+	return ok
+
+# CI-only orderly teardown of the actual test scene. Stop producers before
+# completing outstanding ResourceLoader handles; queued but unrequested work
+# isn't started at shutdown. Keep all errors and let the outer timeout fail.
+func drain_test_scene(w:Node, started:int)->bool:
+	w.process_mode=Node.PROCESS_MODE_DISABLED
+	var latest_population=w.get("population").get("resources")
+	var latest_art=w.get("art")
+	var latest_cafe=w.get("cafe")
+	var pending:Array[String]=[]
+	for p in latest_population.get("pending").keys():pending.append(str(p))
+	for p in latest_art.get("_requests").keys():pending.append(str(p))
+	var cafe_path:=str(latest_cafe.get("_request"))
+	if not cafe_path.is_empty():pending.append(cafe_path)
+	print("DISTRICT_CLEANUP_BEGIN elapsed_ms=",Time.get_ticks_msec()-started," pending=",JSON.stringify(pending))
+	var deadline:=Time.get_ticks_msec()+60000
+	while not pending.is_empty():
+		if Time.get_ticks_msec()>=deadline:
+			printerr("DISTRICT_CLEANUP timeout waiting for ",pending)
+			return false
+		for i in range(pending.size()-1,-1,-1):
+			var path:String=pending[i]
+			var status:=ResourceLoader.load_threaded_get_status(path)
+			if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+			if status!=ResourceLoader.THREAD_LOAD_LOADED:
+				printerr("DISTRICT_CLEANUP failed request ",path," status=",status)
+				return false
+			if ResourceLoader.load_threaded_get(path)==null:
+				printerr("DISTRICT_CLEANUP null resource ",path)
+				return false
+			pending.remove_at(i)
+		if not pending.is_empty():await create_timer(.01).timeout
+	# Drop auxiliary RefCounted handles before the scene is freed, then flush
+	# the render server after actual removal rather than quitting mid-frame.
+	latest_population=null;latest_art=null;latest_cafe=null
+	w.queue_free()
+	for i in 3:await process_frame
+	if is_instance_valid(w):
+		printerr("DISTRICT_CLEANUP scene was not freed")
+		return false
+	print("DISTRICT_CLEANUP scene freed elapsed_ms=",Time.get_ticks_msec()-started)
+	call_deferred("draw_still")
+	await RenderingServer.frame_post_draw
+	if RenderingServer.has_method("force_sync"):RenderingServer.call("force_sync")
+	print("DISTRICT_CLEANUP_COMPLETE elapsed_ms=",Time.get_ticks_msec()-started)
+	return true
+
 func run()->void:
+	var started:=Time.get_ticks_msec()
 	var out:=OS.get_environment("CITY050_VISUAL_OUT")
 	if not out.is_absolute_path() or DisplayServer.get_name()=="headless":quit(2);return
 	DirAccess.make_dir_recursive_absolute(out)
@@ -47,5 +98,10 @@ func run()->void:
 	if not await _still(out.path_join("park_night_stock.png")):quit(9);return
 	for id in replacements:replacements[id].show();original[id].node.hide()
 	if not await _still(out.path_join("park_night_spatial.png")):quit(10);return
-	print("PARK_VISUAL_AB ",JSON.stringify({"cells":original.size(),"adapter":RenderingServer.get_video_adapter_name(),"target":"real same-scene player/NPC freeze; day+night"}))
+	var evidence:Dictionary={"cells":original.size(),"adapter":RenderingServer.get_video_adapter_name(),"target":"real same-scene player/NPC freeze; day+night","elapsed_ms":Time.get_ticks_msec()-started}
+	print("PARK_CAPTURE_COMPLETE ",JSON.stringify(evidence))
+	# Replacement roots are owned by w.stream; release test-only cache refs.
+	original={};replacements.clear();art=null
+	if not await drain_test_scene(w,started):quit(11);return
+	print("PARK_VISUAL_AB ",JSON.stringify(evidence))
 	quit(0)
