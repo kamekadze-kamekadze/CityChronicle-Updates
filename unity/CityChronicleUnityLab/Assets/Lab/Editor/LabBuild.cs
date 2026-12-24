@@ -94,7 +94,9 @@ public static class LabBuild {
         foreach(var r in go.GetComponentsInChildren<Renderer>(true))
             Contract.Require(r.sharedMaterials.All(m=>m!=null && m.shader!=null && m.shader.name!="Hidden/InternalErrorShader"),"unmapped shader on "+obj.id);
     }
-    host.AddComponent<LabRunner>().world=w;
+    var runner=host.AddComponent<LabRunner>();runner.world=w;
+    string duration=Environment.GetEnvironmentVariable("CITY050_LAB_MIN_SECONDS");
+    if(!string.IsNullOrEmpty(duration)){Contract.Require(int.TryParse(duration,out int seconds) && seconds>=0 && seconds<=3600,"invalid minimum seconds");runner.minimumSeconds=seconds;}
     var scenePath=Out+"/Replay.unity";Contract.Require(EditorSceneManager.SaveScene(scene,scenePath),"scene save failed");AssetDatabase.SaveAssets();
     Directory.CreateDirectory("Builds");var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{scenePath},locationPathName="Builds/CityChronicle-050-UnityLab.apk",
       target=BuildTarget.Android,options=BuildOptions.StrictMode});

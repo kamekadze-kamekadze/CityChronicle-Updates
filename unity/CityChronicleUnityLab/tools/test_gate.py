@@ -30,6 +30,12 @@ class GateTests(unittest.TestCase):
     def test_phase_gates(self):
         with self.assertRaisesRegex(ValueError,"park"):
             gate.phases({"street_day","bus_day","cafe_day"})
+    def test_duplicate_actor_is_not_another_resident(self):
+        with self.assertRaisesRegex(ValueError,"duplicate"):
+            gate.unique([{"id":"npc:1"},{"id":"npc:1"}],"id")
+    def test_actual_first_visibility_required(self):
+        with self.assertRaisesRegex(ValueError,"visibility"):
+            gate.clip_coverage({"first_cafe","bus_approach","bus_arrival","day_park"},False)
     def test_order(self):
         with self.assertRaisesRegex(ValueError, "monotonic"):
             gate.order({"tick":1,"t":2}, {"tick":1,"t":3})

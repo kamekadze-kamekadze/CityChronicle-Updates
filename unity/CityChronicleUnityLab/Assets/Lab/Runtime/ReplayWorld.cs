@@ -18,10 +18,15 @@ public sealed class ReplayWorld : MonoBehaviour {
  List<Light> lamps=new List<Light>();
  [Serializable] class RigArray { public Rig[] rigs; }
  List<Node> temporal=new List<Node>(),cafes=new List<Node>();
- static Transform Find(Transform root,string path){if(path!=null && (path.StartsWith("@name:") || path.StartsWith("@parent:"))){
+ readonly Dictionary<string,Transform> lookup=new Dictionary<string,Transform>();
+ void Index(Transform root){
+    lookup.Clear();
+    foreach(var t in root.GetComponentsInChildren<Transform>(true)){
+        if(lookup.ContainsKey(t.name))lookup[t.name]=null;else lookup.Add(t.name,t);}
+ }
+ Transform Find(Transform root,string path){if(path!=null && (path.StartsWith("@name:") || path.StartsWith("@parent:"))){
         bool parent=path.StartsWith("@parent:");string name=path.Substring(parent?8:6);
-        var all=root.GetComponentsInChildren<Transform>(true).Where(x=>x.name==name).ToArray();
-        Contract.Require(all.Length==1,"ambiguous/missing imported node "+path);return parent?all[0].parent:all[0];}
+        Contract.Require(lookup.TryGetValue(name,out var target) && target!=null,"ambiguous/missing imported node "+path);return parent?target.parent:target;}
       var t=path=="."?root:(!string.IsNullOrEmpty(path)?root.Find(path):null);
     Contract.Require(t!=null,"unresolved import path: "+root.name+"/"+path);return t;}
  static void Active(Transform root,bool yes){if(root.gameObject.activeSelf!=yes)root.gameObject.SetActive(yes);}
@@ -41,7 +46,14 @@ public sealed class ReplayWorld : MonoBehaviour {
         var a=b.objects[i];
         Contract.Require(instances[i].GetComponentsInChildren<Renderer>(true).All(r=>r.sharedMaterials.All(m=>m && m.shader && m.shader.isSupported && m.shader.name!="Hidden/InternalErrorShader")),"unsupported physical shader "+a.id);
         var n=new Node{spec=a,root=instances[i].transform};nodes.Add(a.id,n);
-        Contract.Set(n.root,a.placement,true);
+        Index(n.root);Contract.Set(n.root,a.placement,true);
+        if(a.initiallyHidden!=null)foreach(var path in a.initiallyHidden)Active(Find(n.root,path),false);
+        if(a.rendererSettings!=null)foreach(var rs in a.rendererSettings){var t=Find(n.root,rs.nodePath);
+            foreach(var r in t.GetComponents<Renderer>()){r.gameObject.layer=SourceInstanceGroup.SourceLayer(rs.layers);r.shadowCastingMode=(UnityEngine.Rendering.ShadowCastingMode)rs.castsShadows;}}
+        if(a.instanceGroups!=null)foreach(var g in a.instanceGroups){
+            var t=Find(n.root,g.parentPath);var items=Array.ConvertAll(g.instancePaths,x=>Find(n.root,x));
+            t.gameObject.AddComponent<SourceInstanceGroup>().Init(t,items,g);
+        }
         if(a.parts!=null)foreach(var part in a.parts)n.parts.Add(part.indexPath,Find(n.root,part.nodePath));
         if(a.role=="actor"){
             n.skeleton=Find(n.root,a.skeletonPath);var rig=rigs[a.rig];Contract.Require(a.bonePaths.Length==rig.names.Length,"rig width mismatch");n.bones=Array.ConvertAll(a.bonePaths,p=>Find(n.root,p));
@@ -50,11 +62,11 @@ public sealed class ReplayWorld : MonoBehaviour {
         if(a.role=="cafe")cafes.Add(n);
         if(a.role!="horizon" && a.role!="cafe"){temporal.Add(n);Active(n.root,false);}
     }
-    RenderSettings.skybox=sky;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
+    lookup.Clear();RenderSettings.skybox=sky;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
  }
  void Show(Node n,int i){n.seen=i;Active(n.root,true);}
  public void Apply(int i){
-    var f=trace.frames[i];Contract.Set(eye.transform,f.camera.world,true);eye.fieldOfView=f.camera.fov;eye.nearClipPlane=f.camera.near;eye.farClipPlane=f.camera.far;
+    var f=trace.frames[i];Contract.Set(eye.transform,f.camera.world,true);eye.cullingMask=f.camera.cullMask;eye.fieldOfView=f.camera.fov;eye.nearClipPlane=f.camera.near;eye.farClipPlane=f.camera.far;
     Contract.Set(sun.transform,f.sun.world,true);sun.color=Contract.Color4(f.sun.color);sun.intensity=f.sun.energy;
     var e=f.environment;RenderSettings.ambientIntensity=e.ambientEnergy;RenderSettings.fogDensity=e.fogDensity;RenderSettings.fogColor=Contract.Color4(e.fogColor);
     sky.SetColor("_SkyTop",Contract.Color4(e.skyTop));sky.SetColor("_SkyHorizon",Contract.Color4(e.skyHorizon));

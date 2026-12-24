@@ -5,7 +5,7 @@ namespace City050.Lab {
 [Serializable] public class Header {public string sourceCommit,variant,schema; public int width,height,fixedHz;}
 [Serializable] public class Rig {public string id; public string[] names; public int[] parents;public float[] rest;}
 [Serializable] public class PixelProbe {public float[] unityWorld,godotPixelTopLeft;}
-[Serializable] public class CameraPose {public float[] world,projectionGodot;public float fov,near,far;public PixelProbe probe;}
+[Serializable] public class CameraPose {public float[] world,projectionGodot;public int cullMask,keepAspect;public float fov,near,far;public PixelProbe probe;}
 [Serializable] public class SunPose {public float[] world,color; public float energy;}
 [Serializable] public class EnvPose {public float ambientEnergy,fogDensity;public float[] fogColor,skyTop,skyHorizon,groundBottom,groundHorizon;}
 [Serializable] public class ActorPose {public string id,rig,binding,clip;public int lod;public bool inFrustum;public float[] world,skeletonWorld,bones;}
@@ -18,6 +18,7 @@ namespace City050.Lab {
 [Serializable] public class PartBinding {public string indexPath,nodePath;}
 [Serializable] public class ObjectBinding {
     public string id,role,path,sha256,sidecar,sidecarSha256,cellId,rig,skeletonPath;
+    public SourceGroupBinding[] instanceGroups;public SourceNodeBinding[] rendererSettings;public string[] initiallyHidden;
     public string[] bonePaths; public float[] placement; public PartBinding[] parts;
 }
 [Serializable] public class Dependency {public string path,sha256;}

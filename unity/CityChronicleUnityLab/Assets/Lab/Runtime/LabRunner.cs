@@ -11,13 +11,19 @@ using UnityEngine.Rendering.Universal;
 namespace City050.Lab {
 public sealed class LabRunner : MonoBehaviour {
  public ReplayWorld world;
+ // Baked lab-only build parameters; finish the last full pass, never truncate a phase.
+ public int minimumSeconds=0,minimumPasses=3;
  struct Sample {public int i,pass;public long start,end;public double ms;}
  struct Timing {public int received;public FrameTiming data;}
  [Serializable] class Group {public int pass; public string phase; public Metrics metrics;}
- [Serializable] class Report {public string schema="city050-unity-report-v1",scope="render-only; preloaded resources; not live streaming",control,revision,traceSha,bindingsSha,engine,device,driver,api,status,utc,timingScope; public bool migrationAccepted=false;public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;public Group[] groups;}
- readonly List<Sample> rows=new List<Sample>();readonly List<Timing> timed=new List<Timing>();readonly FrameTiming[] buffer=new FrameTiming[1];
+ [Serializable] class Report {public string schema="city050-unity-report-v1",scope="render-only; preloaded resources; not live streaming",control,revision,traceSha,bindingsSha,engine,device,driver,api,status,utc,timingScope; public bool migrationAccepted=false,coldCafeLoadMeasured=false,matchedDeviceVisualReviewPassed=false;
+ public int minimumDurationSeconds,minimumRepeatCount,expectedPoseIntervals,executedPoseIntervals,uniqueTimingSamples,gpuPositiveSamples;
+ public double tracePreparationMs,warmupMs;
+ public string remainingGates="First cafe visibility uses preloaded assets: not a cold load. Paired visual and physical acceptance are external, not inferred.";
+public int width,height,msaa,frameCap,physicalChecks;public long stopwatchHz;public Group[] groups;}
+ readonly List<Sample> rows=new List<Sample>();readonly List<Timing> timed=new List<Timing>();readonly FrameTiming[] buffer=new FrameTiming[8];
  readonly HashSet<ulong> stamps=new HashSet<ulong>();string dir; bool running;
- long begin;int index,queued=-1,pass=-1,warm,checks;const int Repetitions=3;
+ long begin,firstInterval,warmStart,lastWarm;double preparedMs,warmMs;List<double> warmIntervals=new List<double>();int drain;int index,queued=-1,pass=-1,warm,checks;
  int mode; // 0: validate/warm, 1: replay, 2: final allocation check, 3: parity captures, 4: done
  public static string Num(double v)=>v.ToString("R",CultureInfo.InvariantCulture);
  void Start(){
@@ -28,10 +34,10 @@ public sealed class LabRunner : MonoBehaviour {
     var urp=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
     Contract.Require(urp && urp.renderScale==1f && urp.msaaSampleCount==4 && urp.supportsMainLightShadows && urp.shadowCascadeCount==4 && urp.shadowDistance==100 && urp.mainLightShadowmapResolution==4096,"URP profile mismatch");
     Application.targetFrameRate=60;QualitySettings.vSyncCount=0;Screen.sleepTimeout=SleepTimeout.NeverSleep;Screen.SetResolution(2712,1220,FullScreenMode.FullScreenWindow);
-    world.Bind();Contract.Require(world.trace.frames.Length>=3,"missing frames");
+    long prep=Stopwatch.GetTimestamp();world.Bind();preparedMs=(Stopwatch.GetTimestamp()-prep)*1000.0/Stopwatch.Frequency;Contract.Require(world.trace.frames.Length>=3,"missing frames");
     TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;world.Apply(0);
-    rows.Capacity=world.trace.frames.Length*Repetitions;timed.Capacity=rows.Capacity;running=true;
-    WriteDeviceReading("before");
+    rows.Capacity=Math.Max(world.trace.frames.Length*minimumPasses,minimumSeconds*60+world.trace.frames.Length);timed.Capacity=rows.Capacity;running=true;
+    WriteDeviceReading("before");warmStart=lastWarm=Stopwatch.GetTimestamp();
     }catch(Exception ex){Stop(ex);}
  }
  void OnApplicationFocus(bool hasFocus){if(!hasFocus && running)Stop(new Exception("focus lost"));}
@@ -45,40 +51,53 @@ public sealed class LabRunner : MonoBehaviour {
        TargetProbe.physicalH==1220 && TargetProbe.physicalSamples==4,"pre-resolve allocation unavailable or mismatched");checks++;}
  }
  void Update(){if(!running)return;try{Step();}catch(Exception ex){Stop(ex);}}
+ void PollTimings(){
+    uint count=FrameTimingManager.GetLatestTimings((uint)buffer.Length,buffer);for(int j=0;j<count;j++){
+        var t=buffer[j];if(t.frameStartTimestamp!=0 && stamps.Add(t.frameStartTimestamp))timed.Add(new Timing{received=Time.frameCount,data=t});}
+ }
  void Step(){
     long now=Stopwatch.GetTimestamp();
     if(mode==0){
-        if(++warm<30)return;Check(true);TargetProbe.checkAllocation=false;
+        warmIntervals.Add((now-lastWarm)*1000.0/Stopwatch.Frequency);lastWarm=now;if(++warm<30)return;warmMs=(now-warmStart)*1000.0/Stopwatch.Frequency;firstInterval=now;Check(true);TargetProbe.checkAllocation=false;
         mode=1;pass=0;index=0;queued=-1;
     }
     if(mode==1){
         if(queued>=0){
             Check(false);rows.Add(new Sample{i=queued,pass=pass,start=begin,end=now,ms=(now-begin)*1000.0/Stopwatch.Frequency});
-            if(FrameTimingManager.GetLatestTimings(1,buffer)>0 && buffer[0].frameStartTimestamp!=0 && stamps.Add(buffer[0].frameStartTimestamp))
-                timed.Add(new Timing{received=Time.frameCount,data=buffer[0]});
+            PollTimings();
             if(index==world.trace.frames.Length){pass++;index=0;}
-            if(pass==Repetitions){mode=2;TargetProbe.checkAllocation=true;world.Apply(0);return;}
+            if(index==0 && pass>=minimumPasses && (now-firstInterval)/(double)Stopwatch.Frequency>=minimumSeconds){mode=2;TargetProbe.checkAllocation=true;world.Apply(0);return;}
         }
         queued=index++;begin=now;world.Apply(queued);FrameTimingManager.CaptureFrameTimings();return;
     }
     if(mode==2){
-        Check(true);TargetProbe.checkAllocation=false;WriteDeviceReading("after");mode=3;index=0;StartCoroutine(Screens());return;
+        if(drain==0){Check(true);TargetProbe.checkAllocation=false;}PollTimings();if(++drain<8)return;WriteDeviceReading("after");mode=3;index=0;StartCoroutine(Screens());return;
     }
  }
+ bool Guard(Action work){try{work();return true;}catch(Exception ex){Stop(ex);return false;}}
+ void Screenshot(Frame f){
+    var tex=new Texture2D(2712,1220,TextureFormat.RGB24,false);
+    try{tex.ReadPixels(new Rect(0,0,2712,1220),0,0);tex.Apply();
+      File.WriteAllBytes(Path.Combine(dir,"pose-"+f.tick+".png"),tex.EncodeToPNG());}
+    finally{Destroy(tex);}
+ }
  System.Collections.IEnumerator Screens(){
-    var end=new WaitForEndOfFrame();string last=null;
+    var end=new WaitForEndOfFrame();var captured=new HashSet<string>();
     foreach(var f in world.trace.frames){
-        if(last!=f.segment){world.Apply(index);yield return end;if(!running)yield break;
-            Texture2D tex=new Texture2D(2712,1220,TextureFormat.RGB24,false);
-            tex.ReadPixels(new Rect(0,0,2712,1220),0,0);tex.Apply();
-            File.WriteAllBytes(Path.Combine(dir,"pose-"+f.tick+".png"),tex.EncodeToPNG());Destroy(tex);last=f.segment;
+        if(captured.Add(f.segment+":"+f.phase+":"+f.cafeVisible)){
+            if(!Guard(()=>world.Apply(index)))yield break;yield return end;
+            if(!running || !Guard(()=>Screenshot(f)))yield break;
             yield return null;if(!running)yield break;}
         index++;
     }
-    Save("complete-render-only");mode=4;running=false;UnityEngine.Debug.Log("Lab report: "+dir);
+    if(!Guard(()=>Save("execution-complete-only; no physical A/B or visual verdict")))yield break;
+    mode=4;running=false;UnityEngine.Debug.Log("Lab report: "+dir);
  }
  void Save(string status){
-    var report=new Report{control=Contract.Control,revision=world.labRevision,traceSha=world.b.traceSha256,bindingsSha=world.bindingsSha,engine=Application.unityVersion,device=SystemInfo.deviceModel,
+    if(!status.StartsWith("INCOMPLETE")){Contract.Require(rows.Count==pass*world.trace.frames.Length,"incomplete pose interval coverage");
+        for(int j=0;j<rows.Count;j++)Contract.Require(rows[j].i==j%world.trace.frames.Length && rows[j].pass==j/world.trace.frames.Length,"unordered pose intervals");}
+    var report=new Report{minimumDurationSeconds=minimumSeconds,minimumRepeatCount=minimumPasses,expectedPoseIntervals=Math.Max(minimumPasses,pass)*world.trace.frames.Length,executedPoseIntervals=rows.Count,
+     uniqueTimingSamples=timed.Count,gpuPositiveSamples=timed.Count(x=>x.data.gpuFrameTime>0),tracePreparationMs=preparedMs,warmupMs=warmMs,control=Contract.Control,revision=world.labRevision,traceSha=world.b.traceSha256,bindingsSha=world.bindingsSha,engine=Application.unityVersion,device=SystemInfo.deviceModel,
      driver=SystemInfo.graphicsDeviceVersion,api=SystemInfo.graphicsDeviceType.ToString(),utc=DateTime.UtcNow.ToString("o"),status=status,
      width=TargetProbe.physicalW,height=TargetProbe.physicalH,msaa=TargetProbe.physicalSamples,frameCap=Application.targetFrameRate,physicalChecks=checks,stopwatchHz=Stopwatch.Frequency,
      timingScope="Update-to-Update ordered rendered pose interval; Unity CPU/GPU FrameTiming reported separately by its own source timestamp, not Godot pass times."};
@@ -87,13 +106,14 @@ public sealed class LabRunner : MonoBehaviour {
     report.groups=groups.ToArray();
     using(var w=new StreamWriter(Path.Combine(dir,"intervals.csv"))){w.WriteLine("pass,tick,source_s,phase,segment,visible_npc,start_monotonic,end_monotonic,interval_ms");
      foreach(var r in rows){var f=world.trace.frames[r.i];w.WriteLine($"{r.pass},{f.tick},{Num(f.t)},{f.phase},{f.segment},{f.visibleNPC},{r.start},{r.end},{Num(r.ms)}");}}
-    using(var w=new StreamWriter(Path.Combine(dir,"timings.ndjson"))){foreach(var s in timed){var t=s.data;w.WriteLine("{\"receivedFrame\":"+s.received+",\"sourceTimestamp\":"+t.frameStartTimestamp+",\"cpuFrameMs\":"+Optional(t.cpuFrameTime)+",\"gpuFrameMs\":"+Optional(t.gpuFrameTime)+"}");}}
+    using(var w=new StreamWriter(Path.Combine(dir,"timings.ndjson"))){foreach(var s in timed){var t=s.data;w.WriteLine("{\"receivedFrame\":"+s.received+",\"sourceTimestamp\":"+t.frameStartTimestamp+",\"cpuFrameMs\":"+Optional(t.cpuFrameTime)+",\"cpuMainMs\":"+Optional(t.cpuMainThreadFrameTime)+",\"cpuRenderMs\":"+Optional(t.cpuRenderThreadFrameTime)+",\"cpuPresentWaitMs\":"+Optional(t.cpuMainThreadPresentWaitTime)+",\"gpuFrameMs\":"+Optional(t.gpuFrameTime)+"}");}}
+    File.WriteAllLines(Path.Combine(dir,"warmup-ms.csv"),new[]{"interval_ms"}.Concat(warmIntervals.Select(Num)));
     File.WriteAllText(Path.Combine(dir,"report.json"),JsonUtility.ToJson(report,true));
  }
  static string Optional(double n)=>n>0 && !double.IsInfinity(n) && !double.IsNaN(n)?Num(n):"null";
  void WriteDeviceReading(string name){
     string pss="null",thermal="null";
-    try{var line=File.ReadLines("/proc/self/smaps_rollup").FirstOrDefault(s=>s.StartsWith("Pss:",StringComparison.Ordinal));if(line!=null)pss=long.Parse(line.Split((char[])null,StringSplitOptions.RemoveEmptyEntries)[1]).ToString();}catch(Exception){}
+    try{using(var debug=new AndroidJavaClass("android.os.Debug")){long kb=debug.CallStatic<long>("getPss");if(kb>0)pss=kb.ToString();}}catch(Exception){}
     try{using(var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer"))using(var activity=player.GetStatic<AndroidJavaObject>("currentActivity"))using(var pm=activity.Call<AndroidJavaObject>("getSystemService","power")){int v=pm.Call<int>("getCurrentThermalStatus");if(v>=0 && v<=6)thermal=v.ToString();}}catch(Exception){}
     File.WriteAllText(Path.Combine(dir,name+".json"),"{\"utc\":\""+DateTime.UtcNow.ToString("o")+"\",\"pssKiB\":"+pss+",\"androidThermalStatus\":"+thermal+"}");
  }

@@ -27,6 +27,12 @@ def derive(root):
         if k not in req:continue
         by={n["path"]:n for n in s["nodes"]};parts=[dict(indexPath=q,nodePath="@name:"+by[q]["gltfNode"]) for q in sorted(used.get(k,set()))]
         a=dict(id=k,role=req[k],path=s["glb"],sha256=s["sha256"],sidecar=p.relative_to(root).as_posix(),sidecarSha256=sha(p),parts=parts,placement=placements[k])
+        a["initiallyHidden"]=["@name:"+n["gltfNode"] for n in s["nodes"] if not n.get("visible",True) and n["path"]!="." and n.get("gltfIndices")]
+        a["rendererSettings"]=[dict(nodePath="@name:"+n["gltfNode"],layers=n["layers"],castsShadows=n["castsShadows"]) for n in s["nodes"] if n["class"]=="MeshInstance3D" and n.get("gltfIndices") and "layers" in n and "castsShadows" in n]
+        a["instanceGroups"]=[]
+        for n in s["nodes"]:
+            if not n.get("instances"):continue
+            a["instanceGroups"].append(dict(parentPath="@name:"+n["gltfNode"],instancePaths=["@name:"+v["gltfNode"] for v in n["instances"]],layers=n["layers"],castsShadows=n["castsShadows"],visibilityRange=n["visibilityRange"],hasCustomData=any("color" in v or "custom" in v for v in n["instances"])))
         if k in actor:
             a["rig"]=actor[k];r=rigs[a["rig"]];roots=[n for i,n in enumerate(r["names"]) if r["parents"][i]<0];need(len(roots)==1,"unsupported non-single-root rig")
             a["bonePaths"]=["@name:"+n for n in r["names"]];a["skeletonPath"]="@parent:"+roots[0]
