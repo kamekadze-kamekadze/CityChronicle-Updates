@@ -2,6 +2,7 @@ extends RefCounted
 ## Read-only adapter between established Host place IDs and this district.
 ## Off-district endpoints remain logical; a resident never appears at an imaginary workplace.
 var anchors: Dictionary
+var cafe_staff:Array[int]=[]
 const WEST:=Vector3(-75,0,5.25)
 const EAST:=Vector3(75,0,5.25)
 const SOUTH:=5.25
@@ -21,12 +22,15 @@ func anchor_for(a:Dictionary, place:String, slot:int) -> Vector3:
 		if home=="apartment_a":return anchors.apartment
 		if anchors.has(home):return anchors[home]
 		return EAST
-	var spread:=maxi(slot, id%17 if slot<0 else 0)
+	var pad:=posmod(id*37,100) # permutation: distinct stopping positions on the promenade
 	match place:
-		"cafe":return anchors.cafe
-		"quay","marina","vista":return anchors.waterfront + Vector3(-10.0+float(spread%24)*0.8,0,0)
+		"cafe":
+			# This district contains one small café; other staff at logical shops commute beyond its edge.
+			if slot>=24 and id not in cafe_staff:return EAST
+			return anchors.cafe
+		"quay","marina","vista":return anchors.waterfront + Vector3(-10.0+float(pad%25)*0.82,0,-.95+float(pad/25)*.62)
 		"park","roses","orchard","pines","court","lilac","square":
-			return anchors.park + Vector3(-11.0+float((id*7+spread)%24)*0.9,0,0)
+			return anchors.park + Vector3(-10.0+float(pad%25)*.82,0,-.95+float(pad/25)*.62)
 	return WEST if id%2==0 else EAST
 
 func is_door(p:Vector3) -> bool:
@@ -38,7 +42,9 @@ func _append(points:PackedVector3Array, p:Vector3) -> void:
 func _exit_to_walkway(p:Vector3) -> PackedVector3Array:
 	var points:=PackedVector3Array([p])
 	if p.z>10.0:
-		_append(points,Vector3(8,0,p.z))
+		var walkway:=34.0 if p.z>28.0 else 20.0
+		_append(points,Vector3(p.x,0,walkway))
+		_append(points,Vector3(8,0,walkway))
 		_append(points,Vector3(8,0,SOUTH))
 	else:
 		_append(points,Vector3(p.x,0,-SOUTH if is_door(p) else SOUTH))

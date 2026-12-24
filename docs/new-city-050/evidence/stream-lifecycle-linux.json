@@ -1,0 +1,88 @@
+{
+  "source_commit": "a21a84bb05e631c1be56207c1afd0176b7da764b",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "environment": "Linux headless, staged imported resources, no Android device or GPU measurements",
+  "tests": {
+    "cafe_lifecycle": {
+      "cycles": [
+        {
+          "meshes": 41,
+          "textured_surfaces": 12
+        },
+        {
+          "meshes": 41,
+          "textured_surfaces": 12
+        }
+      ],
+      "errors": 0,
+      "state": {
+        "active": false,
+        "error": "",
+        "max_prepare_work_us": 2387,
+        "prepared": 2,
+        "preparing": false,
+        "released": 2,
+        "state": "COLD",
+        "transitions": 4
+      }
+    },
+    "real_stream_route": {
+      "errors": 0,
+      "interior": {
+        "build_errors": 0,
+        "builds": 64,
+        "capacity": 26,
+        "evictions_including_lod_swaps": 55,
+        "far_landmarks_visible": 0,
+        "full": 4,
+        "horizon_loaded": true,
+        "interior": true,
+        "last_activation_us": 0,
+        "loaded": 9,
+        "max_activation_us": 103790,
+        "medium": 5,
+        "peak_loaded": 26,
+        "queued": 0,
+        "unloaded": 21,
+        "visible_cells": 9
+      },
+      "route": [
+        {
+          "at": "(0.0, 0.0, 10.0)",
+          "cells": 20,
+          "far_nodes": 1,
+          "full": 6,
+          "medium": 14
+        },
+        {
+          "at": "(-17.17, 0.0, -6.45)",
+          "cells": 23,
+          "far_nodes": 1,
+          "full": 6,
+          "medium": 17
+        },
+        {
+          "at": "(0.0, 0.0, 34.0)",
+          "cells": 18,
+          "far_nodes": 1,
+          "full": 6,
+          "medium": 12
+        },
+        {
+          "at": "(54.0, 0.0, -12.0)",
+          "cells": 14,
+          "far_nodes": 1,
+          "full": 6,
+          "medium": 8
+        },
+        {
+          "at": "(-17.17, 0.0, -6.45)",
+          "cells": 22,
+          "far_nodes": 1,
+          "full": 4,
+          "medium": 18
+        }
+      ]
+    }
+  }
+}

@@ -38,4 +38,19 @@ jobs:
           x="$RUNNER_TEMP/citychronicle-district-ci"; mkdir -p "$x"
           export XDG_DATA_HOME="$x" CITY050_EXPECTED_COMMIT="$(git rev-parse HEAD)"
           bash tools/050_district_lab/check_godot_run.sh "$RUNNER_TEMP/district-smoke.log" '^PASS packed district source' timeout 300 "$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path "$RUNNER_TEMP/district-packed" --script "$PWD/tools/050_district_lab/packed_smoke.gd" -- --city-050-district-ci
+          x="$RUNNER_TEMP/full-route/citychronicle-district-ci"; mkdir -p "$x"; export XDG_DATA_HOME="$x"
+          bash tools/050_district_lab/check_godot_run.sh "$RUNNER_TEMP/full-route.log" '^PASS real two-circuit district' timeout 360 "$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64" --headless --fixed-fps 60 --path "$RUNNER_TEMP/district-packed" --script "$PWD/tools/050_district_lab/full_route.gd" -- --city-050-district-ci
+          python3 tools/050_district_lab/verify_route_report.py "$x" "$CITY050_EXPECTED_COMMIT"
+      - name: Capture four real software Vulkan views (not hardware performance)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers python3-pil
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
+          test -e "$VK_DRIVER_FILES"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES" LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/vis/citychronicle-district-ci" CITY050_VISUAL_OUT="$RUNNER_TEMP/source-frames"
+          mkdir -p "$XDG_DATA_HOME"
+          bash tools/050_district_lab/check_godot_run.sh "$RUNNER_TEMP/source-frames.log" '^PASS district four software Vulkan source frames' timeout 1000 xvfb-run -a -s '-screen 0 1000x600x24' "$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 --path "$RUNNER_TEMP/district-packed" --script "$PWD/tools/050_district_lab/visual_capture.gd" -- --city-050-district-ci
+          /usr/bin/python3 tools/050_district_lab/verify_views.py "$CITY050_VISUAL_OUT"
       # No public artefacts, release credentials, network publication or installer links.

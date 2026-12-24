@@ -1,0 +1,1 @@
+{"cafe_sales":67,"day_ids":100,"engine":"4.7.2-stable (official)","fail":[],"fares_paid":70,"hash24h":"e259228669466dc1325e6d3f716f030691bf018a2ae64ccd0e57e5d68ed9c924","night_ids":23,"physically_rendered":false,"population":100,"purchases":259,"steps":288,"transit_arrivals":3,"unrendered_step_cpu_us":{"max":43663,"p50":4649,"p95":9670},"wages":47}

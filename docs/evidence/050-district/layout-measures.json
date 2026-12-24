@@ -1,0 +1,127 @@
+{
+  "environment": "Godot 4.7.2 ed1daf0bf, Linux headless/dummy display in private software staging. Renderer label is engine config, not a GPU timing or Android assessment.",
+  "scope": "Identical horizon, landmark ids 1:1, 2:1 and source scene. Fresh process per mode; three passes per process. OS file cache not forced cold. Small sample, no P95/P99 inferable.",
+  "baseline": {
+    "horizon_main_us": 219467,
+    "mode": "baseline",
+    "renderer": "mobile",
+    "resources_after_evict": {
+      "async_landmark_requests": 0,
+      "async_max_wall_us": 0,
+      "errors": {},
+      "in_flight": 0,
+      "resident_landmark_packs": 0
+    },
+    "rows": [
+      {
+        "activation_main_us": 67927,
+        "id": "1:1",
+        "max_poll_main_us": 0,
+        "pass": 0,
+        "prepare_wall_us": 1
+      },
+      {
+        "activation_main_us": 31433,
+        "id": "2:1",
+        "max_poll_main_us": 0,
+        "pass": 0,
+        "prepare_wall_us": 0
+      },
+      {
+        "activation_main_us": 49037,
+        "id": "1:1",
+        "max_poll_main_us": 0,
+        "pass": 1,
+        "prepare_wall_us": 0
+      },
+      {
+        "activation_main_us": 35981,
+        "id": "2:1",
+        "max_poll_main_us": 0,
+        "pass": 1,
+        "prepare_wall_us": 0
+      },
+      {
+        "activation_main_us": 74764,
+        "id": "1:1",
+        "max_poll_main_us": 0,
+        "pass": 2,
+        "prepare_wall_us": 0
+      },
+      {
+        "activation_main_us": 45872,
+        "id": "2:1",
+        "max_poll_main_us": 0,
+        "pass": 2,
+        "prepare_wall_us": 1
+      }
+    ]
+  },
+  "candidate": {
+    "horizon_main_us": 195188,
+    "mode": "prepared",
+    "renderer": "mobile",
+    "resources_after_evict": {
+      "async_landmark_requests": 2,
+      "async_max_wall_us": 31173,
+      "errors": {},
+      "in_flight": 0,
+      "resident_landmark_packs": 0
+    },
+    "rows": [
+      {
+        "activation_main_us": 65563,
+        "id": "1:1",
+        "max_poll_main_us": 63,
+        "pass": 0,
+        "prepare_wall_us": 31229
+      },
+      {
+        "activation_main_us": 29757,
+        "id": "2:1",
+        "max_poll_main_us": 57,
+        "pass": 0,
+        "prepare_wall_us": 21734
+      },
+      {
+        "activation_main_us": 35272,
+        "id": "1:1",
+        "max_poll_main_us": 5,
+        "pass": 1,
+        "prepare_wall_us": 6
+      },
+      {
+        "activation_main_us": 29249,
+        "id": "2:1",
+        "max_poll_main_us": 9,
+        "pass": 1,
+        "prepare_wall_us": 10
+      },
+      {
+        "activation_main_us": 50419,
+        "id": "1:1",
+        "max_poll_main_us": 5,
+        "pass": 2,
+        "prepare_wall_us": 6
+      },
+      {
+        "activation_main_us": 33511,
+        "id": "2:1",
+        "max_poll_main_us": 11,
+        "pass": 2,
+        "prepare_wall_us": 11
+      }
+    ]
+  },
+  "geometry_contract": {
+    "cafes": 1,
+    "cells": 30,
+    "failures": [],
+    "far_landmarks": 5,
+    "full_cottage_nodes_on_horizon": 0,
+    "houses": 3,
+    "lamps": 9,
+    "stops": 2,
+    "tree_anchors": 53
+  }
+}

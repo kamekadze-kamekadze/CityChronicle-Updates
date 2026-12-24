@@ -3,7 +3,7 @@ extends Node3D
 signal phase_changed(name:String)
 const Plan=preload("res://new_city_050/district_plan.gd")
 const Transport=preload("res://new_city_050/transport.gd")
-const Professional=preload("res://professional_character_049.gd")
+const PROFESSIONAL_PATH="res://professional_character_049.gd"
 const Appearance=preload("res://character_appearance.gd")
 const WALK:=2.1
 const RUN:=4.4
@@ -17,6 +17,11 @@ var phase:="street"
 var auto_route:=false
 var route_step:=0
 var route_loops:=0
+var _visits:Dictionary={}
+var route_error:=""
+var _stage_since_ms:=0
+var _last_route_step:=-1
+var _record_route:=false
 var route_wait:=0.0
 var cafe_count:=0
 var travelled:=0.0
@@ -38,11 +43,11 @@ var _time:=0.0
 var _hud:=Control.new()
 var _layer:=CanvasLayer.new()
 var _status:=Label.new()
-var _context:=Button.new()
+var _context:Button
 var _phone:=PanelContainer.new()
 var _phone_title:=Label.new()
 var _phone_rows:=VBoxContainer.new()
-var _run_button:=Button.new()
+var _run_button:Button
 var _pad:Stick
 var _clip:=""
 
@@ -59,13 +64,15 @@ class Stick extends Control:
 			draw_line(end-a*r*.09+a.orthogonal()*r*.08,end,Color(.8,.95,.9,.75),2,true)
 			draw_line(end,end-a*r*.09-a.orthogonal()*r*.08,Color(.8,.95,.9,.75),2,true)
 
-func setup(owner_district)->void:
+func setup(owner_district,render_models:bool=true)->void:
 	district=owner_district
 	add_child(transport)
-	transport.setup()
+	transport.setup(render_models)
 	add_child(player)
 	player.position=_anchors.spawn
-	avatar=Professional.create(0,Appearance.decode(1,[1,0,1,1,0,0,0]),true)
+	if render_models:
+		var creator:Script=load(PROFESSIONAL_PATH)
+		avatar=creator.create(0,Appearance.decode(1,[1,0,1,1,0,0,0]),true)
 	if avatar:
 		player.add_child(avatar)
 		motion=avatar.get_node_or_null("ProfessionalMotion049") as AnimationPlayer
@@ -92,8 +99,25 @@ func _phase(s:String)->void:
 		phase=s
 		phase_changed.emit(phase)
 
+func location_phase()->String:
+	if phase=="interior":return "cafe"
+	if phase in ["taxi","bus"]:return phase
+	if player.position.z>=29:return "waterfront"
+	if player.position.z>=13 and player.position.x>=18:return "park"
+	return "street"
+
+func _route_watch()->void:
+	var tag:=location_phase()
+	if not _visits.has(tag):_visits[tag]=true
+	var now:=Time.get_ticks_msec()
+	if _last_route_step!=route_step:
+		_stage_since_ms=now
+		_last_route_step=route_step
+	elif now-_stage_since_ms>90000 and route_error.is_empty():
+		route_error="Этап %d не завершился за 90 с: %s"%( [route_step,transport.player_hint()] )
+
 func diagnostics()->Dictionary:
-	return {"phase":phase,"walked_m":snappedf(travelled,.01),"auto_route":auto_route,"route_step":route_step,"route_loops":route_loops,"cafe_entries":cafe_count,"ride_state":transport.trip_state(Transport.PLAYER),"rides_completed":transport.completed,"payments":transport.payments,"fare_total":transport.fare_total,"wallet":transport.wallet,"transport_tickets":transport.jobs.size(),"player_professional_rig":motion!=null}
+	return {"phase":phase,"location":location_phase(),"visits":_visits.duplicate(),"route_error":route_error,"stalled_s":(Time.get_ticks_msec()-_stage_since_ms)/1000.0 if _record_route else 0.0,"route_complete_sample":route_loops>0 and _visits.size()==6 and route_error.is_empty(),"walked_m":snappedf(travelled,.01),"auto_route":auto_route,"route_step":route_step,"route_loops":route_loops,"cafe_entries":cafe_count,"ride_state":transport.trip_state(Transport.PLAYER),"rides_completed":transport.completed,"payments":transport.payments,"fare_total":transport.fare_total,"wallet":transport.wallet,"transport_tickets":transport.jobs.size(),"player_professional_rig":motion!=null}
 func get_snapshot()->Dictionary:return diagnostics()
 
 func _msg(s:String)->void:
@@ -127,7 +151,7 @@ func _interaction()->void:
 		transport.request(Transport.PLAYER,"bus",i,1-i)
 		transport.board_player(player.position)
 		if transport.trip_state(Transport.PLAYER)=="riding":_phase("bus")
-		else:_msg("Маршрут 1 • ожидание у остановки")
+		else:_msg("Маршрут 07 • ожидание у остановки")
 	else:_msg("Подойдите к кафе или остановке. Такси доступно в телефоне.")
 
 func _try_enter()->void:
@@ -149,6 +173,7 @@ func _try_enter()->void:
 func _physics_process(delta:float)->void:
 	if district==null:return
 	_time+=delta
+	transport.night=bool(district.night)
 	transport.tick(delta)
 	var before:=player.position
 	var ride=transport.rider_position(Transport.PLAYER)
@@ -166,6 +191,7 @@ func _physics_process(delta:float)->void:
 	var fast:=running or Input.is_physical_key_pressed(KEY_SHIFT)
 	if auto_route:
 		direction=_auto_direction(delta)
+		_route_watch()
 		fast=true
 	elif phase in ["street","interior"] and not _phone.visible:
 		var axis:=_stick+Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
@@ -214,7 +240,8 @@ func _walk(step:Vector3)->void:
 func _camera()->void:
 	if is_inside():
 		viewpoint.position=player.position+Vector3.UP*1.56
-		var forward:=Vector3(0,-.06,-1).rotated(Vector3.UP,yaw)
+		var look_elevation:=clampf(.28-pitch,-.75,.48)
+		var forward:=Vector3(0,sin(look_elevation),-cos(look_elevation)).rotated(Vector3.UP,yaw)
 		viewpoint.look_at(viewpoint.position+forward)
 		return
 	var center:=player.position+Vector3.UP*(1.45 if phase=="street" else 2.35)
@@ -231,7 +258,13 @@ func _camera()->void:
 
 func set_auto_route(enabled:bool)->void:
 	auto_route=enabled
+	_record_route=enabled
 	if enabled:
+		_visits.clear()
+		route_loops=0
+		route_error=""
+		_last_route_step=-1
+		_stage_since_ms=Time.get_ticks_msec()
 		_phone.hide()
 		route_step=0
 		route_wait=0
@@ -266,7 +299,10 @@ func _auto_direction(dt:float)->Vector3:
 			yaw+=dt*.38
 			if route_wait>=3:route_wait=0;route_step=3
 		3:
-			if is_inside():_interaction()
+			if is_inside():
+				var toward:Vector3=Plan.CAFE+Vector3(.83,.23,3.0)-player.position
+				if toward.length()>0.5:return toward.normalized()
+				_interaction()
 			else:route_step=4
 		4:return _toward(Transport.STOPS[0])
 		5:
@@ -378,12 +414,17 @@ func _fit_ui()->void:
 func _toggle_phone()->void:
 	if _phone.visible:_phone.hide();return
 	if auto_route:_msg("В автоматическом маршруте телефон управляется сценарием");return
-	var i:=Transport.nearest_stop(player.position)
-	_phone_title.text="Город • Транспорт\nЛиния 1: Липа ↔ Парк • %d ₽\nТакси %d ₽ • кошелёк %d ₽"%[Transport.BUS_FARE,Transport.quote("taxi",i,1-i),transport.wallet]
+	_update_phone_times()
 	_phone.show()
+
+func _update_phone_times()->void:
+	var i:=Transport.nearest_stop(player.position)
+	_phone_title.text="Город • Транспорт  /  %d ₽\nАвтобус 07 · билет %d ₽\nЛипа: %d с    Парк: %d с\nТакси: %d ₽ по прибытии"%[transport.wallet,Transport.BUS_FARE,transport.bus_eta_seconds(0),transport.bus_eta_seconds(1),Transport.quote("taxi",i,1-i)]
+
 
 func _update_hud()->void:
 	if not _context.is_inside_tree():return
+	if _phone.visible:_update_phone_times()
 	var i:=Transport.nearest_stop(player.position)
 	var text:="Квартал у воды • %d ₽"%transport.wallet
 	if transport.trip_state(Transport.PLAYER)!="":text=transport.player_hint()
@@ -406,7 +447,7 @@ func _input(event:InputEvent)->void:
 		if event.index==_look_touch:_look_touch=-1
 	elif event is InputEventScreenDrag:
 		if event.index==_move_touch:
-			var at:=_pad.get_global_transform_with_canvas().affine_inverse()*event.position
+			var at:Vector2=_pad.get_global_transform_with_canvas().affine_inverse()*event.position
 			_stick=((at-_pad.size*.5)/(_pad.size.x*.37)).limit_length(1.0)
 			_pad.input_axis=_stick;_pad.queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -422,7 +463,7 @@ func _rotate_view(relative:Vector2)->void:
 func _unhandled_input(event:InputEvent)->void:
 	if district==null or auto_route or not is_inside_tree():return
 	if event is InputEventScreenTouch and event.pressed and not _phone.visible:
-		var at:=_pad.get_global_transform_with_canvas().affine_inverse()*event.position
+		var at:Vector2=_pad.get_global_transform_with_canvas().affine_inverse()*event.position
 		if _move_touch<0 and Rect2(Vector2.ZERO,_pad.size).has_point(at):
 			_move_touch=event.index
 			_stick=((at-_pad.size*.5)/(_pad.size.x*.37)).limit_length(1.0)

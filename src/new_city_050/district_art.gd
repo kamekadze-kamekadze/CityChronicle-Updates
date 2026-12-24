@@ -16,6 +16,57 @@ var _grounds:Dictionary={}
 var _cottages:Dictionary={}
 var _flora:Dictionary={}
 var _water:ShaderMaterial
+# Two identified cold paths only. These are resource handles, never live Nodes.
+const LANDMARK_CELLS:={"1:1":APT,"2:1":CAFE}
+var _requests:Dictionary={}
+var _packs:Dictionary={}
+var _errors:Dictionary={}
+var _abandoned:Dictionary={}
+var _request_starts:Dictionary={}
+var _async_max_us:=0
+var _request_count:=0
+
+func sync_residency(desired:Dictionary)->void:
+	for id:String in LANDMARK_CELLS:
+		var path:String=LANDMARK_CELLS[id]
+		if desired.has(id):
+			_abandoned.erase(path)
+			continue
+		_packs.erase(path)
+		if _requests.has(path):_abandoned[path]=true
+	_poll_abandoned()
+
+func _poll_abandoned()->void:
+	for path:String in _abandoned.keys():
+		var status:=ResourceLoader.load_threaded_get_status(path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+		if status==ResourceLoader.THREAD_LOAD_LOADED:ResourceLoader.load_threaded_get(path)
+		_abandoned.erase(path);_requests.erase(path);_request_starts.erase(path)
+
+func prepare_cell(id:String,detail:int)->bool:
+	_poll_abandoned()
+	if detail>1 or not LANDMARK_CELLS.has(id):return true
+	var path:String=LANDMARK_CELLS[id]
+	if _packs.has(path) or _errors.has(path):return true
+	if not _requests.has(path):
+		var err:=ResourceLoader.load_threaded_request(path,"PackedScene",false)
+		if err!=OK:
+			_errors[path]=error_string(err);push_error("District async asset error: "+path+" / "+error_string(err));return true
+		_requests[path]=true;_request_count+=1;_request_starts[path]=Time.get_ticks_usec()
+	match ResourceLoader.load_threaded_get_status(path):
+		ResourceLoader.THREAD_LOAD_LOADED:
+			_packs[path]=ResourceLoader.load_threaded_get(path)
+			_async_max_us=maxi(_async_max_us,Time.get_ticks_usec()-int(_request_starts[path]))
+			_requests.erase(path);_request_starts.erase(path)
+			return true
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+		_:
+			_errors[path]="failed";_requests.erase(path);_request_starts.erase(path);push_error("District asynchronous load failed: "+path);return true
+
+func resource_stats()->Dictionary:
+	return {"async_landmark_requests":_request_count,"resident_landmark_packs":_packs.size(),"in_flight":_requests.size(),"async_max_wall_us":_async_max_us,"errors":_errors.duplicate()}
+
 
 func set_night(value:bool)->void:
 	_night=value
@@ -30,7 +81,7 @@ func _material(key:String)->Material:
 		if not _water:
 			_water=ShaderMaterial.new();_water.shader=Water
 		return _water
-	var colors:={"lawn":"78945a","asphalt":"74777a","paver":"b1aa98","curb":"cecabd","paint":"e7e1ca","amber":"caa24d","soil":"71664e","stone":"aaac9d","gravel":"bcb096","timber":"a28a6e","silt":"72836b"}
+	var colors:={"lawn":"78945a","asphalt":"74777a","paver":"b1aa98","curb":"cecabd","paint":"e7e1ca","amber":"caa24d","soil":"71664e","stone":"aaac9d","gravel":"bcb096","timber":"a28a6e","silt":"72836b","home_roof":"984e40"}
 	var m:=StandardMaterial3D.new()
 	m.albedo_color=Color(colors[key]);m.roughness=.93
 	if key in ["asphalt","paver","stone","timber"]:
@@ -109,12 +160,53 @@ func build_horizon()->Node3D:
 		_face(b,"water",Vector3(x0,-.63,n0-.3),Vector3(x1,-.63,n1-.3),Vector3(x1,-.63,f1+.4),Vector3(x0,-.63,f0+.4))
 		_face(b,"silt",Vector3(x0,-.85,f0-.35),Vector3(x1,-.85,f1-.35),Vector3(x1,-.06,f1+.8),Vector3(x0,-.06,f0+.8))
 		_face(b,"lawn",Vector3(x0,-.06,f0+.8),Vector3(x1,-.06,f1+.8),Vector3(x1,.2,58),Vector3(x0,.2,58))
+	# Outside the playable boundary the original river valley continues into low
+	# pasture and ridges. No second renderer, transparent wall, or giant sky billboard.
+	for xi in range(-240,240,12):
+		var x0:=float(xi);var x1:=x0+12.
+		for direction in [-1,1]:
+			var edge:float=58. if direction>0 else 48.
+			for band in 4:
+				var za:float=direction*(edge+band*22.);var zb:float=za+direction*22.
+				var ya0:=_ridge(x0,band,direction);var ya1:=_ridge(x1,band,direction)
+				var yb0:=_ridge(x0,band+1,direction);var yb1:=_ridge(x1,band+1,direction)
+				var p0:=Vector3(x0,ya0,za);var p1:=Vector3(x1,ya1,za)
+				var p2:=Vector3(x1,yb1,zb);var p3:=Vector3(x0,yb0,zb)
+				if direction>0:_face(b,"lawn",p0,p1,p2,p3)
+				else:_face(b,"lawn",p3,p2,p1,p0)
+	# Grass shoulders frame street end views; keep river open on both sides.
+	for edge in [-1,1]:
+		var left:float=-240. if edge<0 else 72.
+		var right:float=-72. if edge<0 else 240.
+		_tile(b,"lawn",left,-48,right,36.45,-.10)
+		_tile(b,"lawn",left,53.0,right,58,-.10)
+		_tile(b,"water",left,36.45,right,53.0,-.64)
 	_mesh_batches(root,b)
+	_scenic_groves(root)
 	for record in [[P.CAFE,FAR+"cafe_far.glb"],[P.APARTMENT,FAR+"apartment_far.glb"]]:
 		var shell:=_landmark(record[1],record[0],1);shell.set_meta("far_cell_050",P.cell_id(record[0]));root.add_child(shell)
 	for i in P.COTTAGES.size():
-		var shell:=_house(i);shell.set_meta("far_cell_050",P.cell_id(P.COTTAGES[i]));root.add_child(shell)
+		var shell:=_far_house(i);shell.set_meta("far_cell_050",P.cell_id(P.COTTAGES[i]));root.add_child(shell)
 	return root
+
+func _ridge(x:float,band:int,side:int)->float:
+	if band==0:return -.12
+	return band*(1.7+.9*sin(x*.027+side)+.65*cos(x*.042+band)) + .2*band*band
+
+func _scenic_groves(root:Node3D)->void:
+	# Far context uses shipped pine LOD, partitioned in modest spatial batches.
+	# Actual landmarks use original facade meshes, not billboard substitutes.
+	for side in [-1,1]:
+		for sector in 6:
+			var items:Array[Transform3D]=[]
+			for i in 8:
+				var x:float=-103.+sector*36.+i*4.+sin(i*.82+sector)*1.7
+				var offset:float=16.+sin(x*.19)*4.
+				var z:float=side*((58. if side>0 else 48.)+offset)
+				var y:float=lerpf(-.12,_ridge(x,1,side),offset/22.)
+				var scale_factor:=.65+.23*(.5+.5*cos(x*.23))
+				items.append(Transform3D(Basis(Vector3.UP,sin(x*.37)*PI).scaled(Vector3.ONE*scale_factor),Vector3(x,y,z)))
+			_scatter(root,"valley_pine",items,1)
 
 func _shared_finish(base:StandardMaterial3D)->Material:
 	if not Arch.TEXTURED.has(base.resource_name):return base
@@ -131,7 +223,8 @@ func _shared_finish(base:StandardMaterial3D)->Material:
 	return m
 
 func _landmark(path:String,at:Vector3,detail:int)->Node3D:
-	var pack:=load(path) as PackedScene
+	var pack:=_packs.get(path) as PackedScene
+	if pack==null and not _errors.has(path):pack=load(path) as PackedScene
 	if not pack:
 		push_error("District landmark unavailable: "+path);return Node3D.new()
 	var result:=pack.instantiate() as Node3D;result.position=at
@@ -144,6 +237,39 @@ func _landmark(path:String,at:Vector3,detail:int)->Node3D:
 			if src!=null and Arch.TEXTURED.has(src.resource_name):
 				mi.set_surface_override_material(i,_shared_finish(src))
 	return result
+
+func _far_house(i:int)->Node3D:
+	# Derive the distant outline from the same lot bounds, facade material and
+	# gable/shed equations as Cottage.storey(). No resident near shell is kept.
+	var home:=Node3D.new();home.name="DistantGardenHome";home.position=P.COTTAGES[i];home.scale=Vector3(1.25,1.12,1.25)
+	var bounds:Rect2=Lots.bounds(Lots.plan(Lots.rect(12,8)))
+	var a:float=bounds.position.x;var c:float=bounds.end.x;var mid:float=bounds.get_center().x
+	var front:float=bounds.position.y;var back:float=bounds.end.y
+	var facade:String=["facade_brick","facade_wood","facade_plaster"][i];var key:="home_"+str(i)
+	_grounds[key]=Cottage.professional_facade(facade,"b1765b",{"texture_tier":4,"textures":2048})
+	_grounds["home_glass"]=Cottage.professional_glass()
+	var roof_style:="roof_shed" if i==1 else "roof"
+	var bins:Dictionary={}
+	for segment in [[a,mid],[mid,c]]:
+		var l:float=segment[0];var r:float=segment[1]
+		var hl:=Cottage.roof_height(l,bounds,roof_style)+.07;var hr:=Cottage.roof_height(r,bounds,roof_style)+.07
+		var fl:=Cottage.origin(l,front,hl);var fr:=Cottage.origin(r,front,hr)
+		var bl:=Cottage.origin(l,back,hl);var br:=Cottage.origin(r,back,hr)
+		_face(bins,key,Cottage.origin(l,front,.1),fl,fr,Cottage.origin(r,front,.1))
+		_face(bins,key,Cottage.origin(r,back,.1),br,bl,Cottage.origin(l,back,.1))
+		_face(bins,"stone" if i==1 else "home_roof",bl,br,fr,fl)
+	for edge in [a,c]:
+		var height:=Cottage.roof_height(edge,bounds,roof_style)+.07
+		var f:=Cottage.origin(edge,front,.1);var bb:=Cottage.origin(edge,back,.1)
+		var ft:=Cottage.origin(edge,front,height);var bt:=Cottage.origin(edge,back,height)
+		if edge==a:_face(bins,key,bb,bt,ft,f)
+		else:_face(bins,key,f,ft,bt,bb)
+	var zf:=Cottage.origin(0,front,0).z+.012
+	for col in [5,10,12]:
+		var x:=Cottage.origin(col+.5,0,0).x
+		_face(bins,"home_glass",Vector3(x-.20,.98,zf),Vector3(x-.20,2.22,zf),Vector3(x+.20,2.22,zf),Vector3(x+.20,.98,zf))
+	_mesh_batches(home,bins)
+	return home
 
 func _house(index:int)->Node3D:
 	# Finite three-item template cache. The original professional property
@@ -195,7 +321,7 @@ func _tree_positions()->Array[Vector3]:
 
 func _flora_parts(key:String)->Array:
 	if _flora.has(key):return _flora[key]
-	var pack:=load(ASSET+key+".glb") as PackedScene
+	var pack:=load((FAR if key=="valley_pine" else ASSET)+key+".glb") as PackedScene
 	var parts:Array=[]
 	if pack:
 		var scene:=pack.instantiate() as Node3D
@@ -216,11 +342,15 @@ func _scatter(root:Node3D,key:String,items:Array[Transform3D],detail:int)->void:
 		if detail>0 and part.fine:continue
 		var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=part.mesh;batch.instance_count=items.size()
 		for i in items.size():batch.set_instance_transform(i,items[i]*part.local)
-		var n:=MultiMeshInstance3D.new();n.name=key;n.multimesh=batch;root.add_child(n,true)
+		var n:=MultiMeshInstance3D.new();n.name=key;n.multimesh=batch
+		if key=="valley_pine":n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(n,true)
 
 func build_cell(id:String,detail:int)->Node3D:
 	var root:=Node3D.new();root.name="Cell_"+id.replace(":","_")
 	if P.rect(id).size==Vector2.ZERO or detail>1:return root
+	if LANDMARK_CELLS.has(id) and _errors.has(LANDMARK_CELLS[id]):
+		root.free();return null
 	if P.cell_id(P.CAFE)==id:
 		var cafe:=_landmark(CAFE,P.CAFE,detail);root.add_child(cafe)
 		_label(cafe,"Л И П А   ·   К О Ф Е",Vector3(0,3.24,4.40),.0046)
@@ -229,10 +359,11 @@ func build_cell(id:String,detail:int)->Node3D:
 		var apt:=_landmark(APT,P.APARTMENT,detail);root.add_child(apt);_label(apt,"17",Vector3(-1.77,2.622,3.526),.0048)
 	for i in P.COTTAGES.size():
 		if P.cell_id(P.COTTAGES[i])==id:root.add_child(_house(i))
-	if P.cell_id(Vector3(-15,0,6.65))==id:
-		var stop:=_prop(root,"street_shelter",Vector3(-15,-.13,6.65),PI)
-		_label(stop,"РЕЧНОЙ  ·  07",Vector3(0,2.45,.66),.0031)
-		_prop(root,"street_sign",Vector3(-12.5,-.12,5.55),PI)
+	for sx in [-15,35]:
+		if P.cell_id(Vector3(sx,0,6.65))!=id:continue
+		var stop:=_prop(root,"street_shelter",Vector3(sx,-.13,6.65),PI)
+		_label(stop,"ЛИПА  ·  07" if sx<0 else "ПАРК  ·  07",Vector3(0,2.45,.66),.0031)
+		_prop(root,"street_sign",Vector3(sx+2.5,-.12,5.55),PI)
 	for p:Vector3 in P.LAMPS:
 		if P.cell_id(p)==id:_practical(root,p)
 	for pos:Vector3 in [Vector3(22,0,22.35),Vector3(38,0,22.35),Vector3(-12,0,33),Vector3(16,0,33),Vector3(-43,0,-6.4)]:

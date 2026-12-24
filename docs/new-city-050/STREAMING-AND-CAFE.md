@@ -27,3 +27,7 @@ From the repository root with imported resources in `src` and an independent wri
 ```
 
 The first check uses a synthetic mesh factory to isolate one-operation budgeting, residency bounds, hysteresis, landmark exclusion, café masking, interior/walk-away eviction and ownership. The second opens the **actual** imported café twice, verifies its material triplets, glazed frontage, real fixtures, movement bounds and resource release. Neither check establishes visual parity, hardware memory reclamation, warm/cold FPS, or the 20-minute physical performance gate.
+
+### First measured functional run (Linux headless; not the hardware gate)
+
+[Raw JSON, version-pinned](evidence/stream-lifecycle-linux.json): both real-asset tests passed. Each of two full café cycles loaded 41 mesh nodes, including 12 fully mapped authored surfaces, then released the room. Maximum synchronous preparation slice: 2.387 ms in this run. The five point stops held 20 / 23 / 18 / 14 / 22 cell roots after convergence; inside the café this became 9 (4 full, 5 medium). Peak transient residency was 26/30. There was **one operation as long as 103.790 ms** across this headless route; an operation limit does not solve an expensive individual cell. This is a main-thread activation observation, not Android FPS, and not evidence that the 20-minute route is stutter-free. The device report and a finer cold/hot per-cell trace are needed. The separate synthetic residency regression also passed (43 builds/evictions, peak 26/30).

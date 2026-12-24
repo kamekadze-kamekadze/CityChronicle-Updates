@@ -1,6 +1,7 @@
 extends Node3D
 ## Private district visual residency. Persistent city/NPC/physics data are NOT
 ## children of these cells. Cell meshes are authored in district coordinates.
+const CAFE_CELL := "2:1" # placement contract with district_plan / café exterior
 const FULL := 0
 const OUTLINE := 1
 const UNLOADED := 2
@@ -111,12 +112,13 @@ func _replan(focus: Vector3, lead: Vector3) -> void:
 			predicted_size+=1
 		_jobs.append(item)
 	_jobs.append_array(removals)
+	if _art.has_method("sync_residency"):_art.sync_residency(_desired)
 
 func _sync_far(id: String) -> void:
 	if not _far.has(id): return
 	var show_far := not _resident.has(id)
 	if _inside:
-		show_far = show_far and _centers.has(id) and _in_window_region(_centers[id])
+		show_far = show_far and id!=CAFE_CELL and _centers.has(id) and _in_window_region(_centers[id])
 	for part: Node3D in _far[id]: part.visible=show_far
 
 func _remove(id: String) -> void:
@@ -143,6 +145,16 @@ func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=
 	_last_work_us = 0
 	if _cursor>=_jobs.size(): return
 	var job := _jobs[_cursor]
+	if _art.has_method("prepare_cell"):
+		# Request two upcoming landmarks ahead of their draw. Never touch the
+		# SceneTree from a worker or synchronously wait for an unfinished resource.
+		var current_ready:=true
+		for j in range(_cursor,mini(_cursor+3,_jobs.size())):
+			var pending:Dictionary=_jobs[j]
+			if int(pending.level)==UNLOADED:continue
+			var ready:bool=_art.prepare_cell(String(pending.id),int(pending.level))
+			if j==_cursor:current_ready=ready
+		if not current_ready:return
 	_cursor+=1
 	var id: String = job.id
 	var started := Time.get_ticks_usec()
@@ -154,9 +166,10 @@ func update_focus(focus: Vector3, velocity: Vector3=Vector3.ZERO, _delta: float=
 			_failed+=1
 		else:
 			var shells: Array[Node3D] = []
-			for part in new_root.find_children("*","Node3D",true,false):
-				if part.has_meta("district_050_cafe_shell"): shells.append(part)
-			if new_root.has_meta("district_050_cafe_shell"): shells.append(new_root)
+			if id==CAFE_CELL:
+				for part in new_root.find_children("*","Node3D",true,false):
+					if part.has_meta("district_050_cafe_shell"): shells.append(part)
+				if new_root.has_meta("district_050_cafe_shell"): shells.append(new_root)
 			new_root.set_meta("cafe_shells_050",shells)
 			# Replacement created detached; old and new are never rendered together.
 			_remove(id)
@@ -194,4 +207,5 @@ func stats() -> Dictionary:
 		"far_landmarks_visible":far_visible,"horizon_loaded":is_instance_valid(_horizon),
 		"capacity":MAX_CELLS,"queued":_jobs.size()-_cursor,"builds":_built,
 		"evictions_including_lod_swaps":_evicted,"build_errors":_failed,
+		"resource_preparation":_art.resource_stats() if _art!=null and _art.has_method("resource_stats") else {},
 		"interior":_inside,"last_activation_us":_last_work_us,"max_activation_us":_max_work_us}

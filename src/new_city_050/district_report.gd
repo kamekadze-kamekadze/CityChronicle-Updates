@@ -72,21 +72,59 @@ func poll()->Dictionary:
 
 static func export_report(data:Dictionary)->Dictionary:
 	var rows:Dictionary={}
-	for k in data.raw_frames:rows[k]=metrics(PackedFloat32Array(data.raw_frames[k]))
-	data["phase_stats"]=rows
+	var all_frames:=PackedFloat32Array()
+	for k in data.raw_frames:
+		var f:=PackedFloat32Array(data.raw_frames[k]);rows[k]=metrics(f);all_frames.append_array(f)
+	rows["ALL"]=metrics(all_frames)
+	var summary:Dictionary={}
+	for k in rows:
+		var fields:Dictionary={}
+		for key in ["render_gpu_ms","render_cpu_ms","draw_calls","primitives","shadow_primitives","pss_bytes","rss_bytes","gpu_bytes","thermal_status"]:
+			var vals:Array[float]=[]
+			for row in data.samples:
+				if k!="ALL" and row.phase!=k:continue
+				if row.get(key)!=null:vals.append(float(row[key]))
+			vals.sort()
+			var mid:=floori(float(vals.size())/2.0)
+			var median:Variant=null
+			if not vals.is_empty():median=vals[mid] if vals.size()%2==1 else (vals[mid-1]+vals[mid])*0.5
+			fields[key]={"samples":vals.size(),"median":median,"max":vals.back() if not vals.is_empty() else null}
+		summary[k]=fields
+	data["phase_stats"]=rows;data["sample_stats"]=summary
+	var failures:Array[String]=[]
+	if not bool(data.identity.get("hardware",false)):failures.append("Не физический Android")
+	if data.duration_sec<1200.0:failures.append("Меньше 20 минут")
+	if data.reason!="completed":failures.append("Неполный или недопущенный маршрут")
+	if not bool(data.final_state.get("route_valid",false)):failures.append("Нет полного маршрута день/ночь")
+	if not bool(data.final_state.get("resolution_verified",false)):failures.append("Фактическое разрешение не подтверждено")
+	if not bool(data.final_state.get("asset_valid",false)):failures.append("Ошибки ресурсов или визуальных моделей")
+	for location in ["street","park","waterfront","cafe","bus","taxi"]:
+		for suffix in ["_day","_night"]:
+			var k:String=location+suffix;var m:Dictionary=rows.get(k,{})
+			if m.get("frames",0)<120:failures.append(k+": мало данных");continue
+			if float(m.fps)<(45.0 if location=="cafe" else 40.0):failures.append(k+": ниже минимума FPS")
+			if float(m["1pct_low"])<25.0:failures.append(k+": 1% Low ниже 25")
+	if int(rows.ALL.get("over100",0))>0:failures.append("Есть интервалы >100 мс; проверить воспроизводимость и причину")
+	data["numeric_gate"]={"minimum_numeric_conditions_met":failures.is_empty(),"failures":failures,"visual_acceptance":"Отдельная оценка владельцем; не автоматический выпуск","temperature_observed":summary.ALL.thermal_status.samples>0}
 	var html:="<html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>CityChronicle — тестовый район 0.5.0</title><style>body{background:#101c22;color:#def0e6;font:15px system-ui;margin:20px}table{border-collapse:collapse;width:100%}td,th{padding:7px;border:1px solid #536a69;text-align:right}th:first-child,td:first-child{text-align:left}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>CityChronicle 0.5.0 · тестовый район</h1>"
 	html+="<p>Режим: %s · %.1f с · %s. Это изолированный район, не полный город. GPU — асинхронные показания; отсутствие термальных данных не означает отсутствие нагрева.</p>"%[str(data.mode).xml_escape(),data.duration_sec,str(data.reason).xml_escape()]
-	html+="<h2>Все интервалы по фазам</h2><table><tr><th>Фаза</th><th>Кадры</th><th>FPS</th><th>1% Low</th><th>P95</th><th>P99</th><th>Макс.</th><th>&gt;50</th><th>&gt;100</th></tr>"
+	html+="<h2>Численный допуск</h2><pre>"+JSON.stringify(data.numeric_gate,"  ").xml_escape()+"</pre><h2>Все интервалы по фазам</h2><table><tr><th>Фаза</th><th>Кадры</th><th>FPS</th><th>1% Low</th><th>P95</th><th>P99</th><th>Макс.</th><th>&gt;50</th><th>&gt;100</th></tr>"
 	for k in rows:
 		var r:Dictionary=rows[k]
 		html+="<tr><td>%s</td><td>%d</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%d</td><td>%d</td></tr>"%[str(k).xml_escape(),r.frames,r.fps,r["1pct_low"],r.p95,r.p99,r.max,r.over50,r.over100]
-	html+="</table><h2>Параметры и итоговое состояние</h2><pre>"+JSON.stringify({"identity":data.identity,"final":data.final_state}, "  ").xml_escape()+"</pre>"
+	html+="</table><h2>GPU, CPU, память и температура по фазам (медианы / пики)</h2><table><tr><th>Фаза</th><th>GPU ms med</th><th>CPU render ms med</th><th>Draw med</th><th>Prims med</th><th>Shadow prims med</th><th>PSS max MiB</th><th>Thermal max</th></tr>"
+	for k in rows:
+		var m:Dictionary=summary[k]
+		html+="<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"%[str(k).xml_escape(),fmt(m.render_gpu_ms.median),fmt(m.render_cpu_ms.median),fmt(m.draw_calls.median),fmt(m.primitives.median),fmt(m.shadow_primitives.median),fmt(float(m.pss_bytes.max)/1048576.0 if m.pss_bytes.max!=null else null),fmt(m.thermal_status.max)]
+	html+="</table><h2>Параметры и итоговое состояние</h2><pre>"+JSON.stringify({"identity":data.identity,"final":data.final_state.duplicate() if not data.final_state.has("gallery") else {"route":data.final_state.play,"population":data.final_state.population,"streaming":data.final_state.streaming,"cafe":data.final_state.cafe,"native_end":data.final_state.native_end,"resolution_verified":data.final_state.resolution_verified,"route_valid":data.final_state.route_valid,"phase_visits":data.final_state.phase_visits}}, "  ").xml_escape()+"</pre>"
 	html+="<h2>Поминутные показатели</h2><p>Полная секундная телеметрия включена в сжатый JSON. Н/д означает недоступность счётчика.</p><table><tr><th>t</th><th>Фаза</th><th>GPU ms</th><th>CPU render ms</th><th>Draws</th><th>Prims</th><th>Shadow prims</th><th>PSS (MiB)</th><th>Thermal</th></tr>"
 	for s in data.samples:
 		var t:float=s.t
 		if int(t)%30!=0 and t>=2.0:continue
 		html+="<tr><td>%.1f</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"%[t,str(s.phase).xml_escape(),fmt(s.render_gpu_ms),fmt(s.render_cpu_ms),fmt(s.draw_calls),fmt(s.primitives),fmt(s.shadow_primitives),fmt(float(s.pss_bytes)/1048576.0 if s.pss_bytes!=null else null),fmt(s.thermal_status)]
-	html+="</table>"
+	html+="</table><h2>Снимки (вне измеряемых интервалов)</h2><p>Изображения фактически сняты и уменьшены только для HTML. Это не измерение качества по сравнению с другим городом.</p>"
+	for shot in data.final_state.get("gallery",[]):
+		html+="<p>%s · %s · исходный размер %s</p><img style=\'max-width:100%\' src=\'data:image/jpeg;base64,%s\'>" % [str(shot.location).xml_escape(),str(shot.minute),str(shot.original_size).xml_escape(),shot.preview_jpg]
 	var raw:=JSON.stringify(data).to_utf8_buffer()
 	html+="<script id='district050-data' type='application/octet-stream' data-codec='gzip+base64' data-raw-bytes='%d'>%s</script></html>"%[raw.size(),Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))]
 	var base:="user://performance/exports"

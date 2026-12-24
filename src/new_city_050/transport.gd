@@ -1,7 +1,7 @@
 extends Node3D
 ## Isolated in-memory district authority. No production Host, save or LAN writes.
 ## Stops are on the forward side of one closed route; vehicles never teleport back.
-const Vehicles := preload("res://benchmark/vehicles_483.gd")
+var vehicles:Script # exact production coachwork, loaded only for a visible district
 const STOPS := [Vector3(-15,0,5),Vector3(35,0,5)]
 const TITLES := ["Кафе «Липа»","Центральный парк"]
 const BUS_FARE := 15 # explicitly a lab tariff, not an amendment to production prices
@@ -37,8 +37,9 @@ var _clock := 0.0
 
 func setup(render_models:bool=true)->void:
 	if render_models:
-		bus=Vehicles.build_bus()
-		taxi=Vehicles.build_taxi()
+		vehicles=load("res://benchmark/vehicles_483.gd") as Script
+		bus=vehicles.build_bus()
+		taxi=vehicles.build_taxi()
 		bus.scale=Vector3.ONE*.86
 		taxi.scale=Vector3.ONE*.90
 		add_child(bus)
@@ -174,6 +175,15 @@ static func _point(s:float,r:float)->Vector3:
 func _distance(s:float,idx:int,r:float)->float:
 	return fposmod(float(STOPS[idx].x)-LEFT-s,_perimeter(r))
 
+func bus_eta_seconds(stop:int)->int:
+	if stop not in [0,1]:return -1
+	if bus_stop==stop and bus_wait>0:return 0
+	var d:=_distance(bus_s,stop,1.45)
+	# Present stop's remaining dwell; one intervening stop if going the long way.
+	var dwell:=bus_wait
+	if bus_next!=stop:dwell+=DWELL
+	return ceili(d/6.8+dwell)
+
 func tick(delta:float)->void:
 	if delta<=0:return
 	_clock+=delta
@@ -217,12 +227,12 @@ func _place()->void:
 		bus.position=bus_point
 		var next:=_point(bus_s+.03,1.45)-bus_point
 		bus.rotation.y=atan2(next.x,next.z)
-		Vehicles.pose(bus,_clock if bus_wait<=0 else 2.0,bus_wait<=0,bus_wait>0,night)
+		vehicles.pose(bus,_clock if bus_wait<=0 else 2.0,bus_wait<=0,bus_wait>0,night)
 	if is_instance_valid(taxi):
 		taxi.position=taxi_point
 		var next:=_point(taxi_s+.03,3.65)-taxi_point
 		taxi.rotation.y=atan2(next.x,next.z)
-		Vehicles.pose(taxi,2.0 if taxi_wait>0 else _clock,taxi_id!=FREE and taxi_wait<=0,taxi_wait>0,night)
+		vehicles.pose(taxi,2.0 if taxi_wait>0 else _clock,taxi_id!=FREE and taxi_wait<=0,taxi_wait>0,night)
 
 func player_hint()->String:
 	if not jobs.has(PLAYER):return ""
@@ -230,4 +240,6 @@ func player_hint()->String:
 	if j.state=="arrived":return "Вы прибыли • "+TITLES[j.b]
 	if j.state=="riding":return "В пути: "+TITLES[j.b]
 	var available:bool=bus_wait>0 and bus_stop==j.a if j.kind=="bus" else taxi_wait>0 and taxi_stop==j.a and taxi_id==PLAYER
-	return ("Можно садиться" if available else "Ожидание") + " • " + TITLES[j.a]
+	var caption:="Можно садиться" if available else "Ожидание"
+	if not available and j.kind=="bus":caption="Автобус 07 · через %d с"%bus_eta_seconds(int(j.a))
+	return caption + " • " + TITLES[j.a]

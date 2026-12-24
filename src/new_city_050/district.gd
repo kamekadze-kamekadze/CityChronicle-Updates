@@ -48,6 +48,8 @@ var _last_stats:Dictionary={}
 var _last_sample:Dictionary={}
 var _writer_shown:=false
 var _paused:=false
+var gallery:Array[Dictionary]=[]
+var phase_visits:Dictionary={}
 
 static func environment_ok()->bool:
 	if OS.get_name()=="Android":
@@ -98,7 +100,7 @@ func init_environment():
 	sky_material.ground_bottom_color=Color("#7b796c");sky_material.ground_horizon_color=Color("#d2d8cb")
 	sky_material.sun_angle_max=19.0;sky.sky_material=sky_material
 	env=Environment.new();env.background_mode=Environment.BG_SKY;env.sky=sky
-	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY;env.ambient_light_energy=0.55;env.reflected_light_source=Environment.REFLECTED_SOURCE_SKY
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY;env.ambient_light_energy=0.55;env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled=true;env.fog_density=0.0014;env.fog_light_color=Color("#cbd8d9")
 	var we:=WorldEnvironment.new();we.environment=env;add_child(we)
@@ -143,6 +145,7 @@ func make_hud():
 	label_metrics=Label.new();label_metrics.add_theme_constant_override("outline_size",5);panel.add_child(label_metrics)
 	for row in [["Автотест 20 мин",1200.0,"auto20"],["Автотест 40 мин",2400.0,"auto40"],["Свободная игра / запись",2400.0,"manual"]]:
 		var b:=Button.new();b.text=row[0];b.disabled=true;panel.add_child(b);buttons.append(b);b.pressed.connect(start_test.bind(row[1],row[2]))
+	var photo:=Button.new();photo.text="Снимок для отчёта";photo.disabled=true;panel.add_child(photo);buttons.append(photo);photo.pressed.connect(capture_view)
 	var day:=Button.new();day.text="День / ночь";day.disabled=true;panel.add_child(day);buttons.append(day);day.pressed.connect(set_night)
 	var stop:=Button.new();stop.text="Завершить и сохранить HTML";panel.add_child(stop);stop.pressed.connect(func():finish_test("manual_stop"))
 
@@ -160,7 +163,7 @@ func start_test(duration:float,mode:String):
 	if OS.get_name()=="Android" and (RenderingServer.get_current_rendering_method()!="mobile" or native_start!=Vector2i(2712,1220) or not is_equal_approx(get_viewport().scaling_3d_scale,1.0) or get_viewport().msaa_3d!=Viewport.MSAA_4X):
 		status.text="Неподтверждённый Extreme: "+str(native_start)+". Замер не начат."
 		begin_pending=false;return
-	active_mode=mode;duration_selected=duration;scheduled_night=false;_writer_shown=false
+	active_mode=mode;duration_selected=duration;scheduled_night=false;_writer_shown=false;phase_visits.clear()
 	if mode.begins_with("auto") or mode=="software_smoke":play.set_auto_route(true)
 	report.begin(duration,mode,identity())
 	begin_pending=false
@@ -170,10 +173,21 @@ func finish_test(reason:String):
 	stop_pending=true
 	# Stop collecting before compositor measurement, include the final recorded frame.
 	var final:=district_stats()
+	final.phase_visits=phase_visits.duplicate()
+	final.gallery=gallery.duplicate(true)
+	final.logical_digest=population.digest()
+	var auto_required:=active_mode.begins_with("auto")
+	var coverage:=true
+	for location in ["street","park","waterfront","cafe","bus","taxi"]:
+		if not phase_visits.has(location+"_day") or not phase_visits.has(location+"_night"):coverage=false
+	final.route_coverage=coverage
+	final.route_valid=not auto_required or bool(final.play.get("route_complete_sample",false)) and coverage and int(final.population.get("logical",0))==100
 	if is_instance_valid(play):play.set_auto_route(false)
-	native_last=await SIZE.new().measure(play.get_camera(),get_tree())
+	native_last=Vector2i.ZERO if reason=="focus_lost_partial" else await SIZE.new().measure(play.get_camera(),get_tree())
 	final.native_end=[native_last.x,native_last.y]
 	final.resolution_verified=OS.get_name()!="Android" or native_start==Vector2i(2712,1220) and native_last==native_start and is_equal_approx(get_viewport().scaling_3d_scale,1.0) and get_viewport().msaa_3d==Viewport.MSAA_4X
+	final.asset_valid=int(final.population.get("asset_errors",0))==0 and int(final.population.get("failed_rigs",0))==0 and int(final.streaming.get("build_errors",0))==0 and final.streaming.get("resource_preparation",{}).get("errors",{}).is_empty() and str(final.cafe.get("error","")).is_empty()
+	if reason=="completed" and (not final.route_valid or not final.resolution_verified or not final.asset_valid):reason="technical_preconditions_not_accepted"
 	report.stop(reason,final)
 	status.text="Формирование отчёта…"
 	stop_pending=false
@@ -215,10 +229,14 @@ func _process(delta:float):
 	var now:=Time.get_ticks_msec()
 	if now>=next_light_update:
 		next_light_update=now+500;update_light()
-	phase=str(play.phase)+("_night" if night else "_day")
+	phase=play.location_phase()+("_night" if night else "_day")
+	if int(_last_stats.get("population",{}).get("backlog_minutes",0))>=5:phase="calendar_catchup"
+	if report.active:phase_visits[phase]=true
 	if now>=_next_status:
 		_next_status=now+500
 		_last_stats=district_stats()
+		if report.active and active_mode.begins_with("auto") and not str(_last_stats.play.get("route_error","")).is_empty() and not stop_pending:
+			finish_test("route_blocked_partial")
 		_last_sample=monitor.snapshot() if is_instance_valid(monitor) else {}
 		var p:Dictionary=_last_stats.get("population",{})
 		label_metrics.text="FPS %d · %02d:%02d · жителей %d / моделей %s"%[Engine.get_frames_per_second(),int(fposmod(minute,1440.0)/60.0),int(fposmod(minute,60.0)),int(p.get("logical",0)),str(p.get("visible","н/д"))]
@@ -229,3 +247,19 @@ func _process(delta:float):
 		_writer_shown=true
 		status.text="Отчёт: "+str(out.get("public_path",out.get("path","")))+" "+str(out.get("error",""))
 		print("DISTRICT050_REPORT "+JSON.stringify(out))
+
+func capture_view():
+	if report.active or begin_pending or stop_pending or not ready_for_play or DisplayServer.get_name()=="headless":return
+	if gallery.size()>=8:
+		status.text="Достигнут предел 8 снимков";return
+	await RenderingServer.frame_post_draw
+	var im:=get_viewport().get_texture().get_image()
+	if im==null or im.is_empty():return
+	var original:=im.get_size()
+	im.convert(Image.FORMAT_RGB8)
+	var hash:=HashingContext.new();hash.start(HashingContext.HASH_SHA256);hash.update(im.get_data())
+	var sha:=hash.finish().hex_encode()
+	if im.get_width()>960:im.resize(960,roundi(float(im.get_height())*960.0/im.get_width()),Image.INTERPOLATE_LANCZOS)
+	var b64:=Marshalls.raw_to_base64(im.save_jpg_to_buffer(0.88))
+	gallery.append({"location":play.location_phase(),"minute":minute,"camera":str(play.get_camera().global_transform),"original_size":[original.x,original.y],"rgb8_sha256":sha,"preview_jpg":b64})
+	status.text="Снимок %d сохранён для следующего отчёта."%gallery.size()
