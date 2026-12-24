@@ -1,0 +1,92 @@
+"""Read-only parity gate + stage immutable inputs into the private Unity project."""
+import argparse, gzip, hashlib, json, math, re, shutil, sys
+from pathlib import Path, PurePosixPath
+CONTROL="3b5d9c4846e669707ceda636c38cb2a28fdb6f9e"
+def need(condition, msg):
+    if not condition: raise ValueError(msg)
+def checked_file(root, rel, digest):
+    p=PurePosixPath(rel)
+    need(not p.is_absolute() and ".." not in p.parts and "\\" not in rel and bool(p.parts),"not a relative input path")
+    f=(root/p).resolve()
+    need(f.is_relative_to(root.resolve()) and f.is_file(),f"missing input: {rel}")
+    with f.open("rb") as s: h=hashlib.file_digest(s,"sha256").hexdigest()
+    need(re.fullmatch(r"[a-f0-9]{64}",digest) and h==digest,f"digest mismatch: {rel}")
+    return f
+def header(h):
+    expected=dict(schema="district050-render-replay-v1",sourceCommit=CONTROL,variant="stream",fixedHz=60,width=2712,height=1220)
+    for k,v in expected.items(): need(h.get(k)==v,"incorrect header."+k)
+def matrix(m):
+    need(isinstance(m,list) and len(m)==16 and all(type(x) in (int,float) and math.isfinite(x) for x in m) and m[12:]==[0,0,0,1],"invalid transform")
+def order(prev,f):
+    need(int(f["tick"])>int(prev["tick"]) and float(f["t"])>float(prev["t"]), "non-monotonic tick/time")
+def phases(seen):
+    need({"park_day","cafe_day","bus_day"}.issubset(seen), "missing park/cafe/bus day frames")
+def inputs(root):
+    mf=root/"bindings.json"
+    need(mf.is_file(),"missing reviewed bindings.json; cannot build a substitute district")
+    b=json.loads(mf.read_text()); need(b["schema"]=="city050-unity-bindings-v1" and b["sourceCommit"]==CONTROL,"invalid binding identity")
+    need(b["handedness"]=="mirrorX" and b["scope"]=="render-only","wrong coordinate space or scope")
+    # Review evidence identifies source -> Unity translations (not a claim of visual/hardware parity).
+    paths={}
+    def add(path,sha):
+        f=checked_file(root,path,sha); need(path not in paths or paths[path]==sha,"conflicting hashes");paths[path]=sha;return f
+    trace=add(b["tracePath"],b["traceSha256"])
+    h=json.loads(add(b["headerPath"],b["headerSha256"]).read_text()); header(h)
+    rigs={r["id"]:r for r in json.loads(add(b["rigsPath"],b["rigsSha256"]).read_text())}
+    need(h.get("geometryExportRequested") is True,"capture must include matching geometry")
+    assets={a["id"]:a for a in b["objects"]};need(len(assets)==len(b["objects"])>0,"missing/duplicate geometry")
+    for a in assets.values():
+        need(a["path"].endswith((".glb",".prefab")),"expected imported GLB or reviewed prefab")
+        add(a["path"],a["sha256"]); sc=json.loads(add(a["sidecar"],a["sidecarSha256"]).read_text())
+        need(sc["schema"]=="citychronicle.geometry/1" and sc["sourceCommit"]==CONTROL and sc["control"]=="stream" and sc["rootId"]==a["id"],"mismatched source geometry receipt")
+        add(sc["glb"],sc["sha256"])
+        need(a["role"] in {"horizon","cafe","actor","vehicle","cell"},"unknown geometry role")
+        matrix(a["placement"])
+    need({"horizon","cafe","actor","vehicle","cell"}.issubset({a["role"] for a in assets.values()}),"incomplete geometry coverage")
+    for dep in b["dependencies"]: add(dep["path"],dep["sha256"])
+    review=json.loads(add(b["mappingReview"],b["mappingReviewSha256"]).read_text())
+    for k in ("materials","water","lights","labels","lod","rigs","sky","colorManagement","projection","geometry"):
+        need(isinstance(review.get(k),str) and len(review[k].strip())>10 and not review[k].lower().startswith(("todo","pending","missing")),f"missing reviewed {k} mapping")
+    need(review.get("unresolved")==[],"unresolved parity objects; refusing build")
+    seen=set(); prev=None; keys=set()
+    for line in trace.open():
+        f=json.loads(line)
+        if prev:
+            order(prev,f)
+            if prev["segment"]==f["segment"]:need(f["tick"]==prev["tick"]+1,"tick gap inside segment")
+        prev=f;seen.add(f["phase"]);keys.add(f["segment"])
+        matrix(f["camera"]["world"]);matrix(f["sun"]["world"]);need(0<f["camera"]["near"]<f["camera"]["far"],"bad projection"); env=f["environment"]
+        need(all(k in env for k in ("ambientEnergy","fogDensity","fogColor","skyTop","skyHorizon","groundBottom","groundHorizon","tonemap")),"missing environment")
+        for actor in f["actors"]:
+            a=assets[actor["binding"]];need(a["role"]=="actor","wrong actor binding"); matrix(actor["world"]);matrix(actor["skeletonWorld"])
+            rig=rigs[actor["rig"]]; n=len(rig["names"]);need(n>0 and len(actor["bones"])==n*16 and len(a["bonePaths"])==n,"incomplete bone mapping")
+            for i in range(n):matrix(actor["bones"][16*i:16*i+16])
+        need(f["camera"]["probe"] and len(f["camera"]["probe"]["godotPixelTopLeft"])==2,"missing camera projection oracle")
+        for v in f["vehicles"]:
+            need(assets[v["id"]]["role"]=="vehicle","missing vehicle");matrix(v["world"])
+            need(not v["indicators"] and not v["brakeEmission"] and not v["night"],"vehicle material animation adapter required")
+        need(all(l["type"]=="OmniLight3D" for l in f["lights"]),"unsupported captured light mapping")
+        if f["cafeVisible"]:matrix(f["cafeWorld"])
+        matrix(f["horizonWorld"])
+        for c in f["cells"]:
+            need("farParts" in c and "shells" in c,"missing visibility paths")
+            if c["level"] in (0,1):need(assets[c["binding"]]["role"]=="cell","missing cell")
+    phases(seen);need(len(keys)>=3,"missing capture windows")
+    need(b["skyPath"] in paths and b["volumePath"] in paths,"missing reviewed sky/filmic profile")
+    return b,paths
+if __name__=="__main__":
+    ap=argparse.ArgumentParser();ap.add_argument("root",type=Path);ap.add_argument("--stage",action="store_true");a=ap.parse_args()
+    try:
+        b,files=inputs(a.root)
+        if a.stage:
+            dst=Path(__file__).resolve().parents[1]/"Assets"/"LabInputs"
+            need(not dst.exists(),"staging destination exists: move aside before restaging")
+            dst.mkdir()
+            for p in [*files,"bindings.json"]:
+                if p==b["tracePath"]:
+                    with (a.root/p).open("rb") as data,(dst/"lab-frames.bytes").open("wb") as target:
+                        with gzip.GzipFile(fileobj=target,mode="wb",mtime=0) as packed:shutil.copyfileobj(data,packed)
+                    continue
+                dest=dst/p;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(a.root/p,dest)
+        print("Validated source hashes and input contract. No Editor/device result.")
+    except (OSError,ValueError,KeyError,TypeError) as e: sys.exit("BLOCKED: "+str(e))
