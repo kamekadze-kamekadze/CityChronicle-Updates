@@ -1,0 +1,67 @@
+name: District 050 park A/B (software, no publication)
+on:
+  push:
+    branches: [city-050-district-refine]
+    paths:
+      - 'src/**'
+      - 'tools/050_district_lab/**'
+      - 'tests/050-district/park_visual_ab.gd'
+      - '.github/workflows/city050-park-visual.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: district-050-park-visual
+  cancel-in-progress: true
+jobs:
+  park:
+    if: github.ref == 'refs/heads/city-050-district-refine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Pin baseline, Android SDK 36 and stock Godot 4.7.2
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin f26bf72a1bbe7196fbb36dcb94c475a7cb58021f
+          export XDG_DATA_HOME="$RUNNER_TEMP/district-data"
+          bash tools/release_ci/install_sdk.sh
+          bash tools/release_ci/install_engine.sh "$RUNNER_TEMP/district-godot" build
+      - name: Stage, package, sign with disposable lab identity and verify
+        id: package
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/district-data" ANDROID_HOME="$RUNNER_TEMP/citychronicle-android-sdk"
+          export JAVA_HOME="$JAVA_HOME_21_X64" GODOT_BIN="$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64"
+          python3 -B tools/050_district_lab/test_stage.py
+          bash tools/050_district_lab/build.sh "$RUNNER_TEMP/district-output"
+          python3 tools/release_ci/extract_assets.py "$RUNNER_TEMP/district-output/CityChronicle-District050Refine.apk" "$RUNNER_TEMP/district-packed"
+      - name: Prepare software Vulkan renderer
+        id: renderer
+        if: ${{ always() && steps.package.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers python3-pil
+          test -n "$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
+      - name: Exact same-camera park A/B (software, not device FPS)
+        if: ${{ always() && steps.package.outcome == 'success' && steps.renderer.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp*json' -print -quit)"
+          test -e "$VK_DRIVER_FILES"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES" LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$RUNNER_TEMP/park-ab/citychronicle-district-ci" CITY050_VISUAL_OUT="$RUNNER_TEMP/park-frames"
+          mkdir -p "$XDG_DATA_HOME"
+          capture_status=0
+          verify_status=0
+          bash tools/050_district_lab/check_godot_run.sh "$RUNNER_TEMP/park-visual.log" '^PARK_VISUAL_AB' timeout --kill-after=30s 300s xvfb-run -a -s '-screen 0 1000x600x24' "$RUNNER_TEMP/district-godot/Godot_v4.7.2-stable_linux.x86_64" --display-driver x11 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --disable-render-loop --fixed-fps 60 --resolution 640x360 --path "$RUNNER_TEMP/district-packed" --script "$PWD/tests/050-district/park_visual_ab.gd" -- --city-050-district-ci --district-variant=stock || capture_status=$?
+          # Always validate images that were actually written; never convert a
+          # capture/cleanup timeout into a passing software validation.
+          /usr/bin/python3 tools/050_district_lab/verify_park_ab.py "$CITY050_VISUAL_OUT" || verify_status=$?
+          echo "capture_exit=$capture_status image_verify_exit=$verify_status"
+          test "$capture_status" -eq 0 && test "$verify_status" -eq 0
+
+      # No published artifacts or releases.

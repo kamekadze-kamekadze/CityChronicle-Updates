@@ -54,8 +54,10 @@ func drain_test_scene(w:Node, started:int)->bool:
 		printerr("DISTRICT_CLEANUP scene was not freed")
 		return false
 	print("DISTRICT_CLEANUP scene freed elapsed_ms=",Time.get_ticks_msec()-started)
-	call_deferred("draw_still")
-	await RenderingServer.frame_post_draw
+	# Only teardown: restore Godot\'s normal render loop after freeing the scene.
+	# Disabling the loop was necessary for fast software stills, not standard play.
+	RenderingServer.render_loop_enabled=true
+	for i in 3:await RenderingServer.frame_post_draw
 	if RenderingServer.has_method("force_sync"):RenderingServer.call("force_sync")
 	print("DISTRICT_CLEANUP_COMPLETE elapsed_ms=",Time.get_ticks_msec()-started)
 	return true
@@ -74,11 +76,29 @@ func run()->void:
 	if w==null or not w.get("ready_for_play") or w.variant!="stock":quit(4);return
 	w.play.player.position=Vector3(29,0,20);w.play.yaw=-PI*.43;w.play.pitch=.25
 	w.minute=780.;w.update_light()
+	# 400 accelerated ticks are NOT a resource-loading deadline. The packed
+	# scene has real asynchronous GLB/PBR preparation and software-RD work.
 	var settled:=false
-	for i in 400:
+	var ticks:=0
+	var next_progress:=0
+	var settle_deadline:=Time.get_ticks_msec()+90000
+	while Time.get_ticks_msec()<settle_deadline:
 		await process_frame
-		if i>=30 and w.stream.stats().queued==0:settled=true;break
-	if not settled:quit(5);return
+		ticks+=1
+		var state:Dictionary=w.stream.stats()
+		var preparation:Dictionary=state.get("resource_preparation",{})
+		if Time.get_ticks_msec()>=next_progress:
+			print("PARK_SETTLE elapsed_ms=",Time.get_ticks_msec()-started," ticks=",ticks," queued=",state.queued," loaded=",state.loaded," in_flight=",preparation.get("in_flight",-1)," error_count=",state.build_errors)
+			next_progress=Time.get_ticks_msec()+5000
+		if int(state.build_errors)>0 or not preparation.get("errors",{}).is_empty():break
+		if ticks>=30 and int(state.queued)==0 and int(state.loaded)>0:
+			settled=true;break
+	if not settled:
+		printerr("PARK_SETTLE_FAILED ",JSON.stringify(w.stream.stats()))
+		var clean:=await drain_test_scene(w,started)
+		print("PARK_SETTLE_FAILURE_CLEANUP ",clean)
+		quit(5);return
+	print("PARK_SETTLED elapsed_ms=",Time.get_ticks_msec()-started," ticks=",ticks," stats=",JSON.stringify(w.stream.stats()))
 	w.set_process(false);w.play.set_physics_process(false)
 	# Fixed camera focus keeps the water out of this orthographic park
 	# foreground check. Keep the actual scene and all existing NPC/transports.
