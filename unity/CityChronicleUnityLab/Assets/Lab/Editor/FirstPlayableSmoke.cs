@@ -14,7 +14,7 @@ public static class FirstPlayableSmoke {
  static readonly string[] keys={"Street-Day","Cafe-Interior","Park-Day","Bus","Street-Night"};
  static readonly int[] places={0,1,2,3,0};
  static FirstPlayableSmoke(){EditorApplication.playModeStateChanged+=state=>{if(state==PlayModeStateChange.EnteredPlayMode&&SessionState.GetBool(Key,false)){begin=EditorApplication.timeSinceStartup;stage=-2;EditorApplication.update+=Tick;RenderPipelineManager.endCameraRendering+=Rendered;}};}
- public static void Run(){FirstPlayableBuild.Prepare();Directory.CreateDirectory("Builds/FirstLookScreens");SessionState.SetBool(Key,true);EditorApplication.EnterPlaymode();}
+ public static void Run(){if(File.Exists(SharedTexturePlayer.ScenePath)){EditorSceneManager.OpenScene(SharedTexturePlayer.ScenePath,OpenSceneMode.Single);}else{FirstPlayableBuild.Prepare();}Directory.CreateDirectory("Builds/FirstLookScreens");SessionState.SetBool(Key,true);EditorApplication.EnterPlaymode();}
  static void Rendered(ScriptableRenderContext ctx,Camera c){if(world&&c==world.eye&&rt&&c.targetTexture==rt)cameraRender++;}
  static void Tick(){if(failed||!EditorApplication.isPlaying)return;
  try {if(EditorApplication.timeSinceStartup-begin>300)throw new TimeoutException("No gameplay progress at stage "+stage);

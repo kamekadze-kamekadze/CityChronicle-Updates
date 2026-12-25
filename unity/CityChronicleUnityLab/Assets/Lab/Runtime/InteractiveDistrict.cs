@@ -60,7 +60,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     public void StopAutoRoute(){if(!Ready)return;SetLocation(location>=0?location:0);}
     public void SetLocation(int z){if(!Ready)return;if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("manual movement");AutoRoute=false;location=Mathf.Clamp(z,0,3);LocationLabel=Names[location];elapsed=0;sampled=-1;ClearInput();UpdatePose();
       // The bus button places the walker at the actual park stop, never in a moving vehicle.
-      switch(location){case 1:walker=new Vector3(17.17f,.23f,-9);yaw=180;break;case 2:walker=new Vector3(-29,0,20);yaw=140;break;case 3: walker=new Vector3(-24,0,4.7f);yaw=180;break;default:walker=new Vector3(16.04f,0,-5.37f);yaw=155;break;}pitch=0;ApplyWalker();}
+      switch(location){case 1:walker=new Vector3(17.17f,.23f,-9);yaw=180;break;case 2:walker=new Vector3(-29,0,20);yaw=140;break;case 3: var bus=Array.Find(world.instances,o=>o.name=="bus"); if(!bus)throw new InvalidOperationException("Missing original bus."); var bp=bus.transform.position; walker=new Vector3(bp.x-8f,0,bp.z+6f);yaw=Mathf.Atan2(bp.x-walker.x,bp.z-walker.z)*Mathf.Rad2Deg;break;default:walker=new Vector3(27f,0,6f);yaw=-123;break;}pitch=0;ApplyWalker();}
     public void SetNight(bool value){if(!Ready||value==IsNight)return;if(AutoRoute)StopAutoRoute();IsNight=value;sampled=-1;UpdatePose();ApplyWalker();}
     public static bool Walkable(Vector3 p,bool cafe){
       if(cafe)return p.x>=16.2f&&p.x<=19.1f&&p.z>=-11.4f&&p.z<=-8.65f;// central aisle only
