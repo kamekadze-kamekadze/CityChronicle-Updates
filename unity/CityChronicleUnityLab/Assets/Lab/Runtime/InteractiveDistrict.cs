@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace City050.Lab {
+// Android-only lab scene controller. The untouched source replay remains the automatic camera
+// and actor/vehicle driver; the free camera is attached to a separate logical walker.
+[RequireComponent(typeof(ReplayWorld))]
+public sealed class InteractiveDistrict : MonoBehaviour {
+    public bool AutoRoute { get; private set; }
+    public bool IsNight { get; private set; }
+    public int CurrentFrame { get; private set; } = -1;
+    public int CycleCompleteCount { get; private set; }
+    public string LocationLabel { get; private set; } = "";
+    public bool Ready { get; private set; }
+    public Vector3 PlayerPosition => walker;
+    public bool startWithDiagnosticRoute = true;
+    public string Error { get; private set; }
+    static readonly string[] Names = {"Улица", "Кафе «Липа»", "Парк", "Автобус"};
+    static readonly Rect[] SourceWalls = {new Rect(-53.95f,-21.6f,11.9f,7.35f),new Rect(-23.45f,-16.41f,10.9f,8.65f),new Rect(14.01f,-19.56f,7.96f,6.4f),new Rect(33.01f,-25.56f,7.96f,6.4f),new Rect(51.01f,-19.56f,7.96f,6.4f)};
+    static readonly Vector2[] SourceLamps = {new Vector2(-57,4.55f),new Vector2(-29,-4.55f),new Vector2(-13,4.55f),new Vector2(5,-4.55f),new Vector2(25,4.55f),new Vector2(49,-4.55f),new Vector2(-24,32.25f),new Vector2(2,32.25f),new Vector2(30,32.25f)};
+    ReplayWorld world; PlayableDiagnostics diagnostics; Frame[] frames;
+    readonly List<int>[] zone = {new List<int>(),new List<int>(),new List<int>(),new List<int>()};
+    readonly List<GameObject> bodies = new List<GameObject>();
+    Light[] lamps;
+    Vector3 walker; float yaw,pitch; int location=-1; double elapsed;
+    int left=-1,right=-1; Vector2 moveOrigin,moveInput; bool dragging; Vector2 lastMouse;
+    float[] routeTimes; float[][] localTimes; double duration; int sampled=-1;
+    void Start(){
+      try {
+        Application.targetFrameRate=60; QualitySettings.vSyncCount=0; Screen.sleepTimeout=SleepTimeout.NeverSleep;
+        world=GetComponent<ReplayWorld>();diagnostics=GetComponent<PlayableDiagnostics>();
+        if(world.trace==null)world.Bind();frames=world.trace.frames;
+        if(frames==null||frames.Length==0)throw new InvalidOperationException("District replay has no frames.");
+        world.eye.aspect=2712f/1220f;
+        for(int i=0;i<frames.Length;i++)zone[ZoneOf(frames[i])].Add(i);
+        routeTimes=MakeTimes(null);localTimes=new float[4][];
+        for(int z=0;z<4;z++){if(zone[z].Count==0)throw new InvalidOperationException("Missing source zone "+Names[z]);localTimes[z]=MakeTimes(zone[z]);}
+        for(int i=0;i<world.b.objects.Length;i++)if(world.b.objects[i].role=="actor" && (world.b.objects[i].id=="player" || world.b.objects[i].id.StartsWith("player:",StringComparison.Ordinal)))bodies.Add(world.instances[i]);
+        lamps=new Light[SourceLamps.Length];
+        for(int i=0;i<lamps.Length;i++){
+          var g=new GameObject("District night streetlight "+i);g.transform.SetParent(transform,false);
+          g.transform.position=new Vector3(-SourceLamps[i].x,3.8f,SourceLamps[i].y);var l=g.AddComponent<Light>();
+          l.enabled=false;l.type=LightType.Point;l.color=new Color(1,.76f,.46f);l.range=10;l.intensity=2;l.shadows=LightShadows.None;lamps[i]=l;
+        }
+        Ready=true;if(startWithDiagnosticRoute)StartAutoRoute();else SetLocation(0);
+      } catch(Exception e){Ready=false;Error=e.GetType().Name+": "+e.Message;Debug.LogException(e,this);}
+    }
+    static int ZoneOf(Frame f){if(f.cafeVisible)return 1;if(f.segment=="day_park")return 2;if(f.phase.StartsWith("bus",StringComparison.Ordinal)||f.segment=="bus_arrival")return 3;return 0;}
+    // Source ticks jump between captured segments. Never replay a several-minute gap or
+    // assume the latest reduced 15Hz pose package has 60 sampled poses/second.
+    float[] MakeTimes(List<int> xs){int n=xs==null?frames.Length:xs.Count;var t=new float[n+1];for(int j=0;j<n;j++){int i=xs==null?j:xs[j];int k=j+1<n?(xs==null?j+1:xs[j+1]):-1;
+      float delta=k>=0&&frames[k].segment==frames[i].segment?(frames[k].tick-frames[i].tick)/60f:1f/60f;
+      t[j+1]=t[j]+Mathf.Clamp(delta,1f/60f,.125f);}return t;}
+    static int At(float[] times,float s){int i=Array.BinarySearch(times,s);return Mathf.Clamp(i>=0?i:~i-1,0,times.Length-2);}
+    void ClearInput(){left=right=-1;moveInput=Vector2.zero;dragging=false;}
+    void OnApplicationFocus(bool focus){if(!focus)ClearInput();}
+    public void StartAutoRoute(){if(!Ready)return; if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("restart");AutoRoute=true;CycleCompleteCount=0;sampled=-1;elapsed=0;location=-1;ClearInput();UpdatePose();
+      if(diagnostics){diagnostics.BeginSession(IsNight?"Автомаршрут · ночь":"Автомаршрут · день",world.eye,5f,90f);diagnostics.SetPhase(LocationLabel);}}
+    public void StopAutoRoute(){if(!Ready)return;SetLocation(location>=0?location:0);}
+    public void SetLocation(int z){if(!Ready)return;if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("manual movement");AutoRoute=false;location=Mathf.Clamp(z,0,3);LocationLabel=Names[location];elapsed=0;sampled=-1;ClearInput();UpdatePose();
+      // The bus button places the walker at the actual park stop, never in a moving vehicle.
+      switch(location){case 1:walker=new Vector3(17.17f,.23f,-9);yaw=180;break;case 2:walker=new Vector3(-29,0,20);yaw=140;break;case 3: walker=new Vector3(-24,0,4.7f);yaw=180;break;default:walker=new Vector3(16.04f,0,-5.37f);yaw=155;break;}pitch=0;ApplyWalker();}
+    public void SetNight(bool value){if(!Ready||value==IsNight)return;if(AutoRoute)StopAutoRoute();IsNight=value;sampled=-1;UpdatePose();ApplyWalker();}
+    public static bool Walkable(Vector3 p,bool cafe){
+      if(cafe)return p.x>=16.2f&&p.x<=19.1f&&p.z>=-11.4f&&p.z<=-8.65f;// central aisle only
+      if(p.x< -70 || p.x>70 || p.z< -46 || p.z>36)return false;
+      foreach(var w in SourceWalls){if(-p.x>=w.xMin-.28f&&-p.x<=w.xMax+.28f&&p.z>=w.yMin-.28f&&p.z<=w.yMax+.28f)return false;}return true;}
+    public void MoveWalker(Vector2 movement,Vector2 look,float dt){if(!Ready||AutoRoute)return;yaw=Mathf.Repeat(yaw+look.x,360);pitch=Mathf.Clamp(pitch-look.y,-65,72);
+      var planar=Vector2.ClampMagnitude(movement,1);var step=Quaternion.Euler(0,yaw,0)*new Vector3(planar.x,0,planar.y)*(Mathf.Clamp(dt,0,.1f)*3.6f);
+      var p=walker;p.x+=step.x;if(Walkable(p,location==1))walker=p;p=walker;p.z+=step.z;if(Walkable(p,location==1))walker=p;ApplyWalker();}
+    void ApplyWalker(){world.eye.transform.SetPositionAndRotation(walker+Vector3.up*1.56f,Quaternion.Euler(pitch,yaw,0));}
+    void UpdatePose(){var t=AutoRoute?routeTimes:localTimes[location];duration=t[t.Length-1];int j=At(t,(float)(elapsed%duration));int i=AutoRoute?j:zone[location][j];if(i==sampled)return;
+      world.eye.aspect=2712f/1220f;try { world.Apply(i); } finally { world.eye.ResetAspect(); }CurrentFrame=sampled=i;
+      if(AutoRoute){int z=ZoneOf(frames[i]);if(location!=z){location=z;LocationLabel=Names[z];if(diagnostics&&diagnostics.IsRunning)diagnostics.SetPhase(LocationLabel);}}
+      else foreach(var b in bodies)if(b.activeSelf)b.SetActive(false);// first-person body only; never remove resident actors
+      foreach(var l in lamps)l.enabled=IsNight&&location!=1;
+      if(IsNight){var fog=new Color(.085f,.115f,.18f);world.sun.color=new Color(.51f,.64f,.91f);world.sun.intensity=.22f;world.sun.transform.rotation=Quaternion.Euler(32,-43,0);
+        RenderSettings.ambientIntensity=.26f;RenderSettings.fogColor=fog;world.eye.backgroundColor=fog;
+        var c=fog.linear;Shader.SetGlobalVector("_City050FogRadiance",new Vector4(c.r,c.g,c.b,RenderSettings.fogDensity));
+        var sky=world.sky;if(sky){SetSky(sky,"_SkyTop",new Color(.025f,.055f,.15f));SetSky(sky,"_SkyHorizon",fog);SetSky(sky,"_GroundHorizon",fog);SetSky(sky,"_GroundBottom",new Color(.035f,.045f,.07f));if(sky.HasProperty("_City050SunRadiance"))sky.SetVector("_City050SunRadiance",world.sun.color.linear*world.sun.intensity);}}
+    }
+    static void SetSky(Material m,string key,Color c){if(m.HasProperty(key)){if(m.shader.name=="City050/ReplaySky")m.SetVector(key,c.linear);else m.SetColor(key,c);}}
+    void Update(){if(!Ready)return;try{float dt=Time.unscaledDeltaTime;elapsed+=dt;if(AutoRoute){CycleCompleteCount=(int)(elapsed/routeTimes[routeTimes.Length-1]);UpdatePose();if(diagnostics&&!diagnostics.IsRunning&&elapsed>1)StopAutoRoute();return;}UpdatePose();ReadInput(dt);}
+      catch(Exception e){Error=e.GetType().Name+": "+e.Message;Ready=false;Debug.LogException(e,this);if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("scene error");}}
+    void ReadInput(float dt){Vector2 look=Vector2.zero,keys=Vector2.zero;float h=Mathf.Max(1,Screen.height);
+#if ENABLE_LEGACY_INPUT_MANAGER
+      for(int i=0;i<Input.touchCount;i++){Touch t=Input.GetTouch(i);var p=t.position;int id=t.fingerId;
+        if(t.phase==TouchPhase.Began && p.y < Screen.safeArea.yMax-.20f*h && p.y > Screen.safeArea.yMin+.12f*h){if(p.x<Screen.width*.5f && left<0){left=id;moveOrigin=p;}else if(p.x>=Screen.width*.5f&&right<0)right=id;}
+        if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){if(id==left){left=-1;moveInput=Vector2.zero;}if(id==right)right=-1;continue;}
+        if(id==left)moveInput=Vector2.ClampMagnitude((p-moveOrigin)/(.095f*h),1);if(id==right)look+=t.deltaPosition*(105f/h);}
+      if(!Application.isMobilePlatform){keys=new Vector2((Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0),(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0));
+        var mouse=(Vector2)Input.mousePosition;if(Input.GetMouseButton(1)){if(dragging)look+=(mouse-lastMouse)*(105f/h);dragging=true;}else dragging=false;lastMouse=mouse;}
+#endif
+      MoveWalker(keys+moveInput,look,dt);
+    }
+    GUIStyle button,label;
+    void OnGUI(){float scale=Mathf.Max(.55f,Screen.height/620f);var prev=GUI.matrix;GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));var safe=Screen.safeArea;float x=safe.xMin/scale+6,y=(Screen.height-safe.yMax)/scale+5;
+      if(button==null){button=new GUIStyle(GUI.skin.button){fontSize=17};label=new GUIStyle(GUI.skin.box){fontSize=15,alignment=TextAnchor.MiddleLeft};}
+      if(!Ready){GUI.Box(new Rect(x,y,650,56),Error??"Подготовка района…",label);GUI.matrix=prev;return;}
+      if(GUI.Button(new Rect(x,y,170,43),AutoRoute?"Гулять самому":"Автомаршрут",button)){if(AutoRoute)StopAutoRoute();else StartAutoRoute();}x+=174;
+      if(GUI.Button(new Rect(x,y,100,43),IsNight?"На день":"На ночь",button))SetNight(!IsNight);x+=104;
+      for(int z=0;z<4;z++){if(GUI.Button(new Rect(x,y,118,43),Names[z],button))SetLocation(z);x+=122;}
+      GUI.Box(new Rect(safe.xMin/scale+6,y+46,665,25),AutoRoute?"  Автомаршрут • "+LocationLabel+" • диагностика":"  "+LocationLabel+"  |  слева: идти • справа: смотреть",label);if(diagnostics){var report=diagnostics.LastReport;GUI.Box(new Rect(safe.xMin/scale+6,y+73,745,25),"  "+diagnostics.Status+(string.IsNullOrEmpty(report)?"":"  •  "+report),label);}GUI.matrix=prev;}
+}
+}
