@@ -54,3 +54,37 @@ Use at least 3 repeats per arm on the same physical phone, matched route, time, 
 - Physical Editor camera attachment 2712×1220/MSAA4, 116 route frames; park up to 33 captured visible NPC. Original and cached street frame 5 and park frame 100 were identical RGB and byte-identical PNGs. All five real scene snapshots (street/day, cafe, park, bus, street/night), manual movement and automatic HTML export passed. Independent report parser passed with 51 intervals over 2.0369 s; these were export/coverage checks, not a performance sample.
 - All 20 Python unit tests passed. `git diff --check` passed.
 - Every original local asset file (2476) matched its prior SHA-256 manifest, with no additions/deletions; PackedDistrict SHA-256 `012fd11c2c4bdce6eebc1b02124057fa07a00760847a03776c32c5b3cc87d7e2`. Previously delivered Alpha 2 APK still SHA-256 `d2323d4cbb1427935a6eef11869d8635c72438eefd83ce603c921a0f92002c65`; not rebuilt or replaced. This change is **source + Editor test only**. ADB listed no connected devices; three-repeat hardware validation remains pending.
+
+## Physical repeats on 2026-12-25 — completed (original Alpha 2)
+
+After the owner connected POCO F6 and enabled HyperOS USB security debugging, six real on-device 90-second runs completed; installed APK was unchanged (0.5.0.2/code 3, build a81642fc96664d6aa7a0d0beb8f90d28). All six independently validated full-report CSV coverage, street/day, Vulkan, actual URP camera target 2712×1220/MSAA4, matching cycle 0.583s, 60 FPS cap. A = Original, B = Pose Cache. Each arm started from a fresh process with 30s app-stopped pause, 12s startup, five-second measurement warmup. Order A/B/B/A/A/B. B required one additional mode-selection press two seconds after selecting Street. First valid A report parser initially halted because Russian UI labels were HTML-escaped, causing an additional pause between A1/B1; raw A1 was retained and independently checked. No runs were discarded. All six measured 90.00–90.01s. USB remained attached (battery charge status 2, battery level fell 25→22%). Thermal status was NONE throughout, but battery increased 33.8→38.4°C, and no GPU/CPU frequency telemetry was collected. Temperatures were not matched within all pairs; no controlled cooling or device settings were changed. Phone returned immediately after final report extraction and stopping only this app. No install, save/data reset or public release.
+
+| Run | Arm | Frames | FPS | 1% low | P95 ms | P99 ms | Max ms | >33.3 | >50 | >100 | CPU ms | GPU ms | PSS peak MiB | Battery before→after °C |
+|---:|:---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | A | 4692 | 52.13 | 21.94 | 28.73 | 38.69 | 73.88 | 102 | 11 | 0 | 19.17 | 11.92 | 985.83 | 33.8→35.4 |
+| 2 | B | 3699 | 41.10 | 17.32 | 36.54 | 51.61 | 81.52 | 422 | 49 | 0 | 24.35 | 14.22 | 987.01 | 36.1→37.0 |
+| 3 | B | 3250 | 36.11 | 16.77 | 39.33 | 53.86 | 78.73 | 621 | 87 | 0 | 27.70 | 15.97 | 987.40 | 37.2→37.3 |
+| 4 | A | 2911 | 32.34 | 15.36 | 46.79 | 59.35 | 79.47 | 996 | 137 | 0 | 30.96 | 18.18 | 990.33 | 37.6→37.8 |
+| 5 | A | 2948 | 32.75 | 15.69 | 45.62 | 56.45 | 74.67 | 904 | 120 | 0 | 30.56 | 16.89 | 987.79 | 37.8→38.1 |
+| 6 | B | 2777 | 30.85 | 15.13 | 50.82 | 59.44 | 79.88 | 1041 | 144 | 0 | 32.45 | 18.07 | 990.54 | 38.3→38.4 |
+
+| Median of three runs | FPS | 1% low | P95 ms | P99 ms | CPU ms | GPU ms | PSS start MiB | PSS end MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | 32.75 | 15.69 | 45.62 | 56.45 | 30.56 | 16.89 | 980.96 | 985.83 |
+| B | 36.11 | 16.77 | 39.33 | 53.86 | 27.70 | 15.97 | 983.42 | 986.93 |
+
+**Paired contrasts (B minus A):** adjacent runs 1/2: −11.03 FPS (−21.2%); 3/4: +3.77 FPS (+11.7%); 5/6: −1.90 FPS (−5.8%). The sign changed and the three-run median reverses the first owner A/B result. The apparent +10.3% overall median is not a causal estimate; A1 began substantially cooler than the rest, run order cannot eliminate temperature drift, and the later warm pair differs in initial temperature by 0.5°C. There is no robust improvement to promote. Rejection remains a conservative default based on instability/non-reproducible net benefit plus additional cache state. Do not claim that Cache is intrinsically slower in every condition. A1→A3 FPS dropped 52.13→32.75, showing substantial degradation even with no pose cache. Thermal framework status NONE does not exclude DVFS or thermal throttling; no such causality is proven.
+
+Across six sessions (540s, 20,277 intervals) zero >100ms, but 548 >50ms (A 268, B 280); none pass the secondary 1% low/P99 performance acceptance thresholds. Draw Calls max 1232 in every session; triangles max 1,881,215 A /1,881,207 B. These work counters and prior byte-identical Editor capture support matched intended visual quality, not exact Android pixel/frame parity. PSS peak from 5s samples was at most 990.33 A/990.54 B MiB; memory not sampled continuously, per-process restarts constrain interpretation; neither absolute memory overhead nor long-session leak proved. CPU FrameTiming includes waits and GPU timestamps are asynchronous; no per-stage causal attribution.
+
+Observer check: frame intervals starting within ±100ms of nominal five-second polling had 47/268 >50ms frames in A and 52/280 in B; 221 and 228 were outside these windows respectively. Poll duration range 18.97–41.94ms across all reports. Timing correlation remains a reason to run separate, explicitly measured observer-overhead A/B, not to discard frames or attribute all stutters to collection. Then profile matrix decomposition versus transform application and skinning separately. No change to any production rendering path or acceptance budget from these repeat measurements. This report supersedes the earlier pending hardware status specifically for the already-installed original Alpha2 A/B experiment; the source isolation commit is still not a separately installed handset build.
+
+### Raw evidence manifest
+
+- 01-A-CityChronicle-Unity-FPS-20261225-084829-4133340.html: SHA-256 `03c22e5f8abd7c9f10c72781159038855eccfcd77a4d48905f7b396c6efe2c2c`, 65145 bytes.
+- 02-B-CityChronicle-Unity-FPS-20261225-085142-0843890.html: SHA-256 `7c0fcd132c4c73d0e8d7adf6c9eec95d65bd3a84c7f1750fc83b76b1cd2cb28c`, 53216 bytes.
+- 03-B-CityChronicle-Unity-FPS-20261225-085407-3043700.html: SHA-256 `8b9bbb57baa0f3f3bd5ff2784dda461f9c72de0ffa1d70ae102877e65aca3e2a`, 47827 bytes.
+- 04-A-CityChronicle-Unity-FPS-20261225-085630-4706630.html: SHA-256 `979255ea30bacba70449af4e8dc509d6b1ca1d46ab02859041c3500eca83caaf`, 43776 bytes.
+- 05-A-CityChronicle-Unity-FPS-20261225-085855-6591170.html: SHA-256 `da920fbbd91aa5fe0e80c0f27f247b789d64f923a3674ca54857618e49a74f8d`, 44220 bytes.
+- 06-B-CityChronicle-Unity-FPS-20261225-090122-8485850.html: SHA-256 `165ddb26cb688668755fa302105cff7163090b8938db3d905fa0730df81be91a`, 42155 bytes.
+- runs.json: pre-launch/post-measure battery and thermal-service observations (private evidence archive; all six complete raw HTML files, no unrelated phone data).
