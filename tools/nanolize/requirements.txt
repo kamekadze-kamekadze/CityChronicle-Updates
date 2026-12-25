@@ -1,0 +1,2 @@
+# NVIDIA Nanolize; pinned source revision (Apache-2.0).
+nanolize @ git+https://github.com/NVlabs/nanolize.git@b922c40d157a5a8aa7e4f6f7a6244cc983e04ba3

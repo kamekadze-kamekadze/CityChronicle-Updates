@@ -26,3 +26,7 @@
 .env.*
 .DS_Store
 Thumbs.db
+
+# Optional developer tools and local Nanolize run data
+/.everlife-tools/
+/nanolize-runs/
