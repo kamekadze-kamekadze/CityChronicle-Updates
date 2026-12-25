@@ -1,2 +1,0 @@
-# 0.4.5 profiler
-Copy probe.gd into isolated imported Godot project folders (e05db78 and 0.4.5), with a `CityChronicle-QA-` name and fresh XDG data. Run Godot 4.7.2 `--headless --script res://probe.gd` for 100 timed alternating durable deposits and withdrawals after 10 warmups, one saved character. Compare file bytes and timings separately from device FPS. For actual UI screenshots run the same script with a Compatibility renderer and `-- --screens`; images go to the QA user data folder.

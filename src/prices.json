@@ -1,1 +1,0 @@
-{"estate":{"areas":[28,40,57,74],"north":[650,850,1100,1350],"center":[900,900,1200,1500,1700],"floor_step":50,"months":12,"resale":80}, "start": [0, 500, 1000], "pay": 1200, "food": 200, "rent": 900, "cook": 100, "soup": 60, "bread": 70, "groceries": 80, "deposit": 100, "withdraw": 100, "recover": 150}
