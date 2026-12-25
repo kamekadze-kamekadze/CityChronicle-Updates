@@ -23,13 +23,17 @@ public static class FirstPlayableSmoke {
  if(!player){player=UnityEngine.Object.FindFirstObjectByType<InteractiveDistrict>();if(!player)return;world=player.GetComponent<ReplayWorld>();diag=player.GetComponent<PlayableDiagnostics>();}
  if(!string.IsNullOrEmpty(player.Error)||!string.IsNullOrEmpty(SourceInstanceGroup.FatalReason))throw new Exception(player.Error+" "+SourceInstanceGroup.FatalReason);
  if(!player.Ready)return;
- if(stage==-2){Require(player.AutoRoute&&diag.IsRunning,"No automatic gameplay + diagnostic");rt=new RenderTexture(2712,1220,24,RenderTextureFormat.ARGB32){antiAliasing=4};rt.Create();world.eye.targetTexture=rt;TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;sourceTick0=player.CurrentFrame;stage=-1;return;}
+ if(stage==-2){Require(player.AutoRoute&&diag.IsRunning,"No automatic gameplay + diagnostic");Require(player.OriginalAnimationSelected&&!player.PoseCacheExperimentActive,"Cache active during default startup");rt=new RenderTexture(2712,1220,24,RenderTextureFormat.ARGB32){antiAliasing=4};rt.Create();world.eye.targetTexture=rt;TargetProbe.eye=world.eye;TargetProbe.checkAllocation=true;sourceTick0=player.CurrentFrame;stage=-1;return;}
  if(stage==-1){if(player.CycleCompleteCount<1||cameraRender<6)return;log="Editor Vulkan automatic route completed. Actual physical camera attachment "+TargetProbe.physicalW+"x"+TargetProbe.physicalH+" MSAA "+TargetProbe.physicalSamples+"; routeFrames "+world.trace.frames.Length+"; source actors in park "+world.trace.frames.Where(f=>f.segment=="day_park").Max(f=>f.visibleNPC)+".\n";
   Require(TargetProbe.physicalW==2712&&TargetProbe.physicalH==1220&&TargetProbe.physicalSamples==4,"Actual camera target mismatch");
-  player.SetNight(false);player.FreezeComparison(0,false);stage=-6;settle=cameraRender;return;}
+  player.SetNight(false);player.NextTrial();Require(player.AutoRoute&&player.PoseCacheExperimentActive,"Explicit diagnostic control failed to select cache");
+  player.StopAutoRoute();Require(!player.AutoRoute&&player.OriginalAnimationSelected&&!player.PoseCacheExperimentActive,"Cache retained after returning to gameplay");
+  player.StartAutoRoute();Require(player.AutoRoute&&player.OriginalAnimationSelected&&!player.PoseCacheExperimentActive,"Restart defaulted to rejected cache");
+  player.FreezeComparison(0,false);stage=-6;settle=cameraRender;return;}
  if(stage>=-6&&stage<=-3){
   if(cameraRender-settle<5)return;
   int index=stage+6;
+  Require(player.PoseCacheExperimentActive==(index%2==1),"Incorrect animation experiment selection");
   var pixels=Capture(pairs[index]);
   if(index%2==0)original=pixels;
   else {
@@ -37,7 +41,7 @@ public static class FirstPlayableSmoke {
     log+=pairs[index]+" identical RGB at source frame "+player.CurrentFrame+"\n";
   }
   stage++;settle=cameraRender;
-  if(stage==-2){player.ResumeComparison();player.SetLocation(0);stage=0;}
+  if(stage==-2){player.ResumeComparison();player.SetLocation(0);Require(player.OriginalAnimationSelected&&!player.PoseCacheExperimentActive,"Experiment survived return to manual mode");stage=0;}
   else player.FreezeComparison(stage>=-4?2:0,(stage+6)%2==1);
   return;
  }

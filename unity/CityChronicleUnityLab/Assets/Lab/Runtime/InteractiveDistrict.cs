@@ -39,6 +39,14 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     ResidentProbe residents;
     readonly string[] routeText=new string[4];
     double routeStart;
+    // Select the pose path only on mode changes, never during actor/bone processing.
+    Action<int> applyPose;
+#if UNITY_EDITOR
+    public bool PoseCacheExperimentActive=>applyPose?.Target is ReplayWorld.PoseCacheExperiment;
+    public bool OriginalAnimationSelected=>ReferenceEquals(applyPose?.Target,world);
+#endif
+    void SelectOriginalAnimation(){applyPose=world!=null?world.Apply:(Action<int>)null;}
+    void SelectPoseCacheExperiment(List<int> selected){applyPose=new ReplayWorld.PoseCacheExperiment(world,selected).Apply;}
 
     void BeginMeasuredLoop(){
       // Set the first measured camera pose before the first timed render.
@@ -49,7 +57,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     void Start(){
       try {
         Application.targetFrameRate=60; QualitySettings.vSyncCount=0; Screen.sleepTimeout=SleepTimeout.NeverSleep;
-        world=GetComponent<ReplayWorld>();diagnostics=GetComponent<PlayableDiagnostics>();
+        world=GetComponent<ReplayWorld>();diagnostics=GetComponent<PlayableDiagnostics>();SelectOriginalAnimation();
         if(world.trace==null)world.Bind();frames=world.trace.frames;
         if(frames==null||frames.Length==0)throw new InvalidOperationException("District replay has no frames.");
         world.eye.aspect=2712f/1220f;
@@ -66,7 +74,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
         originalShadows=world.sun.shadows;
         groups=world.Vegetation.ToArray();
         Ready=true;if(startWithDiagnosticRoute)StartAutoRoute();else SetLocation(0);
-      } catch(Exception e){Ready=false;Error=e.GetType().Name+": "+e.Message;Debug.LogException(e,this);}
+      } catch(Exception e){SelectOriginalAnimation();Ready=false;Error=e.GetType().Name+": "+e.Message;Debug.LogException(e,this);}
     }
     static int ZoneOf(Frame f){if(f.cafeVisible)return 1;if(f.segment=="day_park")return 2;if(f.phase.StartsWith("bus",StringComparison.Ordinal)||f.segment=="bus_arrival")return 3;return 0;}
     // Source ticks jump between captured segments. Never replay a several-minute gap or
@@ -76,11 +84,12 @@ public sealed class InteractiveDistrict : MonoBehaviour {
       t[j+1]=t[j]+Mathf.Clamp(delta,1f/60f,.125f);}return t;}
     static int At(float[] times,float s){int i=Array.BinarySearch(times,s);return Mathf.Clamp(i>=0?i:~i-1,0,times.Length-2);}
     void ClearInput(){left=right=-1;moveInput=Vector2.zero;dragging=false;}
+    void OnDisable(){SelectOriginalAnimation();trial=Trial.Original;}
     void OnApplicationFocus(bool focus){if(!focus)ClearInput();}
     void ResetTrial(){
       world.sun.shadows=originalShadows;
       foreach(var group in groups)group.enabled=true;
-      world.CacheBones(false);
+      SelectOriginalAnimation();
       residents=null;
     }
     public void StartAutoRoute(){
@@ -90,7 +99,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
       if(trial==Trial.NoSunShadows)world.sun.shadows=LightShadows.None;
       if(trial==Trial.NoFlora)foreach(var group in groups)group.enabled=false;
       int scope=RouteZones[routeIndex];
-      if(trial==Trial.Cached)world.CacheBones(true,scope<0?null:zone[scope]);
+      if(trial==Trial.Cached)SelectPoseCacheExperiment(scope<0?null:zone[scope]);
       if(trial==Trial.Residents)residents=new ResidentProbe();
       for(int z=0;z<4;z++)routeText[z]="  "+Names[z]+" · "+Lengths[lengthIndex]+" · "+Trials[(int)trial];
       routeStart=Time.realtimeSinceStartupAsDouble;
@@ -111,7 +120,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
       StartAutoRoute();
     }
     public void StopAutoRoute(){if(!Ready)return;SetLocation(location>=0?location:0);}
-    public void SetLocation(int z){if(!Ready)return;if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("manual movement");if(AutoRoute)ResetTrial();AutoRoute=false;location=Mathf.Clamp(z,0,3);LocationLabel=Names[location];elapsed=0;sampled=-1;ClearInput();UpdatePose();
+    public void SetLocation(int z){if(!Ready)return;if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("manual movement");if(AutoRoute)ResetTrial();trial=Trial.Original;AutoRoute=false;location=Mathf.Clamp(z,0,3);LocationLabel=Names[location];elapsed=0;sampled=-1;ClearInput();UpdatePose();
       // The bus button places the walker at the actual park stop, never in a moving vehicle.
       switch(location){case 1:walker=new Vector3(17.17f,.23f,-9);yaw=180;break;case 2:walker=new Vector3(-29,0,20);yaw=140;break;case 3: var bus=Array.Find(world.instances,o=>o.name=="bus"); if(!bus)throw new InvalidOperationException("Missing original bus."); var bp=bus.transform.position; walker=new Vector3(bp.x-8f,0,bp.z+6f);yaw=Mathf.Atan2(bp.x-walker.x,bp.z-walker.z)*Mathf.Rad2Deg;break;default:walker=new Vector3(27f,0,6f);yaw=-123;break;}pitch=0;ApplyWalker();}
     public void SetNight(bool value){if(!Ready||value==IsNight)return;if(AutoRoute)StopAutoRoute();IsNight=value;sampled=-1;UpdatePose();ApplyWalker();}
@@ -124,7 +133,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
       var p=walker;p.x+=step.x;if(Walkable(p,location==1))walker=p;p=walker;p.z+=step.z;if(Walkable(p,location==1))walker=p;ApplyWalker();}
     void ApplyWalker(){world.eye.transform.SetPositionAndRotation(walker+Vector3.up*1.56f,Quaternion.Euler(pitch,yaw,0));}
     void UpdatePose(){int scope=AutoRoute?RouteZones[routeIndex]:location;var t=scope<0?routeTimes:localTimes[scope];duration=t[t.Length-1];int j=At(t,(float)(elapsed%duration));int i=scope<0?j:zone[scope][j];if(i==sampled)return;
-      world.eye.aspect=2712f/1220f;try { world.Apply(i); } finally { world.eye.ResetAspect(); }CurrentFrame=sampled=i;
+      world.eye.aspect=2712f/1220f;try { applyPose(i); } finally { world.eye.ResetAspect(); }CurrentFrame=sampled=i;
       if(AutoRoute){int z=ZoneOf(frames[i]);if(location!=z){location=z;LocationLabel=Names[z];if(diagnostics&&diagnostics.IsRunning)diagnostics.SetPhase(LocationLabel);}}
       else foreach(var b in bodies)if(b.activeSelf)b.SetActive(false);// first-person body only; never remove resident actors
       foreach(var l in lamps)l.enabled=IsNight&&location!=1;
@@ -139,16 +148,16 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     public void FreezeComparison(int zoneId,bool cache){
       if(AutoRoute)StopAutoRoute();
       frozen=true;
-      world.CacheBones(cache,zone[zoneId]);
+      if(cache)SelectPoseCacheExperiment(zone[zoneId]);else SelectOriginalAnimation();
       int frame=zone[zoneId][zone[zoneId].Count/2];
       world.eye.aspect=2712f/1220f;
-      try{world.Apply(frame);}finally{world.eye.ResetAspect();}
+      try{applyPose(frame);}finally{world.eye.ResetAspect();}
       CurrentFrame=frame;
       sampled=-1;
     }
     public void ResumeComparison(){
       frozen=false;
-      world.CacheBones(false);
+      SelectOriginalAnimation();
     }
 #endif
     void Update(){
@@ -171,7 +180,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
         return;
       }
       UpdatePose();ReadInput(dt);}
-      catch(Exception e){Error=e.GetType().Name+": "+e.Message;Ready=false;Debug.LogException(e,this);if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("scene error");}}
+      catch(Exception e){SelectOriginalAnimation();trial=Trial.Original;Error=e.GetType().Name+": "+e.Message;Ready=false;Debug.LogException(e,this);if(diagnostics&&diagnostics.IsRunning)diagnostics.FinishSession("scene error");}}
     void ReadInput(float dt){Vector2 look=Vector2.zero,keys=Vector2.zero;float h=Mathf.Max(1,Screen.height);
 #if ENABLE_LEGACY_INPUT_MANAGER
       for(int i=0;i<Input.touchCount;i++){Touch t=Input.GetTouch(i);var p=t.position;int id=t.fingerId;

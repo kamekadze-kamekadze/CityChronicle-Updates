@@ -77,25 +77,43 @@ public sealed class ReplayWorld : MonoBehaviour {
     lookup.Clear();RenderSettings.skybox=sky;RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Skybox;RenderSettings.defaultReflectionMode=UnityEngine.Rendering.DefaultReflectionMode.Skybox;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
  }
  void Show(Node n,int i){n.seen=i;Active(n.root,true);}
- // Only recorded local bone matrices are immutable. World transforms still depend on parents.
- Dictionary<float[],Contract.LocalPose[]> boneCache;
- internal void CacheBones(bool enable,List<int> selected=null){
-    if(!enable){boneCache=null;return;}
-    var cache=new Dictionary<float[],Contract.LocalPose[]>();
-    int count=selected==null?trace.frames.Length:selected.Count;
-    for(int i=0;i<count;i++){
-      var frame=trace.frames[selected==null?i:selected[i]];
-      foreach(var actor in frame.actors){
-        var data=actor.bones;
-        if(cache.ContainsKey(data))continue;
-        var poses=new Contract.LocalPose[data.Length/16];
-        for(int j=0;j<poses.Length;j++)poses[j]=Contract.Bone(data,j*16);
-        cache.Add(data,poses);
+ // Explicit diagnostic experiment only: never attached to ReplayWorld or initialized by Bind.
+ // Dropping the controller's delegate releases the entire experiment object and pose arrays.
+ internal sealed class PoseCacheExperiment {
+    readonly ReplayWorld world;
+    readonly Dictionary<float[],Contract.LocalPose[]> cache=new Dictionary<float[],Contract.LocalPose[]>();
+    internal PoseCacheExperiment(ReplayWorld world,List<int> selected){
+      this.world=world;
+      int count=selected==null?world.trace.frames.Length:selected.Count;
+      for(int i=0;i<count;i++){
+        var frame=world.trace.frames[selected==null?i:selected[i]];
+        foreach(var actor in frame.actors){
+          var data=actor.bones;
+          if(cache.ContainsKey(data))continue;
+          var poses=new Contract.LocalPose[data.Length/16];
+          for(int j=0;j<poses.Length;j++)poses[j]=Contract.Bone(data,j*16);
+          cache.Add(data,poses);
+        }
       }
     }
-    boneCache=cache;
+    internal void Apply(int i){
+      var f=world.ApplyScene(i);
+      foreach(var a in f.actors){
+        var n=world.ActorRoot(a,i);var poses=cache[a.bones];
+        for(int j=0;j<n.bones.Length;j++)poses[j].Apply(n.bones[j]);
+      }
+      world.EndFrame(i);
+    }
  }
  public void Apply(int i){
+    var f=ApplyScene(i);
+    foreach(var a in f.actors){
+      var n=ActorRoot(a,i);
+      for(int j=0;j<n.bones.Length;j++)Contract.Set(n.bones[j],a.bones,false,j*16);
+    }
+    EndFrame(i);
+ }
+ Frame ApplyScene(int i){
     var f=trace.frames[i];Contract.Set(eye.transform,f.camera.world,true);eye.cullingMask=f.camera.cullMask;eye.fieldOfView=f.camera.fov;eye.nearClipPlane=f.camera.near;eye.farClipPlane=f.camera.far;
     Contract.Set(sun.transform,f.sun.world,true);sun.color=Contract.Color4(f.sun.color);sun.intensity=f.sun.energy;
     var e=f.environment;RenderSettings.ambientIntensity=e.ambientEnergy;RenderSettings.fogDensity=e.fogDensity;RenderSettings.fogColor=Contract.Color4(e.fogColor);
@@ -121,15 +139,14 @@ public sealed class ReplayWorld : MonoBehaviour {
         foreach(var p in c.farParts)Active(horizon.parts[p.indexPath],p.visible);
     }
     foreach(var v in f.vehicles){var n=nodes[v.id];Show(n,i);Contract.Set(n.root,v.world,true);foreach(var p in v.parts)Contract.Set(n.parts[p.indexPath],p.local);}
-    foreach(var a in f.actors){var n=nodes[a.binding];Show(n,i);Contract.Require(n.spec.rig==a.rig && a.bones.Length==n.bones.Length*16,"unmatched rig");
-        Contract.Set(n.root,a.world,true);Contract.Set(n.skeleton,a.skeletonWorld,true);
-        if(boneCache==null){
-            for(int j=0;j<n.bones.Length;j++)Contract.Set(n.bones[j],a.bones,false,j*16);
-        }else{
-            var poses=boneCache[a.bones];
-            for(int j=0;j<n.bones.Length;j++)poses[j].Apply(n.bones[j]);
-        }
-    }
+    return f;
+ }
+ Node ActorRoot(ActorPose a,int i){
+    var n=nodes[a.binding];Show(n,i);Contract.Require(n.spec.rig==a.rig && a.bones.Length==n.bones.Length*16,"unmatched rig");
+    Contract.Set(n.root,a.world,true);Contract.Set(n.skeleton,a.skeletonWorld,true);
+    return n;
+ }
+ void EndFrame(int i){
     foreach(var n in temporal)if(n.seen!=i)Active(n.root,false);
  }
 }
