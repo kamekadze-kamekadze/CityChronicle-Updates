@@ -11,6 +11,10 @@
 - Android ARM64; горизонтальная ориентация; сенсорная камера; целевые 45–60 FPS на POCO F6.
 
 ## Документация
+- [GDD v3.0](docs/EverLife-GDD-v3.0.md)
+- [TDD v3.0](docs/EverLife-TDD-v3.0.md)
+- [Development Roadmap v3.0](docs/EverLife-Development-Roadmap-v3.0.md)
+- [ТЗ 0.0.1, редакция 2.0](docs/EverLife-0.0.1-Technical-Foundation-v2.0.md)
 - [Переход на Unity и границы 0.0.1](docs/ENGINE-TRANSITION.md)
 - [Предварительная проверка и критерии начала работ](docs/PREFLIGHT.md)
 
