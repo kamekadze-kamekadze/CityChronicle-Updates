@@ -41,7 +41,11 @@ public sealed class ReplayWorld : MonoBehaviour {
  #if UNITY_EDITOR
  public void BindForEditorPreview(Bindings prepared,Trace source,bool expanded=true){b=prepared;trace=source;BindObjects(expanded);}
  #endif
+ // Added to the built player by the Editor. Missing provenance disables only the foliage trial.
+ [HideInInspector] public string[] vegetationKeys;
+ internal readonly List<SourceInstanceGroup> Vegetation=new List<SourceInstanceGroup>();
  void BindObjects(bool expandedEditorPreview){
+    var vegetation=new HashSet<string>(vegetationKeys??Array.Empty<string>());
     for(int j=0;j<trace.frames.Max(f=>f.lights.Length);j++){var lamp=new GameObject("TraceLamp"+j).AddComponent<Light>();lamp.type=LightType.Point;lamp.enabled=false;lamps.Add(lamp);}
     foreach(var existing in instances.SelectMany(x=>x.GetComponentsInChildren<Light>(true)))existing.enabled=false;
     Contract.Require(b.sourceCommit==Contract.Control && trace.header.sourceCommit==Contract.Control && trace.header.variant=="stream" &&
@@ -58,7 +62,9 @@ public sealed class ReplayWorld : MonoBehaviour {
             foreach(var r in t.GetComponents<Renderer>()){r.gameObject.layer=SourceInstanceGroup.SourceLayer(rs.layers);r.shadowCastingMode=(UnityEngine.Rendering.ShadowCastingMode)rs.castsShadows;}}
         if(!expandedEditorPreview&&a.instanceGroups!=null)foreach(var g in a.instanceGroups){
             var t=Find(n.root,g.parentPath);var items=Array.ConvertAll(g.instancePaths,x=>Find(n.root,x));
-            t.gameObject.AddComponent<SourceInstanceGroup>().Init(t,items,g);
+            var group=t.gameObject.AddComponent<SourceInstanceGroup>();
+            group.Init(t,items,g);
+            if(vegetation.Contains(a.id+"|"+g.parentPath))Vegetation.Add(group);
         }
         if(a.parts!=null)foreach(var part in a.parts)n.parts.Add(part.indexPath,Find(n.root,part.nodePath));
         if(a.role=="actor"){
@@ -73,15 +79,19 @@ public sealed class ReplayWorld : MonoBehaviour {
  void Show(Node n,int i){n.seen=i;Active(n.root,true);}
  // Only recorded local bone matrices are immutable. World transforms still depend on parents.
  Dictionary<float[],Contract.LocalPose[]> boneCache;
- internal void CacheBones(bool enable){
+ internal void CacheBones(bool enable,List<int> selected=null){
     if(!enable){boneCache=null;return;}
     var cache=new Dictionary<float[],Contract.LocalPose[]>();
-    foreach(var frame in trace.frames)foreach(var actor in frame.actors){
+    int count=selected==null?trace.frames.Length:selected.Count;
+    for(int i=0;i<count;i++){
+      var frame=trace.frames[selected==null?i:selected[i]];
+      foreach(var actor in frame.actors){
         var data=actor.bones;
         if(cache.ContainsKey(data))continue;
         var poses=new Contract.LocalPose[data.Length/16];
         for(int j=0;j<poses.Length;j++)poses[j]=Contract.Bone(data,j*16);
         cache.Add(data,poses);
+      }
     }
     boneCache=cache;
  }

@@ -1,4 +1,8 @@
 import struct
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from stage_first_playable import stage, CONTROL
 import unittest
 from build_alpha2 import check_elf
 from check_alpha2 import audit
@@ -15,6 +19,16 @@ class Alpha2Test(unittest.TestCase):
                 audit(bad)
         slow = report.replace("1,20", "1,125", 1).replace("1.00", "1.10")
         self.assertFalse(audit(slow)["secondary_targets"])
+
+    def test_reject_unrecognized_reconstruction(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"Assets").mkdir()
+            (root/"bindings.candidate.json").write_text(json.dumps({
+                "sourceCommit": CONTROL, "objects": [{}]*158,
+                "scope": "render-only-recovered-alpha2"}))
+            with self.assertRaisesRegex(ValueError, "Unrecognized"):
+                stage(root, root)
 
     def test_arm64(self):
         elf = bytearray(120)

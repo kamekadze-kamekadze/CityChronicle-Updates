@@ -8,6 +8,41 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 namespace City050.Lab.Editor {
+// Only annotate the transient scene copied into the Android build. Keep source scenes intact.
+public sealed class VegetationBake : UnityEditor.Build.IProcessSceneWithReport {
+ [Serializable] class Receipt {public string rootId;public Node[] nodes;}
+ [Serializable] class Node {public string gltfNode,instanceSource;}
+ public int callbackOrder=>0;
+ public void OnProcessScene(Scene scene,BuildReport report){
+  if(report==null||scene.path!=SharedTexturePlayer.ScenePath)return;
+  var world=scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<ReplayWorld>(true)).Single();
+  var bindings=JsonUtility.FromJson<Bindings>(world.bindingsJson.text);
+  var keys=new List<string>();
+  world.vegetationKeys=Array.Empty<string>();
+  foreach(var obj in bindings.objects){
+   if(obj.instanceGroups==null||obj.instanceGroups.Length==0)continue;
+   string path=Path.Combine("../../../capture/District050-RenderReplay",obj.sidecar);
+   if(!File.Exists(path)){
+    Debug.LogWarning("No source receipts. Vegetation trial unavailable.");
+    return;
+   }
+   byte[] bytes=File.ReadAllBytes(path);
+   using(var sha=System.Security.Cryptography.SHA256.Create()){
+    if(BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant()!=obj.sidecarSha256)
+      throw new InvalidDataException("Unexpected group receipt "+obj.id);
+   }
+   var receipt=JsonUtility.FromJson<Receipt>(System.Text.Encoding.UTF8.GetString(bytes));
+   if(receipt.rootId!=obj.id)throw new InvalidDataException("Group root mismatch");
+   foreach(var group in obj.instanceGroups){
+    var node=receipt.nodes.Single(n=>"@name:"+n.gltfNode==group.parentPath);
+    if(node.instanceSource=="flora_transforms_050")keys.Add(obj.id+"|"+group.parentPath);
+    else if(node.instanceSource!="cottage_shell_setter")throw new InvalidDataException("Unknown instance source "+obj.id);
+   }
+  }
+  world.vegetationKeys=keys.ToArray();
+  Debug.Log("ALPHA2_VEGETATION_GROUPS "+keys.Count);
+ }
+}
 public static class SharedTexturePlayer {
  [Serializable] class Row {public string file,name,sha;public int width,height;}
  [Serializable] class Index {public Row[] rows;}

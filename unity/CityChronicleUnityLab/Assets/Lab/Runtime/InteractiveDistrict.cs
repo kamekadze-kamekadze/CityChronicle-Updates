@@ -31,7 +31,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     static readonly string[] Routes={"Весь район","Улица","Парк"};
     static readonly int[] RouteZones={-1,0,2};
     enum Trial { Original, Cached, NoSunShadows, NoFlora, Residents }
-    static readonly string[] Trials={"Исходный","Кэш поз","Без теней солнца","Без MultiMesh","100 жителей"};
+    static readonly string[] Trials={"Исходный","Кэш поз","Без теней солнца","Без растений","100 жителей"};
     int lengthIndex,routeIndex;
     Trial trial;
     LightShadows originalShadows;
@@ -64,7 +64,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
           l.enabled=false;l.type=LightType.Point;l.color=new Color(1,.76f,.46f);l.range=10;l.intensity=2;l.shadows=LightShadows.None;lamps[i]=l;
         }
         originalShadows=world.sun.shadows;
-        groups=Array.FindAll(FindObjectsByType<SourceInstanceGroup>(FindObjectsInactive.Include,FindObjectsSortMode.None),g=>g.enabled);
+        groups=world.Vegetation.ToArray();
         Ready=true;if(startWithDiagnosticRoute)StartAutoRoute();else SetLocation(0);
       } catch(Exception e){Ready=false;Error=e.GetType().Name+": "+e.Message;Debug.LogException(e,this);}
     }
@@ -89,13 +89,16 @@ public sealed class InteractiveDistrict : MonoBehaviour {
       ResetTrial();
       if(trial==Trial.NoSunShadows)world.sun.shadows=LightShadows.None;
       if(trial==Trial.NoFlora)foreach(var group in groups)group.enabled=false;
-      if(trial==Trial.Cached)world.CacheBones(true);
+      int scope=RouteZones[routeIndex];
+      if(trial==Trial.Cached)world.CacheBones(true,scope<0?null:zone[scope]);
       if(trial==Trial.Residents)residents=new ResidentProbe();
       for(int z=0;z<4;z++)routeText[z]="  "+Names[z]+" · "+Lengths[lengthIndex]+" · "+Trials[(int)trial];
       routeStart=Time.realtimeSinceStartupAsDouble;
       AutoRoute=true;CycleCompleteCount=0;sampled=-1;elapsed=0;location=-1;ClearInput();UpdatePose();
       if(diagnostics){
         string mode=Routes[routeIndex]+(IsNight?" · ночь":" · день")+" · "+Trials[(int)trial];
+        if(world.b.scope=="render-only-recovered-alpha2")mode+=" · восстановленные модели";
+        mode+=" · цикл "+duration.ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" с";
         if(trial==Trial.NoFlora)mode+=" · выключено групп "+groups.Length;
         if(trial==Trial.NoSunShadows)mode+=" · было "+originalShadows;
         diagnostics.BeginSession(mode,world.eye,5f,Seconds[lengthIndex],BeginMeasuredLoop);
@@ -104,6 +107,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     }
     public void NextTrial(){
       trial=(Trial)(((int)trial+1)%Trials.Length);
+      if(trial==Trial.NoFlora&&groups.Length==0)trial=Trial.Residents;
       StartAutoRoute();
     }
     public void StopAutoRoute(){if(!Ready)return;SetLocation(location>=0?location:0);}
@@ -135,7 +139,7 @@ public sealed class InteractiveDistrict : MonoBehaviour {
     public void FreezeComparison(int zoneId,bool cache){
       if(AutoRoute)StopAutoRoute();
       frozen=true;
-      world.CacheBones(cache);
+      world.CacheBones(cache,zone[zoneId]);
       int frame=zone[zoneId][zone[zoneId].Count/2];
       world.eye.aspect=2712f/1220f;
       try{world.Apply(frame);}finally{world.eye.ResetAspect();}

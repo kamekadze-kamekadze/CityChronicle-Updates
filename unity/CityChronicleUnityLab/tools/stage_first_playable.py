@@ -20,19 +20,34 @@ def safe(root, path):
     if not p.is_relative_to(root): raise ValueError("input escapes capture")
     return p
 
+# Private Alpha 2 comparison only. Keep this separate from the 426-frame source gate.
+RECOVERED_MANIFEST = "0226f2ea32afc2c913fe71f2c14e9121c4e2bc952af55c50717256d1960fcd65"
+RECOVERED_FRAMES = "ee41753b3224b13d0f30dce12416faef72dda373f2857a48ab6e8eaab9dc139b"
+
 def stage(root,project):
     root=root.resolve()
     dest=project.resolve()/"Assets/LabImportProbe"; dest.mkdir(exist_ok=True)
     inputs=dest/"FirstPlayableInputs"; inputs.mkdir(exist_ok=True)
     bindings=root/"bindings.candidate.json"
     data=json.loads(bindings.read_bytes()); assert data["sourceCommit"]==CONTROL and len(data["objects"])==158
+    recovered=data.get("scope")=="render-only-recovered-alpha2"
+    if recovered:
+        if digest(bindings)!=RECOVERED_MANIFEST or digest(root/"frames.bytes")!=RECOVERED_FRAMES:
+            raise ValueError("Unrecognized Alpha 2 reconstruction")
+        if digest(root.parent/"exact-labels-472/labels.json")!="27502b9d29660fb32117fab8a2558233ef979e8413575ed86ea5a5db1466ae8f":
+            raise ValueError("Unexpected label bundle")
     for o in data["objects"]:
         src=safe(root,o["path"]); target=dest/src.name
-        assert digest(src)==o["sha256"] and digest(safe(root,o["sidecar"]))==o["sidecarSha256"]
+        if digest(src)!=o["sha256"] or digest(safe(root,o["sidecar"]))!=o["sidecarSha256"]:
+            raise ValueError("Model or receipt mismatch: "+o["id"])
         if not target.exists(): shutil.copyfile(src,target)
         elif digest(target)!=o["sha256"]: raise ValueError(f"unexpected existing GLB: {target}")
     for src,target,expected in ((bindings,"bindings.json",digest(bindings)),(safe(root,data["headerPath"]),"header.json",data["headerSha256"]),(safe(root,data["rigsPath"]),"rigs.json",data["rigsSha256"])):
-        assert digest(src)==expected; shutil.copyfile(src,inputs/target)
+        if digest(src)!=expected: raise ValueError("Input mismatch: "+target)
+        shutil.copyfile(src,inputs/target)
+    if recovered:
+        shutil.copyfile(root/"frames.bytes",inputs/"frames.bytes")
+        return {"control":CONTROL,"storedFrames":116,"reconstructed":True,"rendererParity":False}
     trace=root/"frames.jsonl"; assert digest(trace)==TRACE
     edges={0,17,18,83,84,100,101,245,246,305,306,425}; n=0
     with trace.open("rb") as f, (inputs/"frames.bytes").open("wb") as out, gzip.GzipFile(filename="",mode="wb",compresslevel=3,mtime=0,fileobj=out) as gz:
