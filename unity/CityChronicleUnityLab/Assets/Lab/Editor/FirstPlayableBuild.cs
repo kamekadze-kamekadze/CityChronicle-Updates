@@ -22,8 +22,8 @@ public static class FirstPlayableBuild {
  static void Require(bool ok,string msg){if(!ok)throw new InvalidDataException(msg);}
  public static void Settings(){
   LabBuild.SelfTest(); PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,Contract.Package);
-  PlayerSettings.productName="CityChronicle Unity · Первый район";PlayerSettings.companyName="CityChronicleLab";PlayerSettings.bundleVersion="0.5.0.1";
-  PlayerSettings.Android.bundleVersionCode=2;PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;PlayerSettings.Android.useCustomKeystore=false;
+  PlayerSettings.productName="CityChronicle Unity · Первый район";PlayerSettings.companyName="CityChronicleLab";PlayerSettings.bundleVersion="0.5.0.2";
+  PlayerSettings.Android.bundleVersionCode=3;PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;PlayerSettings.Android.useCustomKeystore=false;
   PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
   PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{GraphicsDeviceType.Vulkan});
   PlayerSettings.colorSpace=ColorSpace.Linear;PlayerSettings.enableFrameTimingStats=true;PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;PlayerSettings.Android.renderOutsideSafeArea=true;

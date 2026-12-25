@@ -11,10 +11,52 @@ namespace City050.Lab {
 // The strict replay-only LabRunner is a different scene. No world or save state is read/written here.
 [DefaultExecutionOrder(1000)]
 public sealed class PlayableDiagnostics : MonoBehaviour {
-    const int MaxFrames = 65536;
+    const int MaxFrames = 2400*120+1024;
+    struct Sample {
+        public double seconds,probeMs;
+        public string pss,thermal;
+        public int gc,phase;
+        public long managed,allocated,reserved;
+    }
+    readonly List<Sample> samples=new List<Sample>(482);
+    int nextSample,gcStart;
+    double first;
+    static int Collections(){
+        try{return GC.CollectionCount(0);}catch(Exception){return -1;}
+    }
+    static long Memory(Func<long> read){
+        try{long value=read();return value>0?value:-1;}catch(Exception){return -1;}
+    }
+    void SampleMemory(double seconds){
+        double before=Time.realtimeSinceStartupAsDouble;
+        int gc=Collections();
+        var point=new Sample{seconds=seconds,phase=phase,gc=gcStart<0||gc<gcStart?-1:gc-gcStart,
+            managed=Memory(()=>GC.GetTotalMemory(false)),
+            allocated=Memory(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong),
+            reserved=Memory(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong)};
+        Endpoint(out point.pss,out point.thermal);
+        point.probeMs=(Time.realtimeSinceStartupAsDouble-before)*1000;
+        samples.Add(point);
+        nextSample=((int)(seconds/5)+1)*5;
+    }
+    void MemoryChart(StringBuilder html){
+        var points=new List<(double t,double value)>();
+        foreach(var sample in samples){
+            if(double.TryParse(sample.pss.Split(' ')[0],NumberStyles.Float,Inv,out double mib))
+                points.Add((sample.seconds,mib));
+        }
+        if(points.Count<2 || points.Last().t<=0)return;
+        double lo=Math.Floor(points.Min(x=>x.value)),hi=Math.Ceiling(points.Max(x=>x.value))+1;
+        html.Append("<p>PSS, МиБ · шкала ").Append(F(lo)).Append("–").Append(F(hi))
+            .Append(" · 0–").Append(F(points.Last().t)).Append(" с</p><svg viewBox='0 0 800 164' width='100%' role='img' aria-label='PSS'><polyline fill='none' stroke='#12766e' stroke-width='2' points='");
+        foreach(var point in points)
+            html.Append(F(800*point.t/points.Last().t)).Append(',').Append(F(162-160*(point.value-lo)/(hi-lo))).Append(' ');
+        html.Append("'/></svg>");
+    }
+    static string MiB(long bytes)=>bytes<0?"н/д":F(bytes/1048576d);
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     struct Row { public double ms; public int phase; }
-    readonly List<Row> rows = new List<Row>(16384);
+    readonly List<Row> rows = new List<Row>(MaxFrames);
     readonly List<string> labels = new List<string>();
     readonly FrameTiming[] batch = new FrameTiming[8];
     ulong timingMark;
@@ -28,10 +70,21 @@ public sealed class PlayableDiagnostics : MonoBehaviour {
     public bool IsRunning { get; private set; }
     public string Status { get; private set; } = "Готово к замеру";
     public string LastReport { get; private set; } = "";
-    public void BeginSession(string mode, Camera camera, float warmupSeconds=5f,float measuredSeconds=90f) {
+    int loops;
+    public void SetLoops(int count){loops=count;}
+    Action resetRoute;
+    public void PrepareFrame(double now){
+        if(IsRunning && resetRoute!=null && now>=cutoff){
+            loops=0;var reset=resetRoute;
+            resetRoute=null;
+            reset();
+        }
+    }
+    public void BeginSession(string mode, Camera camera, float warmupSeconds=5f,float measuredSeconds=90f,Action reset=null) {
         if(IsRunning) FinishSession("Смена режима: неполный замер");
         if(!camera) { Status="Нет игровой камеры"; return; }
-        this.mode=mode??"Без названия"; rows.Clear(); labels.Clear(); SetPhase("Район");
+        loops=0;resetRoute=reset;
+        this.mode=mode??"Без названия"; rows.Clear(); samples.Clear(); LastReport=""; labels.Clear(); SetPhase("Район");
         prevPhase=phase; seenFirst=false; cpu=gpu=sum=0; ncpu=ngpu=probeCount=0; timingMark=0;
         minW=minH=minS=int.MaxValue; maxW=maxH=maxS=0; maxDraw=maxTriangles=-1;
         ownedEye=camera;priorEye=TargetProbe.eye;TargetProbe.eye=camera;
@@ -55,8 +108,8 @@ public sealed class PlayableDiagnostics : MonoBehaviour {
     void LateUpdate(){
         if(!IsRunning)return;
         var now=Time.realtimeSinceStartupAsDouble;
-        if(now<cutoff){FrameTimingManager.CaptureFrameTimings();return;}
-        if(!seenFirst){seenFirst=true;prev=now;prevPhase=phase;Status="Идёт замер";PollTimings(false);return;}
+        if(now<cutoff||resetRoute!=null){FrameTimingManager.CaptureFrameTimings();return;}
+        if(!seenFirst){seenFirst=true;first=prev=now;gcStart=Collections();SampleMemory(0);prevPhase=phase;Status="Идёт замер";PollTimings(false);return;}
         double ms=(now-prev)*1000d;prev=now;
         if(ms>0){rows.Add(new Row{ms=ms,phase=prevPhase});sum+=ms;}
         prevPhase=phase;
@@ -71,7 +124,9 @@ public sealed class PlayableDiagnostics : MonoBehaviour {
         if(triangles.Valid && triangles.Count>0)maxTriangles=Math.Max(maxTriangles,triangles.LastValue);
         FrameTimingManager.CaptureFrameTimings();
         if(rows.Count%4==0)PollTimings(rows.Count>12);
-        if(sum>=measured*1000d) FinishSession("Автоматически: время замера истекло");
+        double seconds=now-first;
+        if(seconds>=nextSample)SampleMemory(seconds);
+        if(seconds>=measured) FinishSession("Автоматически: время замера истекло");
         else if(rows.Count>=MaxFrames) FinishSession("Неполный: достигнут лимит буфера");
     }
     void PollTimings(bool accept){
@@ -119,11 +174,15 @@ public sealed class PlayableDiagnostics : MonoBehaviour {
             b.Append("<td>").Append(x).Append("</td>");b.Append("</tr>");
     }
     public void FinishSession(string reason="manual"){
-        if(!IsRunning)return;IsRunning=false;Status="Сохранение HTML...";
+        if(!IsRunning)return;IsRunning=false;resetRoute=null;Status="Сохранение HTML...";
         if(draws.Valid)draws.Dispose();if(triangles.Valid)triangles.Dispose();draws=default;triangles=default;
         if(TargetProbe.eye==ownedEye)TargetProbe.eye=priorEye;
         try{
-            Endpoint(out string pss,out string thermal);
+            if(seenFirst && samples[samples.Count-1].seconds<prev-first)SampleMemory(prev-first);
+            string pss,thermal;
+            if(seenFirst){
+                var last=samples[samples.Count-1];pss=last.pss;thermal=last.thermal;
+            }else Endpoint(out pss,out thermal);
             string name="CityChronicle-Unity-FPS-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff",Inv)+".html";
             string html=Html(reason,pss,thermal);
             LastReport=PlayableHtmlStore.Write(name,html);
@@ -137,17 +196,36 @@ public sealed class PlayableDiagnostics : MonoBehaviour {
          .Append("<h1>CityChronicle Unity · отчёт FPS</h1><p>").Append(H(mode)).Append(" · ").Append(H(reason)).Append("</p>")
          .Append("<p>Начало UTC: ").Append(H(started)).Append(" · Игровых интервалов: ").Append(rows.Count).Append(" · Время выборки: ").Append(F(sum/1000)).Append(" с. Прогрев задан: ").Append(F(cutoff-start)).Append(" с. План: ").Append(F(measured)).Append(" с.</p>")
          .Append("<p>Платформа: ").Append(H(Application.platform.ToString())).Append(" · Unity ").Append(H(Application.unityVersion)).Append(" · ").Append(H(Application.identifier)).Append(" · ").Append(H(Application.version)).Append(" · ").Append(H(Application.buildGUID)).Append("<br>Устройство: ").Append(H(SystemInfo.deviceModel)).Append(" · ").Append(H(SystemInfo.graphicsDeviceName)).Append(" · ").Append(H(SystemInfo.graphicsDeviceType.ToString())).Append(" / ").Append(H(SystemInfo.graphicsDeviceVersion)).Append("</p>");
+        bool complete=seenFirst&&prev-first>=measured&&Math.Abs(sum-(prev-first)*1000)<.01;
+        b.Append("<p data-complete='").Append(complete?"yes":"no").Append("'>")
+         .Append(complete?"Полный прогон":"Неполный прогон").Append(" · лимит ").Append(MaxFrames)
+         .Append(" · полных кругов после прогрева ").Append(loops)
+         .Append(" · отсчётов памяти ").Append(samples.Count).Append("</p>");
         if(rows.Count>0){
             b.Append("<section><table><thead><tr><th>Участок</th><th>Кадры</th><th>FPS</th><th>1% Low</th><th>P95 мс</th><th>P99 мс</th><th>Макс. мс</th><th>&gt;33,3</th><th>&gt;50</th><th>&gt;100</th></tr></thead><tbody>");
             TableRow(b,"Весь замер",rows.Select(x=>x.ms));for(int i=0;i<labels.Count;i++){int k=i;TableRow(b,labels[i],rows.Where(x=>x.phase==k).Select(x=>x.ms));}b.Append("</tbody></table></section>");
         }else b.Append("<p>Нет измеренных интервалов; производительность не оценена.</p>");
+        MemoryChart(b);
+        b.Append("<h2>Память и нагрев</h2><section><table><tr><th>с</th><th>Зона</th><th>PSS</th><th>Unity занято, МиБ</th><th>Резерв, МиБ</th><th>Управляемая, МиБ</th><th>GC 0 с начала</th><th>Статус</th><th>Опрос, мс</th></tr>");
+        foreach(var point in samples){
+            b.Append("<tr>");
+            foreach(var value in new[]{F(point.seconds),H(labels[point.phase]),H(point.pss),MiB(point.allocated),
+                MiB(point.reserved),MiB(point.managed),Optional(point.gc),H(point.thermal),F(point.probeMs)})
+                b.Append("<td>").Append(value).Append("</td>");
+            b.Append("</tr>");
+        }
+        b.Append("</table></section><details><summary>Интервалы CSV в порядке записи</summary><pre id='frames'>phase,ms\n");
+        foreach(var row in rows)b.Append(row.phase).Append(',').Append(row.ms.ToString("F6",Inv)).Append('\n');
+        b.Append("</pre></details><p>");
+        for(int i=0;i<labels.Count;i++)b.Append(i).Append(" = ").Append(H(labels[i])).Append(" · ");
+        b.Append("</p>");
         b.Append("<p>Игровое окно при завершении: ").Append(Screen.width).Append(" × ").Append(Screen.height).Append(". Лимит приложения: ").Append(Application.targetFrameRate).Append(" FPS.<br>Фактическая цель камеры (URP active color descriptor): ");
         if(probeCount>0)b.Append(Range(minW,maxW)).Append(" × ").Append(Range(minH,maxH)).Append(", MSAA ").Append(Range(minS,maxS)).Append("× · наблюдений ").Append(probeCount);
         else b.Append("н/д, настройки качества не подставлены");
         b.Append(".</p><p>CPU Frame Time, среднее: ").Append(ncpu>0?F(cpu/ncpu)+" мс ("+ncpu+")":"н/д").Append(" · GPU Frame Time, среднее: ").Append(ngpu>0?F(gpu/ngpu)+" мс ("+ngpu+")":"н/д")
          .Append(".<br>Draw Calls, максимум: ").Append(Optional(maxDraw)).Append(" · Отрисованные треугольники, максимум: ").Append(Optional(maxTriangles)).Append(" · Отдельный теневой счётчик: н/д.")
          .Append("<br>PSS до прогрева → после замера: ").Append(H(memoryStart)).Append(" → ").Append(H(pss)).Append(". Тепловой статус Android на тех же границах: ").Append(H(thermalStart)).Append(" → ").Append(H(thermal)).Append(".</p>")
-         .Append("<small>Время кадра: интервалы LateUpdate без отсечения длинных кадров. FPS = кадры / время, 1% Low = 1000 / среднее медленнейшего 1% (округление количества вверх); P95 и P99 по ближайшему рангу. Счётчики зависаний пересекаются. CPU/GPU Unity FrameTiming поступают с задержкой: уникальные положительные показания по времени источника, не атрибутированы конкретному кадру или локации. Первые 12 измеренных кадров не используются для CPU/GPU, но входят в FPS. PSS и нагрев измерены только на границах, это не пики. Телеметрия не доказывает причину зависаний, паритет сцены или достижение частоты вне записанного сеанса.</small></html>");
+         .Append("<small>Время кадра: интервалы LateUpdate без отсечения длинных кадров. FPS = кадры / время, 1% Low = 1000 / среднее медленнейшего 1% (округление количества вверх); P95 и P99 по ближайшему рангу. Счётчики зависаний пересекаются. CPU/GPU Unity FrameTiming поступают с задержкой: уникальные положительные показания по времени источника, не атрибутированы конкретному кадру или локации. Первые 12 измеренных кадров не используются для CPU/GPU, но входят в FPS. Опрос каждые 5 с на ближайшем кадре и на границах, возможны пропуски при зависании. Затраты опроса внутри прогона включены в следующий интервал. GC 0 — количество сборок поколения 0 по API среды, не длительность пауз. CPU Frame Time включает ожидания. Для сравнения CPU и GPU запускайте зоны отдельно. Телеметрия не доказывает причину зависаний, паритет сцены или достижение частоты вне записанного сеанса.</small></html>");
         return b.ToString();
     }
 }

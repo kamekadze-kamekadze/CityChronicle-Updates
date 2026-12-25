@@ -71,6 +71,20 @@ public sealed class ReplayWorld : MonoBehaviour {
     lookup.Clear();RenderSettings.skybox=sky;RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Skybox;RenderSettings.defaultReflectionMode=UnityEngine.Rendering.DefaultReflectionMode.Skybox;RenderSettings.sun=sun;RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fog=true;
  }
  void Show(Node n,int i){n.seen=i;Active(n.root,true);}
+ // Only recorded local bone matrices are immutable. World transforms still depend on parents.
+ Dictionary<float[],Contract.LocalPose[]> boneCache;
+ internal void CacheBones(bool enable){
+    if(!enable){boneCache=null;return;}
+    var cache=new Dictionary<float[],Contract.LocalPose[]>();
+    foreach(var frame in trace.frames)foreach(var actor in frame.actors){
+        var data=actor.bones;
+        if(cache.ContainsKey(data))continue;
+        var poses=new Contract.LocalPose[data.Length/16];
+        for(int j=0;j<poses.Length;j++)poses[j]=Contract.Bone(data,j*16);
+        cache.Add(data,poses);
+    }
+    boneCache=cache;
+ }
  public void Apply(int i){
     var f=trace.frames[i];Contract.Set(eye.transform,f.camera.world,true);eye.cullingMask=f.camera.cullMask;eye.fieldOfView=f.camera.fov;eye.nearClipPlane=f.camera.near;eye.farClipPlane=f.camera.far;
     Contract.Set(sun.transform,f.sun.world,true);sun.color=Contract.Color4(f.sun.color);sun.intensity=f.sun.energy;
@@ -99,7 +113,13 @@ public sealed class ReplayWorld : MonoBehaviour {
     foreach(var v in f.vehicles){var n=nodes[v.id];Show(n,i);Contract.Set(n.root,v.world,true);foreach(var p in v.parts)Contract.Set(n.parts[p.indexPath],p.local);}
     foreach(var a in f.actors){var n=nodes[a.binding];Show(n,i);Contract.Require(n.spec.rig==a.rig && a.bones.Length==n.bones.Length*16,"unmatched rig");
         Contract.Set(n.root,a.world,true);Contract.Set(n.skeleton,a.skeletonWorld,true);
-        for(int j=0;j<n.bones.Length;j++)Contract.Set(n.bones[j],a.bones,false,j*16);}
+        if(boneCache==null){
+            for(int j=0;j<n.bones.Length;j++)Contract.Set(n.bones[j],a.bones,false,j*16);
+        }else{
+            var poses=boneCache[a.bones];
+            for(int j=0;j<n.bones.Length;j++)poses[j].Apply(n.bones[j]);
+        }
+    }
     foreach(var n in temporal)if(n.seen!=i)Active(n.root,false);
  }
 }

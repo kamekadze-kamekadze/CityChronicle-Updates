@@ -37,10 +37,22 @@ public static class Contract {
     }
     public static void Set(Transform dst,float[] a,bool world=false,int offset=0) {
         var m=Mat(a,offset); if(world && dst.parent!=null)m=dst.parent.worldToLocalMatrix*m;
+        Decompose(m).Apply(dst);
+    }
+    internal struct LocalPose {
+        public Vector3 position,scale;
+        public Quaternion rotation;
+        public void Apply(Transform dst){
+            dst.SetLocalPositionAndRotation(position,rotation);
+            dst.localScale=scale;
+        }
+    }
+    internal static LocalPose Bone(float[] data,int offset)=>Decompose(Mat(data,offset));
+    static LocalPose Decompose(Matrix4x4 m){
         Vector3 x=m.GetColumn(0),y=m.GetColumn(1),z=m.GetColumn(2),p=m.GetColumn(3);
         var scale=new Vector3(x.magnitude,y.magnitude,z.magnitude);
         Require(scale.x>0 && scale.y>0 && scale.z>0,"singular trace transform");if(Vector3.Dot(Vector3.Cross(x,y),z)<0)scale.x=-scale.x;
-        dst.SetLocalPositionAndRotation(p,Quaternion.LookRotation(z/scale.z,y/scale.y));dst.localScale=scale;
+        return new LocalPose{position=p,rotation=Quaternion.LookRotation(z/scale.z,y/scale.y),scale=scale};
     }
 }
 }

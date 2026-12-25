@@ -60,7 +60,7 @@ public static class SharedTexturePlayer {
   Req(w.instances.Length==158&&w.instances.All(o=>o)&&w.GetComponent<PlayableDiagnostics>()&&w.GetComponent<InteractiveDistrict>()&&w.instances.SelectMany(o=>o.GetComponentsInChildren<SkinnedMeshRenderer>(true)).Count()>100,"Optimized scene root/rig/controls mismatch");
   EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);EditorUtility.UnloadUnusedAssetsImmediate();Directory.CreateDirectory("Builds");
   EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
-  var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Builds/CityChronicle-Unity-FirstDistrict-Shared.apk",target=BuildTarget.Android,options=BuildOptions.StrictMode|BuildOptions.CompressWithLz4HC});
+  var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Builds/CityChronicle-Unity-Alpha2.apk",target=BuildTarget.Android,options=BuildOptions.StrictMode|BuildOptions.CompressWithLz4HC});
   Debug.Log("FIRST_PLAYABLE_SHARED_BUILD "+result.summary.result+" errors="+result.summary.totalErrors+" bytes="+result.summary.totalSize);Req(result.summary.result==BuildResult.Succeeded,"Android build failed: "+result.summary.result);
  }
 }}
