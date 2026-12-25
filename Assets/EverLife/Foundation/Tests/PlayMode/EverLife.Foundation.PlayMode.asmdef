@@ -1,0 +1,6 @@
+{
+    "name": "EverLife.Foundation.PlayMode",
+    "references": ["EverLife.Foundation.Core"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}

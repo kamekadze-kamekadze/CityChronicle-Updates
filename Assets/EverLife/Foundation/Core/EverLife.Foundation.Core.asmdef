@@ -1,0 +1,5 @@
+{
+    "name": "EverLife.Foundation.Core",
+    "rootNamespace": "EverLife.Foundation",
+    "autoReferenced": true
+}

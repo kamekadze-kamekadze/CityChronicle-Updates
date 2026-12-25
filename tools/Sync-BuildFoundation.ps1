@@ -1,0 +1,128 @@
+param(
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$Revision,
+    [string]$ProjectPath = "$env:USERPROFILE\EverLife",
+    [switch]$RunTests,
+    [switch]$Build,
+    [switch]$Install
+)
+$ErrorActionPreference = 'Stop'
+if ($Install -and -not $Build) { throw "Install requires -Build." }
+$project = (Resolve-Path $ProjectPath).Path
+$editor = "C:\Program Files\Unity\Hub\Editor\6000.3.31f1\Editor\Unity.exe"
+$versionFile = Join-Path $project "ProjectSettings\ProjectVersion.txt"
+if (-not (Test-Path $versionFile) -or -not (Select-String $versionFile -Pattern '^m_EditorVersion: 6000\.3\.31f1$' -Quiet)) {
+    throw "Expected a Unity 6000.3.31f1 project at $project"
+}
+if (-not (Test-Path $editor)) { throw "Unity Editor not found: $editor" }
+if (Get-Process Unity -ErrorAction SilentlyContinue) { throw "Close Unity Editor first; save your open scene." }
+
+$id = [Guid]::NewGuid().ToString("N")
+$temp = Join-Path $env:TEMP "EverLifeFoundation-$id"
+$backup = Join-Path $env:USERPROFILE "Downloads\EverLife-Foundation-Backup-$id"
+New-Item -ItemType Directory -Path $temp | Out-Null
+
+function Invoke-Unity([string]$arguments, [string]$log) {
+    $proc = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+    if ($proc.ExitCode -ne 0) {
+        if (Test-Path $log) { Get-Content $log -Tail 45 }
+        throw "Unity exited with code $($proc.ExitCode). Log: $log"
+    }
+}
+
+try {
+    $zip = Join-Path $temp "source.zip"
+    $url = "https://github.com/kamekadze-kamekadze/CityChronicle-Updates/archive/$Revision.zip"
+    Write-Host "Downloading source revision $Revision"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+    Expand-Archive -Path $zip -DestinationPath (Join-Path $temp "source")
+    $root = @(Get-ChildItem (Join-Path $temp "source") -Directory)
+    if ($root.Count -ne 1) { throw "Invalid source archive." }
+    $root = $root[0].FullName
+    $manifest = Get-Content (Join-Path $root "tools\foundation-sync.json") -Raw | ConvertFrom-Json
+    $pending = @()
+    foreach ($item in $manifest.files) {
+        $relative = [string]$item.path
+        if ($relative -notmatch '^(Assets/|ProjectSettings/)' -or $relative -match '(^|/)\.\.(/|$)|[:\\]') {
+            throw "Unsafe path: $relative"
+        }
+        $source = Join-Path $root $relative
+        $dest = Join-Path $project $relative
+        if ((Get-FileHash $source -Algorithm SHA256).Hash -ne $item.sha256) {
+            throw "Source hash mismatch: $relative"
+        }
+        if (Test-Path $dest) {
+            $current = (Get-FileHash $dest -Algorithm SHA256).Hash
+            if ($current -eq $item.sha256) { continue }
+            if (-not $item.baseline_sha256 -or $current -ne $item.baseline_sha256) {
+                throw "Local file differs from tested template: $relative. No files have been copied."
+            }
+        } elseif ($item.baseline_sha256) {
+            throw "Expected template file missing: $relative"
+        }
+        $pending += [pscustomobject]@{ Source=$source; Dest=$dest; Relative=$relative; Existing=(Test-Path $dest); Hash=$item.sha256 }
+    }
+
+    foreach ($item in $pending) {
+        if ($item.Existing) {
+            $save = Join-Path $backup $item.Relative
+            New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
+            Copy-Item -LiteralPath $item.Dest -Destination $save
+        }
+    }
+    foreach ($item in $pending) {
+        New-Item -ItemType Directory -Path (Split-Path $item.Dest) -Force | Out-Null
+        Copy-Item -LiteralPath $item.Source -Destination $item.Dest -Force
+        if ((Get-FileHash $item.Dest -Algorithm SHA256).Hash -ne $item.Hash) { throw "Copy failed: $($item.Relative)" }
+    }
+    Write-Host "EVERLIFE_SYNC_OK: $($pending.Count) files copied. Existing files backed up to $backup" -ForegroundColor Green
+    if (-not $Build -and -not $RunTests) { return }
+
+    $logs = Join-Path $project "Builds\FoundationLogs"
+    New-Item -ItemType Directory -Path $logs -Force | Out-Null
+    $common = "-batchmode -nographics -buildTarget Android -projectPath `"$project`""
+    if ($RunTests) {
+        foreach ($platform in @("EditMode","PlayMode")) {
+            $log = Join-Path $logs "$platform-$id.log"
+            $xml = Join-Path $logs "$platform-$id.xml"
+            Write-Host "Unity Test Framework: $platform"
+            Invoke-Unity "$common -runTests -testPlatform $platform -testResults `"$xml`" -logFile `"$log`"" $log
+            if (-not (Test-Path $xml)) { throw "No test XML: $xml" }
+            [xml]$results = Get-Content $xml -Raw
+            $run = $results.'test-run'
+            if (-not $run -or [int]$run.total -lt 1 -or [int]$run.failed -ne 0 -or $run.result -ne "Passed") {
+                throw "Test results not passed: $xml"
+            }
+            Write-Host "$platform passed: $($run.passed) tests" -ForegroundColor Green
+        }
+    }
+    if ($Build) {
+        $log = Join-Path $logs "Build-$id.log"
+        $env:EVERLIFE_BUILD_REVISION = $Revision
+        Write-Host "Building technical APK. Please wait."
+        Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
+        $apk = Join-Path $project "Builds\EverLife-0.0.1-Technical.apk"
+        if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
+            throw "Build success marker or APK missing. Log: $log"
+        }
+        $sha = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not (Select-String -Path $log -SimpleMatch "sha256=$sha" -Quiet)) { throw "APK hash mismatch." }
+        Write-Host "EVERLIFE_BUILD_OK: $apk"
+        Write-Host "SHA-256: $sha"
+        if ($Install) {
+            $adb = Join-Path (Split-Path $editor) "Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
+            if (-not (Test-Path $adb)) { throw "ADB not found." }
+            $devices = @(& $adb devices | Where-Object { $_ -match '^\S+\s+device\s*$' })
+            if ($devices.Count -ne 1) { throw "Connect and unlock exactly one authorized Android device." }
+            $serial = ($devices[0] -split '\s+')[0]
+            & $adb -s $serial install -r $apk
+            if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
+            & $adb -s $serial shell monkey -p org.everlife.game -c android.intent.category.LAUNCHER 1
+            if ($LASTEXITCODE -ne 0) { throw "Launch request failed. APK installed; open EverLife manually." }
+            Write-Host "EVERLIFE_INSTALL_OK: launch requested on connected Android device" -ForegroundColor Green
+        }
+    }
+}
+finally {
+    # Only the directory created for this invocation is removed.
+    if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
+}

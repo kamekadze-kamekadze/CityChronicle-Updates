@@ -1,0 +1,7 @@
+{
+    "name": "EverLife.Foundation.EditMode",
+    "references": ["EverLife.Foundation.Core"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}
