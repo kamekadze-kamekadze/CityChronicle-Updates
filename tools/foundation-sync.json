@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs",
-      "sha256": "dfb2a195e5caee0c57edc8e228b1abe6153f4a70c13e0ac01e6ad9ee47ec6bdb",
-      "baseline_sha256": null
+      "sha256": "c57d113c64049d6bd00722779d37f162f52cf7d907b37dc5af19ec614cf907a9",
+      "baseline_sha256": "dfb2a195e5caee0c57edc8e228b1abe6153f4a70c13e0ac01e6ad9ee47ec6bdb"
     },
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs.meta",
@@ -57,8 +57,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs",
-      "sha256": "3de5d58c03e40b8e08b6747fb2701a39e635fdc6485e69154a36c91bfb7a7fe1",
-      "baseline_sha256": null
+      "sha256": "5ec6da79b074e1788ac11e6ccb2909c4e95e63a44ed6616fe463ad039f6b2a1e",
+      "baseline_sha256": "3de5d58c03e40b8e08b6747fb2701a39e635fdc6485e69154a36c91bfb7a7fe1"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs.meta",
@@ -159,6 +159,16 @@
       "path": "ProjectSettings/EditorBuildSettings.asset",
       "sha256": "7be8e41be4336acb8d34a43973a53114709f7e576357162b5a94feaa6a6d4576",
       "baseline_sha256": "348ba1eca4b0698957f264f877f76227b78583acd3138fd5fc85be92f158e261"
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Automation.cs",
+      "sha256": "2dfc023ae2eebea086f535357cf9f420c59743597b33051e39d70e5d5a5fd3af",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Automation.cs.meta",
+      "sha256": "dad6337608e5b9d109868df189e23f795d4906d0c32b5728c267a01330b402a8",
+      "baseline_sha256": null
     }
   ]
 }
