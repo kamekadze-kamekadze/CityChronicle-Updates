@@ -48,7 +48,10 @@
     {
       "path": "Assets/EverLife/Foundation/LabBase.mat",
       "sha256": "2fe5b571a0ba2c2271facb876a832f94238b110cc3165cb5d163ecf018f62b3a",
-      "baseline_sha256": null
+      "baseline_sha256": null,
+      "equivalent_sha256": [
+        "431cd407b9ccf5fc9475d3ea172db5493ea3fd34bad7fb44a8c190717a100eed"
+      ]
     },
     {
       "path": "Assets/EverLife/Foundation/LabBase.mat.meta",
