@@ -1,6 +1,26 @@
 import copy
 import unittest
-from run_qualification import check_suite, MODES
+from run_qualification import check_suite, MODES, resolve_launcher
+
+
+class LauncherTests(unittest.TestCase):
+    def test_game_activity(self):
+        output = ("priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n"
+                  "org.everlife.game/com.unity3d.player.UnityPlayerGameActivity\n")
+        self.assertEqual(resolve_launcher(output),
+                         "org.everlife.game/com.unity3d.player.UnityPlayerGameActivity")
+
+    def test_relative_activity(self):
+        self.assertEqual(resolve_launcher("org.everlife.game/.MainActivity"),
+                         "org.everlife.game/.MainActivity")
+
+    def test_no_activity(self):
+        with self.assertRaises(RuntimeError):
+            resolve_launcher("No activity found")
+
+    def test_wrong_package(self):
+        with self.assertRaises(RuntimeError):
+            resolve_launcher("org.other.game/.MainActivity")
 
 
 class QualificationTests(unittest.TestCase):
