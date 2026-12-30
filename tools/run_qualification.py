@@ -16,6 +16,17 @@ ROOT = f"/sdcard/Android/data/{PACKAGE}/files/foundation"
 MODES = "ABBAABA"
 
 
+def resolve_launcher(output):
+    """Select the package's exact launcher component, even if not DEFAULT."""
+    matches = [
+        line.strip() for line in output.splitlines()
+        if re.fullmatch(re.escape(PACKAGE) + r"/[A-Za-z0-9_.$]+", line.strip())
+    ]
+    if len(matches) != 1:
+        raise RuntimeError("Cannot resolve exactly one EverLife launcher: " + output.strip())
+    return matches[0]
+
+
 def check_suite(marker, runs, session, revision):
     issues = []
     selected = sorted((r for r in runs if r.get("suiteId") == session),
@@ -96,8 +107,15 @@ def main():
         if len(devices) != 1:
             raise RuntimeError("Connect exactly one authorized Android device")
         serial = devices[0]
-        launch = device("shell", "am", "start", "-W", "-S", "-a", "android.intent.action.MAIN",
-                        "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
+        resolved = device("shell", "cmd", "package", "resolve-activity", "--brief",
+                          "-a", "android.intent.action.MAIN",
+                          "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+        (folder/"resolve-activity.txt").write_text(resolved, encoding="utf-8")
+        component = resolve_launcher(resolved)
+        print("Resolved launcher: " + component, flush=True)
+        launch = device("shell", "am", "start", "-W", "-S", "-n", component,
+                        "-a", "android.intent.action.MAIN",
+                        "-c", "android.intent.category.LAUNCHER",
                         "--es", "everlife_qualification", session)
         (folder/"launch.txt").write_text(launch, encoding="utf-8")
         if "Error" in launch or "Exception" in launch:
