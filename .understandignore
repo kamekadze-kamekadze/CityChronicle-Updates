@@ -1,0 +1,24 @@
+# Generated / local Unity contents and developer tool internals
+/Library/
+/Temp/
+/Obj/
+/Build/
+/Builds/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+/.everlife-tools/
+/.agents/
+/.ua/
+/.understand-anything/
+/nanolize-runs/
+/Assets/EverLife/GeneratedBuildInfo/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pfx
+.env
+.env.*
