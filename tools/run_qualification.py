@@ -1,0 +1,158 @@
+"""Run an internal EverLife Android qualification and retain its evidence locally."""
+import argparse
+import datetime as dt
+import json
+import re
+import shutil
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+from analyze_qualification import audit
+
+PACKAGE = "org.everlife.game"
+ROOT = f"/sdcard/Android/data/{PACKAGE}/files/foundation"
+MODES = "ABBAABA"
+
+
+def check_suite(marker, runs, session, revision):
+    issues = []
+    selected = sorted((r for r in runs if r.get("suiteId") == session),
+                      key=lambda r: r.get("suiteStep") or 0)
+    if marker.get("sessionId") != session or marker.get("sourceRevision") != revision:
+        issues.append("Session/revision marker mismatch")
+    if marker.get("result") != "completed":
+        issues.append("Suite did not complete: " + str(marker.get("result")))
+    if len(selected) != 7 or [r["runId"] for r in selected] != marker.get("runIds"):
+        issues.append("Missing or unexpected runs")
+    for i, r in enumerate(selected):
+        a, t, c = r["analysis"], r["thermal"], r["configuration"]
+        if (i >= 7 or r["suiteStep"] != i+1 or r["mode"] != MODES[i]
+                or r["requestedSeconds"] != (1800 if i == 6 else 90)
+                or r["sourceRevision"] != revision or r["buildGuid"] != marker.get("buildGuid")
+                or r["appVersion"] != "0.0.2"):
+            issues.append("Unexpected identity or schedule: " + r["runId"])
+        if not a["validForComparison"] or not t["covered"]:
+            issues.append("Incomplete evidence: " + r["runId"])
+        if c != selected[0]["configuration"] or c.get("graphicsApi") != "Vulkan" or c.get("targetFps") != 60:
+            issues.append("Configuration mismatch: " + r["runId"])
+        if r["shortAThresholdsPassed"] is False or a["overall"]["framesOver100Ms"]:
+            issues.append("Frame threshold/outlier: " + r["runId"])
+        if t.get("maxThermalStatus", 0) >= 3:
+            issues.append("Elevated thermal status: " + r["runId"])
+    for i in (0, 2, 4):
+        if len(selected) <= i+1:
+            break
+        a, b = selected[i:i+2]
+        if a["mode"] == "B":
+            a, b = b, a
+        if a["thermal"]["covered"] and b["thermal"]["covered"]:
+            if abs(a["thermal"]["startTempC"] - b["thermal"]["startTempC"]) > 1:
+                issues.append(f"Pair {i//2+1}: temperature mismatch")
+            if a["thermal"]["usbPower"] != b["thermal"]["usbPower"]:
+                issues.append(f"Pair {i//2+1}: USB power mismatch")
+        am, bm = a["analysis"]["overall"], b["analysis"]["overall"]
+        if bm["averageFps"] < am["averageFps"] * .98 or bm["p95Ms"] > am["p95Ms"] + 1:
+            issues.append(f"Pair {i//2+1}: observer overhead")
+    if len(selected) == 7:
+        a = selected[-1]["analysis"]
+        if a["lastFiveMinutes"]["averageFps"] < a["firstFiveMinutes"]["averageFps"] * .95:
+            issues.append("Long run: FPS degradation")
+    return {"result": "review_required" if issues else "automated_checks_passed",
+            "issues": issues, "runCount": len(selected), "runs": selected}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adb", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-fA-F0-9]{40}", args.revision):
+        parser.error("Expected pinned revision")
+    session = uuid.uuid4().hex
+    folder = args.output / ("EverLife-Qualification-" + session)
+    folder.mkdir(parents=True)
+    def cmd(*parts, timeout=30, check=True):
+        p = subprocess.run([args.adb, *parts], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout)
+        if check and p.returncode:
+            raise RuntimeError(f"ADB {parts[0]}: {p.stderr.strip() or p.stdout.strip()}")
+        return p.stdout
+    serial = None
+    marker = {}
+    failure = None
+    started = time.monotonic()
+    def device(*parts, **kwargs):
+        return cmd("-s", serial, *parts, **kwargs)
+    def sample():
+        with (folder/"device-samples.txt").open("a", encoding="utf-8") as out:
+            out.write(f"=== elapsed={time.monotonic()-started:.1f} UTC={dt.datetime.now(dt.timezone.utc).isoformat()} ===\n")
+            for parts in (("battery",), ("meminfo", PACKAGE), ("thermalservice",)):
+                out.write(device("shell", "dumpsys", *parts)+"\n")
+    try:
+        devices = re.findall(r"^(\S+)\s+device\s*$", cmd("devices"), re.M)
+        if len(devices) != 1:
+            raise RuntimeError("Connect exactly one authorized Android device")
+        serial = devices[0]
+        launch = device("shell", "am", "start", "-W", "-S", "-a", "android.intent.action.MAIN",
+                        "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
+                        "--es", "everlife_qualification", session)
+        (folder/"launch.txt").write_text(launch, encoding="utf-8")
+        if "Error" in launch or "Exception" in launch:
+            raise RuntimeError("Launch failed: " + launch)
+        print("Qualification started. Keep phone connected and foreground. About 42 minutes.", flush=True)
+        missing_process = 0
+        while time.monotonic() - started < 3000:
+            sample()
+            raw = device("shell", "cat", f"{ROOT}/suites/{session}/result.json", check=False)
+            if raw.lstrip().startswith("{"):
+                marker = json.loads(raw)
+                (folder/"suite-result.json").write_text(raw, encoding="utf-8")
+                sample()
+                break
+            if time.monotonic() - started > 60:
+                pid = device("shell", "pidof", PACKAGE, check=False).strip()
+                missing_process = 0 if re.fullmatch(r"[0-9 ]+", pid) else missing_process + 1
+                if missing_process >= 2:
+                    raise RuntimeError("EverLife process is no longer running")
+            print(f"Collecting: {(time.monotonic()-started)/60:.1f} min", flush=True)
+            time.sleep(10)
+        if not marker:
+            raise RuntimeError("No final marker within 50 minutes")
+    except (Exception, KeyboardInterrupt) as exc:
+        failure = str(exc) or type(exc).__name__
+        print("Stopped: " + failure, flush=True)
+    finally:
+        if serial:
+            try:
+                # Pull only named runs on completion; on interruption recover exported runs.
+                target = folder/"reports"
+                target.mkdir(exist_ok=True)
+                ids = marker.get("runIds", [])
+                if ids and all(re.fullmatch(r"[a-f0-9]{32}", x) for x in ids):
+                    for rid in ids:
+                        device("pull", f"{ROOT}/reports/{rid}", str(target/rid), timeout=120)
+                else:
+                    device("pull", ROOT+"/reports", str(target), timeout=120)
+            except Exception as exc:
+                failure = (failure or "") + "; pull: " + str(exc)
+        archive = Path(shutil.make_archive(str(folder), "zip", folder))
+        try:
+            result = check_suite(marker, audit([archive])["runs"], session, args.revision)
+        except Exception as exc:
+            result = {"result": "review_required", "issues": ["Evidence read: "+str(exc)]}
+        if failure:
+            result["result"] = "review_required"
+            result["issues"].append(failure)
+        (folder/"qualification-summary.json").write_text(
+            json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+        shutil.make_archive(str(folder), "zip", folder)
+        print("EVERLIFE_QUALIFICATION_" + result["result"].upper(), flush=True)
+        print(str(archive), flush=True)
+    return 0 if result["result"] == "automated_checks_passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
