@@ -1,6 +1,6 @@
 import copy
 import unittest
-from run_qualification import check_suite, MODES, resolve_launcher
+from run_qualification import check_suite, MODES, resolve_launcher, sample_after_completion
 
 
 class LauncherTests(unittest.TestCase):
@@ -21,6 +21,14 @@ class LauncherTests(unittest.TestCase):
     def test_wrong_package(self):
         with self.assertRaises(RuntimeError):
             resolve_launcher("org.other.game/.MainActivity")
+
+
+class FinalSamplingTests(unittest.TestCase):
+    def test_samples_on_both_sides_of_wait(self):
+        events = []
+        sample_after_completion(lambda: events.append("sample"),
+                                lambda seconds: events.append(seconds))
+        self.assertEqual(events, ["sample", 10, "sample"])
 
 
 class QualificationTests(unittest.TestCase):
