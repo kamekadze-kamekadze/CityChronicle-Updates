@@ -61,6 +61,11 @@ try {
         if (Test-Path $dest) {
             $current = (Get-FileHash $dest -Algorithm SHA256).Hash
             if ($current -eq $item.sha256) { continue }
+            # Preserve only explicitly reviewed, source-equivalent Unity serialization variants.
+            if (@($item.equivalent_sha256) -contains $current) {
+                Write-Host "EVERLIFE_SYNC_EQUIVALENT: $relative (preserved)" -ForegroundColor Green
+                continue
+            }
             if (-not $item.baseline_sha256 -or $current -ne $item.baseline_sha256) {
                 throw "Local file differs from tested template: $relative. No files have been copied."
             }
