@@ -19,8 +19,16 @@ namespace EverLife.EditorTools
         {
             AndroidFoundationSetup.Apply();
             bool automation = Environment.GetEnvironmentVariable("EVERLIFE_AUTOMATION_BUILD") == "1";
-            string output = automation ? "Builds/EverLife-0.0.2-Automation.apk" : Output;
-            if (automation)
+            bool residential = Environment.GetEnvironmentVariable("EVERLIFE_RESIDENTIAL_BUILD") == "1";
+            const string residentialScene = "Assets/EverLife/Scenes/ResidentialLot.unity";
+            string output = residential ? "Builds/EverLife-0.0.3-Residential.apk" :
+                automation ? "Builds/EverLife-0.0.2-Automation.apk" : Output;
+            if (residential)
+            {
+                PlayerSettings.bundleVersion = "0.0.3";
+                PlayerSettings.Android.bundleVersionCode = 3;
+            }
+            else if (automation)
             {
                 PlayerSettings.bundleVersion = "0.0.2";
                 PlayerSettings.Android.bundleVersionCode = 2;
@@ -29,6 +37,8 @@ namespace EverLife.EditorTools
                 throw new InvalidOperationException("Technical build must use the local debug key, not a custom key.");
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null)
                 throw new InvalidOperationException("TechnicalLab scene not found.");
+            if (residential && AssetDatabase.LoadAssetAtPath<SceneAsset>(residentialScene) == null)
+                throw new InvalidOperationException("Residential scene not found.");
             if (Directory.Exists(Generated))
                 throw new InvalidOperationException("Unexpected build-info directory; inspect it before retrying.");
 
@@ -44,7 +54,7 @@ namespace EverLife.EditorTools
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 var options = new BuildPlayerOptions
                 {
-                    scenes = new[] { ScenePath },
+                    scenes = residential ? new[] { residentialScene, ScenePath } : new[] { ScenePath },
                     locationPathName = output,
                     target = BuildTarget.Android,
                     options = BuildOptions.None,
