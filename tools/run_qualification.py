@@ -34,8 +34,9 @@ def sample_after_completion(sample, sleep=time.sleep):
     sample()
 
 
-def check_suite(marker, runs, session, revision):
+def check_suite(marker, runs, session, revision, profile="technical"):
     issues = []
+    expected_version = "0.0.3" if profile == "residential" else "0.0.2"
     selected = sorted((r for r in runs if r.get("suiteId") == session),
                       key=lambda r: r.get("suiteStep") or 0)
     if marker.get("sessionId") != session or marker.get("sourceRevision") != revision:
@@ -49,13 +50,20 @@ def check_suite(marker, runs, session, revision):
         if (i >= 7 or r["suiteStep"] != i+1 or r["mode"] != MODES[i]
                 or r["requestedSeconds"] != (1800 if i == 6 else 90)
                 or r["sourceRevision"] != revision or r["buildGuid"] != marker.get("buildGuid")
-                or r["appVersion"] != "0.0.2"):
+                or r["appVersion"] != expected_version):
             issues.append("Unexpected identity or schedule: " + r["runId"])
         if not a["validForComparison"] or not t["covered"]:
             issues.append("Incomplete evidence: " + r["runId"])
         if c != selected[0]["configuration"] or c.get("graphicsApi") != "Vulkan" or c.get("targetFps") != 60:
             issues.append("Configuration mismatch: " + r["runId"])
-        if r["shortAThresholdsPassed"] is False or a["overall"]["framesOver100Ms"]:
+        if profile == "residential":
+            if c.get("workload") != "residential-v1" or not 0 < c.get("materialBatches", 0) <= 24 or c.get("geometryTriangles", 0) <= 0:
+                issues.append("Residential workload mismatch: " + r["runId"])
+            if a["overall"]["averageFps"] < 45 or a["overall"]["onePercentLowFps"] < 30:
+                issues.append("Residential performance below provisional target: " + r["runId"])
+        elif r["shortAThresholdsPassed"] is False:
+            issues.append("Technical short A threshold: " + r["runId"])
+        if a["overall"]["framesOver100Ms"]:
             issues.append("Frame threshold/outlier: " + r["runId"])
         if t.get("maxThermalStatus", 0) >= 3:
             issues.append("Elevated thermal status: " + r["runId"])
@@ -85,6 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--profile", choices=("technical", "residential"), default="technical")
     parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-fA-F0-9]{40}", args.revision):
@@ -138,6 +147,15 @@ def main():
                 # Keep the existing immediate sample and collect a later one.
                 # Coverage still requires a genuine post-end observation.
                 sample_after_completion(sample)
+                if args.profile == "residential":
+                    # Take an optional visual receipt only AFTER the measured workload.
+                    try:
+                        shot = subprocess.run([args.adb, "-s", serial, "exec-out", "screencap", "-p"],
+                                              capture_output=True, timeout=15, check=True).stdout
+                        if shot.startswith(b"\x89PNG\r\n\x1a\n"):
+                            (folder/"residential-preview.png").write_bytes(shot)
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        print("Optional screenshot unavailable: " + str(exc), flush=True)
                 break
             if time.monotonic() - started > 60:
                 pid = device("shell", "pidof", PACKAGE, check=False).strip()
@@ -167,7 +185,7 @@ def main():
                 failure = (failure or "") + "; pull: " + str(exc)
         archive = Path(shutil.make_archive(str(folder), "zip", folder))
         try:
-            result = check_suite(marker, audit([archive])["runs"], session, args.revision)
+            result = check_suite(marker, audit([archive])["runs"], session, args.revision, args.profile)
         except Exception as exc:
             result = {"result": "review_required", "issues": ["Evidence read: "+str(exc)]}
         if failure:
