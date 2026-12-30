@@ -3,9 +3,17 @@ param(
     [string]$ProjectPath = "$env:USERPROFILE\EverLife",
     [switch]$RunTests,
     [switch]$Build,
-    [switch]$Install
+    [switch]$Install,
+    [switch]$Qualification
 )
 $ErrorActionPreference = 'Stop'
+if ($Qualification) {
+    $RunTests = $true; $Build = $true; $Install = $true
+    $python = Get-Command python.exe -ErrorAction SilentlyContinue
+    if (-not $python) { throw "Python 3.10+ required for automated qualification." }
+    & $python.Source -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)"
+    if ($LASTEXITCODE -ne 0) { throw "Python 3.10+ required for automated qualification." }
+}
 if ($Install -and -not $Build) { throw "Install requires -Build." }
 $project = (Resolve-Path $ProjectPath).Path
 $editor = "C:\Program Files\Unity\Hub\Editor\6000.3.31f1\Editor\Unity.exe"
@@ -98,9 +106,10 @@ try {
     if ($Build) {
         $log = Join-Path $logs "Build-$id.log"
         $env:EVERLIFE_BUILD_REVISION = $Revision
+        $env:EVERLIFE_AUTOMATION_BUILD = if ($Qualification) { "1" } else { "0" }
         Write-Host "Building technical APK. Please wait."
         Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
-        $apk = Join-Path $project "Builds\EverLife-0.0.1-Technical.apk"
+        $apk = Join-Path $project $(if ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
         if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
             throw "Build success marker or APK missing. Log: $log"
         }
@@ -116,6 +125,11 @@ try {
             $serial = ($devices[0] -split '\s+')[0]
             & $adb -s $serial install -r $apk
             if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
+            if ($Qualification) {
+                & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision
+                if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
+                return
+            }
             & $adb -s $serial shell monkey -p org.everlife.game -c android.intent.category.LAUNCHER 1
             if ($LASTEXITCODE -ne 0) { throw "Launch request failed. APK installed; open EverLife manually." }
             Write-Host "EVERLIFE_INSTALL_OK: launch requested on connected Android device" -ForegroundColor Green
@@ -123,6 +137,7 @@ try {
     }
 }
 finally {
+    Remove-Item Env:EVERLIFE_AUTOMATION_BUILD -ErrorAction SilentlyContinue
     # Only the directory created for this invocation is removed.
     if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
 }
