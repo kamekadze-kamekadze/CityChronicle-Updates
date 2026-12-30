@@ -58,7 +58,7 @@ def audit(paths):
         with zipfile.ZipFile(path) as archive:
             names = {n.replace("\\", "/"): n for n in archive.namelist()}
             for name, original in names.items():
-                if name.endswith("/device-samples.txt"):
+                if name == "device-samples.txt" or name.endswith("/device-samples.txt"):
                     logs.append(samples(archive.read(original)))
                 if not name.endswith("/report.json"):
                     continue
@@ -85,7 +85,7 @@ def audit(paths):
         fps_pass = (metrics["averageFps"] >= 59 and metrics["onePercentLowFps"] >= 50
                     and metrics["p95Ms"] <= 20 and metrics["p99Ms"] <= 25
                     and not metrics["framesOver100Ms"]) if short_a else None
-        runs.append({"runId": report["runId"], "startUtc": report["startUtc"],
+        runs.append({"runId": report["runId"], "suiteId": report.get("suiteId"), "suiteStep": report.get("suiteStep"), "appVersion": report.get("appVersion"), "startUtc": report["startUtc"],
                      "endUtc": report["endUtc"], "mode": report["mode"],
                      "requestedSeconds": report["requestedSeconds"],
                      "sourceRevision": report["sourceRevision"], "buildGuid": report["buildGuid"],
