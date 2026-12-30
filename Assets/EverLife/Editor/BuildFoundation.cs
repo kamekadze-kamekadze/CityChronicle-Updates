@@ -18,6 +18,13 @@ namespace EverLife.EditorTools
         public static void Build()
         {
             AndroidFoundationSetup.Apply();
+            bool automation = Environment.GetEnvironmentVariable("EVERLIFE_AUTOMATION_BUILD") == "1";
+            string output = automation ? "Builds/EverLife-0.0.2-Automation.apk" : Output;
+            if (automation)
+            {
+                PlayerSettings.bundleVersion = "0.0.2";
+                PlayerSettings.Android.bundleVersionCode = 2;
+            }
             if (PlayerSettings.Android.useCustomKeystore)
                 throw new InvalidOperationException("Technical build must use the local debug key, not a custom key.");
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null)
@@ -28,7 +35,7 @@ namespace EverLife.EditorTools
             string revision = Environment.GetEnvironmentVariable("EVERLIFE_BUILD_REVISION");
             if (string.IsNullOrWhiteSpace(revision)) revision = "unverified-local";
             if (revision.Length > 128) throw new ArgumentException("Invalid build revision.");
-            Directory.CreateDirectory(Path.GetDirectoryName(Output));
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
             // Remove only our generated stamp, not user assets.
             try
             {
@@ -38,18 +45,19 @@ namespace EverLife.EditorTools
                 var options = new BuildPlayerOptions
                 {
                     scenes = new[] { ScenePath },
-                    locationPathName = Output,
+                    locationPathName = output,
                     target = BuildTarget.Android,
-                    options = BuildOptions.None
+                    options = BuildOptions.None,
+                    extraScriptingDefines = automation ? new[] { "EVERLIFE_INTERNAL_AUTOMATION" } : Array.Empty<string>()
                 };
                 BuildReport result = BuildPipeline.BuildPlayer(options);
-                if (result.summary.result != BuildResult.Succeeded || !File.Exists(Output))
+                if (result.summary.result != BuildResult.Succeeded || !File.Exists(output))
                     throw new InvalidOperationException("Android build result: " + result.summary.result);
                 string hash;
                 using (var sha = SHA256.Create())
-                using (var stream = File.OpenRead(Output))
+                using (var stream = File.OpenRead(output))
                     hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                Debug.Log($"EVERLIFE_BUILD_OK path={Output} sha256={hash} bytes={result.summary.totalSize}");
+                Debug.Log($"EVERLIFE_BUILD_OK path={output} sha256={hash} bytes={result.summary.totalSize}");
             }
             finally
             {
