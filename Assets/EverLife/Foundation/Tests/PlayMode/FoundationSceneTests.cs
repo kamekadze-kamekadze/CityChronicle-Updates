@@ -9,6 +9,23 @@ namespace EverLife.Foundation.Tests
     public sealed class FoundationSceneTests
     {
         [UnityTest]
+        public IEnumerator ResidentialSceneBootsWithBatchedGeometryAndCamera()
+        {
+            yield return SceneManager.LoadSceneAsync("ResidentialLot", LoadSceneMode.Single);
+            yield return null;
+            var lot = GameObject.Find("Residential Lot");
+            Assert.That(lot, Is.Not.Null);
+            Assert.That(GameObject.Find("Foundation Geometry"), Is.Null);
+            Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 24));
+            Assert.That(Camera.main, Is.Not.Null);
+            Assert.That(Camera.main.orthographic, Is.True);
+            Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
+            Assert.That(Application.targetFrameRate, Is.EqualTo(60));
+            foreach (var filter in lot.GetComponentsInChildren<MeshFilter>())
+                Assert.That(filter.sharedMesh.vertexCount, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
         public IEnumerator TechnicalLabBootsWithCameraAndControls()
         {
             // Read-only scene smoke test; do not exercise save writes here.
