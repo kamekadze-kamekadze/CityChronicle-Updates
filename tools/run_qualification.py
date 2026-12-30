@@ -27,6 +27,13 @@ def resolve_launcher(output):
     return matches[0]
 
 
+def sample_after_completion(sample, sleep=time.sleep):
+    """Bracket the device end timestamp despite small host/device clock offsets."""
+    sample()
+    sleep(10)
+    sample()
+
+
 def check_suite(marker, runs, session, revision):
     issues = []
     selected = sorted((r for r in runs if r.get("suiteId") == session),
@@ -128,7 +135,9 @@ def main():
             if raw.lstrip().startswith("{"):
                 marker = json.loads(raw)
                 (folder/"suite-result.json").write_text(raw, encoding="utf-8")
-                sample()
+                # Keep the existing immediate sample and collect a later one.
+                # Coverage still requires a genuine post-end observation.
+                sample_after_completion(sample)
                 break
             if time.monotonic() - started > 60:
                 pid = device("shell", "pidof", PACKAGE, check=False).strip()
