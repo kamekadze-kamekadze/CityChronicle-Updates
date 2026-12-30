@@ -4,7 +4,8 @@ param(
     [switch]$RunTests,
     [switch]$Build,
     [switch]$Install,
-    [switch]$Qualification
+    [switch]$Qualification,
+    [switch]$Residential
 )
 $ErrorActionPreference = 'Stop'
 if ($Qualification) {
@@ -112,9 +113,10 @@ try {
         $log = Join-Path $logs "Build-$id.log"
         $env:EVERLIFE_BUILD_REVISION = $Revision
         $env:EVERLIFE_AUTOMATION_BUILD = if ($Qualification) { "1" } else { "0" }
+        $env:EVERLIFE_RESIDENTIAL_BUILD = if ($Residential) { "1" } else { "0" }
         Write-Host "Building technical APK. Please wait."
         Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
-        $apk = Join-Path $project $(if ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
+        $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.3-Residential.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
         if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
             throw "Build success marker or APK missing. Log: $log"
         }
@@ -131,7 +133,8 @@ try {
             & $adb -s $serial install -r $apk
             if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
             if ($Qualification) {
-                & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision
+                $profile = if ($Residential) { "residential" } else { "technical" }
+                & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision --profile $profile
                 if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
                 return
             }
@@ -143,6 +146,7 @@ try {
 }
 finally {
     Remove-Item Env:EVERLIFE_AUTOMATION_BUILD -ErrorAction SilentlyContinue
+    Remove-Item Env:EVERLIFE_RESIDENTIAL_BUILD -ErrorAction SilentlyContinue
     # Only the directory created for this invocation is removed.
     if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
 }
