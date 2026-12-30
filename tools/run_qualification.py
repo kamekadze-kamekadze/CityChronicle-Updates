@@ -94,12 +94,16 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--profile", choices=("technical", "residential"), default="technical")
+    parser.add_argument("--attach-session", help="Collect an existing session without restarting the app")
     parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-fA-F0-9]{40}", args.revision):
         parser.error("Expected pinned revision")
-    session = uuid.uuid4().hex
-    folder = args.output / ("EverLife-Qualification-" + session)
+    if args.attach_session and not re.fullmatch(r"[a-f0-9]{32}", args.attach_session):
+        parser.error("Expected a 32-character lowercase session ID")
+    session = args.attach_session or uuid.uuid4().hex
+    suffix = "-Attached-" + uuid.uuid4().hex[:8] if args.attach_session else ""
+    folder = args.output / ("EverLife-Qualification-" + session + suffix)
     folder.mkdir(parents=True)
     def cmd(*parts, timeout=30, check=True):
         p = subprocess.run([args.adb, *parts], capture_output=True, text=True,
@@ -108,6 +112,7 @@ def main():
             raise RuntimeError(f"ADB {parts[0]}: {p.stderr.strip() or p.stdout.strip()}")
         return p.stdout
     serial = None
+    tracked_pid = None
     marker = {}
     failure = None
     started = time.monotonic()
@@ -123,20 +128,27 @@ def main():
         if len(devices) != 1:
             raise RuntimeError("Connect exactly one authorized Android device")
         serial = devices[0]
-        resolved = device("shell", "cmd", "package", "resolve-activity", "--brief",
-                          "-a", "android.intent.action.MAIN",
-                          "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
-        (folder/"resolve-activity.txt").write_text(resolved, encoding="utf-8")
-        component = resolve_launcher(resolved)
-        print("Resolved launcher: " + component, flush=True)
-        launch = device("shell", "am", "start", "-W", "-S", "-n", component,
-                        "-a", "android.intent.action.MAIN",
-                        "-c", "android.intent.category.LAUNCHER",
-                        "--es", "everlife_qualification", session)
-        (folder/"launch.txt").write_text(launch, encoding="utf-8")
-        if "Error" in launch or "Exception" in launch:
-            raise RuntimeError("Launch failed: " + launch)
-        print("Qualification started. Keep phone connected and foreground. About 42 minutes.", flush=True)
+        if args.attach_session:
+            device("shell", "test", "-d", f"{ROOT}/suites/{session}")
+            (folder/"launch.txt").write_text("Attached to existing suite; no restart. Earlier telemetry unavailable.\n", encoding="utf-8")
+            print("Attached to existing qualification: " + session, flush=True)
+        else:
+            resolved = device("shell", "cmd", "package", "resolve-activity", "--brief",
+                              "-a", "android.intent.action.MAIN",
+                              "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+            (folder/"resolve-activity.txt").write_text(resolved, encoding="utf-8")
+            component = resolve_launcher(resolved)
+            print("Resolved launcher: " + component, flush=True)
+            launch = device("shell", "am", "start", "-W", "-S", "-n", component,
+                            "-a", "android.intent.action.MAIN",
+                            "-c", "android.intent.category.LAUNCHER",
+                            "--es", "everlife_qualification", session)
+            (folder/"launch.txt").write_text(launch, encoding="utf-8")
+            if "Error" in launch or "Exception" in launch:
+                raise RuntimeError("Launch failed: " + launch)
+            print("Qualification started. Keep phone connected and foreground. About 42 minutes.", flush=True)
+        initial_pid = device("shell", "pidof", PACKAGE, check=False).strip()
+        tracked_pid = initial_pid if re.fullmatch(r"[0-9]+", initial_pid) else None
         missing_process = 0
         while time.monotonic() - started < 3000:
             sample()
@@ -159,6 +171,11 @@ def main():
                 break
             if time.monotonic() - started > 60:
                 pid = device("shell", "pidof", PACKAGE, check=False).strip()
+                if re.fullmatch(r"[0-9]+", pid):
+                    if tracked_pid is None:
+                        tracked_pid = pid
+                    elif tracked_pid != pid:
+                        raise RuntimeError("EverLife process restarted unexpectedly")
                 missing_process = 0 if re.fullmatch(r"[0-9 ]+", pid) else missing_process + 1
                 if missing_process >= 2:
                     raise RuntimeError("EverLife process is no longer running")
@@ -171,6 +188,17 @@ def main():
         print("Stopped: " + failure, flush=True)
     finally:
         if serial:
+            if failure:
+                try:
+                    (folder/"exit-info.txt").write_text(
+                        device("shell", "dumpsys", "activity", "exit-info", PACKAGE, check=False),
+                        encoding="utf-8")
+                    if tracked_pid:
+                        (folder/"unity-log.txt").write_text(
+                            device("logcat", "-d", "--pid="+tracked_pid, "-s", "Unity", "AndroidRuntime", check=False),
+                            encoding="utf-8")
+                except Exception as exc:
+                    print("Optional failure diagnostics unavailable: " + str(exc), flush=True)
             try:
                 # Pull only named runs on completion; on interruption recover exported runs.
                 target = folder/"reports"
