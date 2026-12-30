@@ -31,6 +31,40 @@ class FinalSamplingTests(unittest.TestCase):
         self.assertEqual(events, ["sample", 10, "sample"])
 
 
+class AttachTests(unittest.TestCase):
+    def test_existing_suite_never_restarts(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        from run_qualification import main
+
+        session = "c" * 32
+        revision = "a" * 40
+        commands = []
+        def adb(command, **kwargs):
+            commands.append(command)
+            if command[-1] == "devices":
+                stdout = "List of devices attached\n123 device\n"
+            elif "pidof" in command:
+                stdout = "1234\n"
+            elif "cat" in command:
+                stdout = json.dumps(dict(sessionId=session, sourceRevision=revision,
+                                         result="completed", runIds=[]))
+            else:
+                stdout = ""
+            return CompletedProcess(command, 0, stdout, "")
+
+        with tempfile.TemporaryDirectory() as output:
+            argv = ["run_qualification.py", "--adb", "adb", "--revision", revision,
+                    "--attach-session", session, "--output", output]
+            with patch("sys.argv", argv), patch("run_qualification.subprocess.run", adb), \
+                 patch("run_qualification.time.sleep"), patch("run_qualification.audit", return_value={"runs": []}):
+                self.assertEqual(main(), 1)  # No frame evidence, so cannot qualify.
+        self.assertFalse(any("am" in cmd and "start" in cmd for cmd in commands))
+        self.assertTrue(any("cat" in cmd and session in cmd[-1] for cmd in commands))
+
+
 class QualificationTests(unittest.TestCase):
     def setUp(self):
         self.rev = "a"*40
