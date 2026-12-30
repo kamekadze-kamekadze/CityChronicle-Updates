@@ -37,7 +37,7 @@ class QualificationTests(unittest.TestCase):
         self.session = "b"*32
         self.marker = dict(sessionId=self.session, sourceRevision=self.rev,
                            result="completed", buildGuid="build", runIds=[str(i) for i in range(7)])
-        metrics = dict(averageFps=59.85, p95Ms=16.71, framesOver100Ms=0)
+        metrics = dict(averageFps=59.85, onePercentLowFps=59.80, p95Ms=16.71, framesOver100Ms=0)
         self.runs = [
             dict(runId=str(i), suiteId=self.session, suiteStep=i+1, mode=mode,
                  requestedSeconds=1800 if i == 6 else 90, sourceRevision=self.rev,
@@ -55,6 +55,16 @@ class QualificationTests(unittest.TestCase):
 
     def test_complete(self):
         self.assertEqual(self.check()["result"], "automated_checks_passed")
+
+    def test_residential_profile(self):
+        for r in self.runs:
+            r["appVersion"] = "0.0.3"
+            r["configuration"].update(workload="residential-v1", materialBatches=18, geometryTriangles=5000)
+        self.assertEqual(check_suite(self.marker, self.runs, self.session, self.rev, "residential")["result"],
+                         "automated_checks_passed")
+        self.runs[0]["configuration"]["workload"] = "technical-v1"
+        self.assertEqual(check_suite(self.marker, self.runs, self.session, self.rev, "residential")["result"],
+                         "review_required")
 
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
