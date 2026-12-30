@@ -41,7 +41,8 @@ namespace EverLife.Foundation
         [Serializable]
         private sealed class Configuration
         {
-            public string graphicsApi, gpu, quality, renderPipeline, colorSpace;
+            public string graphicsApi, gpu, quality, renderPipeline, colorSpace, workload;
+            public int geometryTriangles, materialBatches;
             public int width, height, targetFps, msaa, vSync;
             public double refreshHz;
             public float renderScale, shadowDistance;
@@ -75,7 +76,8 @@ namespace EverLife.Foundation
             CreateWorld();
             CreateUi();
             RefreshMetadata();
-            if (store.HasData) Load();
+            if (residentialBenchmark) SetStatus("Свободный обзор участка. Тест — автоматический облёт.");
+            else if (store.HasData) Load();
             else SetStatus("Новый технический слот. Сохранение ещё не создано.");
             RefreshValue();
 #if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
@@ -87,6 +89,13 @@ namespace EverLife.Foundation
         {
             var camera = Camera.main;
             if (camera == null) throw new InvalidOperationException("TechnicalLab requires its template camera.");
+            if (residentialBenchmark)
+            {
+                if (baseMaterial == null) throw new InvalidOperationException("Residential URP material missing.");
+                camera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+                CreateResidentialWorld(camera);
+                return;
+            }
             camera.transform.position = new Vector3(8f, 10f, -12f);
             camera.transform.LookAt(new Vector3(0f, 0.5f, 0f));
             camera.orthographic = true;
@@ -152,16 +161,25 @@ namespace EverLife.Foundation
             safeRoot = Rect("Safe Area", obj.transform, Vector2.zero, Vector2.one);
             UpdateSafeArea();
 
-            var top = Panel(safeRoot, new Vector2(0.015f, 0.82f), new Vector2(0.985f, 0.985f));
+            var top = Panel(safeRoot, new Vector2(0.015f, residentialBenchmark ? 0.875f : 0.82f), new Vector2(0.985f, 0.985f));
             metadata = Label(top, new Vector2(0.02f, 0.4f), new Vector2(0.98f, 0.98f), 24, TextAnchor.MiddleLeft);
             state = Label(top, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.4f), 24, TextAnchor.MiddleLeft);
 
-            var bottom = Panel(safeRoot, new Vector2(0.015f, 0.015f), new Vector2(0.985f, 0.28f));
+            var bottom = Panel(safeRoot, new Vector2(0.015f, 0.015f), new Vector2(0.985f, residentialBenchmark ? 0.225f : 0.28f));
             status = Label(bottom, new Vector2(0.02f, 0.66f), new Vector2(0.98f, 0.99f), 21, TextAnchor.MiddleLeft);
             float w = 0.96f / 4f;
-            AddControl(bottom, "Изменить значение", 0, 0, w, ChangeValue, out _);
-            AddControl(bottom, "Сохранить", 1, 0, w, Save, out _);
-            AddControl(bottom, "Загрузить", 2, 0, w, Load, out _);
+            if (residentialBenchmark)
+            {
+                AddControl(bottom, "Поворот", 0, 0, w, RotateLot, out _);
+                AddControl(bottom, "Масштаб", 1, 0, w, ZoomLot, out _);
+                AddControl(bottom, "Сброс камеры", 2, 0, w, ResetLot, out _);
+            }
+            else
+            {
+                AddControl(bottom, "Изменить значение", 0, 0, w, ChangeValue, out _);
+                AddControl(bottom, "Сохранить", 1, 0, w, Save, out _);
+                AddControl(bottom, "Загрузить", 2, 0, w, Load, out _);
+            }
             AddControl(bottom, "Диагностика: A", 3, 0, w, ToggleMode, out modeLabel);
             AddControl(bottom, "90 секунд", 0, 1, w, ToggleDuration, out durationLabel);
             AddControl(bottom, "Начать тест", 1, 1, w, StartCapture, out _);
@@ -267,8 +285,7 @@ namespace EverLife.Foundation
             {
                 capture.Sample(Time.unscaledDeltaTime);
                 double t = capture.Seconds;
-                float angle = (float)(t * 0.9d);
-                marker.localPosition = new Vector3(Mathf.Cos(angle) * 2.8f, 0.4f, Mathf.Sin(angle) * 2.8f);
+                AnimateWorkload(t);
                 if (!capture.Running) FinishCapture(capture.Result);
                 else if (extended && Time.unscaledTime >= nextHud)
                 {
@@ -312,7 +329,7 @@ namespace EverLife.Foundation
             else SetStatus("Ошибка загрузки: " + error);
         }
 
-        private void RefreshValue() => state.text = $"Тестовое значение: {value}" + (dirty ? " *" : "");
+        private void RefreshValue() => state.text = residentialBenchmark ? $"Участок 24 × 20 м | {lotTriangles:N0} треуг. | {lotBatches} пакетов" : $"Тестовое значение: {value}" + (dirty ? " *" : "");
         private void SetStatus(string message) => status.text = message;
 
         private void ToggleMode()
@@ -356,7 +373,8 @@ namespace EverLife.Foundation
             foreach (Button button in lockedDuringRun) button.interactable = false;
             stopButton.interactable = true;
             exportButton.interactable = false;
-            marker.localPosition = new Vector3(2.8f, 0.4f, 0);
+            if (residentialBenchmark) ResetLot();
+            else marker.localPosition = new Vector3(2.8f, 0.4f, 0);
             SetStatus($"Тест {report.mode}: {duration} секунд. Не сворачивать приложение.");
             capture.Start(duration);
         }
@@ -384,6 +402,7 @@ namespace EverLife.Foundation
             var rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             return new Configuration
             {
+                workload = Workload, geometryTriangles = lotTriangles, materialBatches = lotBatches,
                 graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
                 gpu = SystemInfo.graphicsDeviceName,
                 quality = QualitySettings.names[QualitySettings.GetQualityLevel()],
@@ -406,7 +425,7 @@ namespace EverLife.Foundation
         {
             Configuration c = ReadConfiguration();
             string shortRevision = revision.Length > 8 ? revision.Substring(0, 8) : revision;
-            metadata.text = $"EverLife {Application.version} • Technical Foundation • {shortRevision}\n" +
+            metadata.text = $"EverLife {Application.version} • {(residentialBenchmark ? "Жилой участок" : "Technical Foundation")} • {shortRevision}\n" +
                             $"{c.graphicsApi} | {c.width}×{c.height} | URP {c.renderScale:F2} | MSAA {c.msaa}× | {c.targetFps} FPS";
         }
 
@@ -455,6 +474,8 @@ namespace EverLife.Foundation
         private void OnDestroy()
         {
             foreach (Material material in materials) if (material != null) Destroy(material);
+            foreach (Mesh mesh in lotMeshes) if (mesh != null) Destroy(mesh);
+            if (lotGrain != null) Destroy(lotGrain);
         }
     }
 }
