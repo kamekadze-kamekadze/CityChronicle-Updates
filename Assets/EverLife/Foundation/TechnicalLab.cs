@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace EverLife.Foundation
 {
     [DisallowMultipleComponent]
-    public sealed class TechnicalLab : MonoBehaviour
+    public sealed partial class TechnicalLab : MonoBehaviour
     {
         [SerializeField] private Material baseMaterial;
         private const int TargetFps = 60;
@@ -54,6 +54,8 @@ namespace EverLife.Foundation
             public string runId, sourceRevision, buildGuid, appVersion, unityVersion, android, device;
             public string startUtc, endUtc, mode, result, measurementSource, limitations;
             public int requestedSeconds;
+            public string suiteId;
+            public int suiteStep;
             public Configuration start, end;
             public FrameSummary summary;
         }
@@ -76,6 +78,9 @@ namespace EverLife.Foundation
             if (store.HasData) Load();
             else SetStatus("Новый технический слот. Сохранение ещё не создано.");
             RefreshValue();
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+            TryBeginAutomation();
+#endif
         }
 
         private void CreateWorld()
@@ -248,6 +253,9 @@ namespace EverLife.Foundation
 
         private void Update()
         {
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+            TickAutomation();
+#endif
             if (Screen.width != lastWidth || Screen.height != lastHeight || Screen.safeArea != lastSafeArea)
             {
                 UpdateSafeArea();
@@ -339,6 +347,9 @@ namespace EverLife.Foundation
                 measurementSource = "Unity Update / Time.unscaledDeltaTime; application intervals, not presented frames",
                 limitations = "CPU/GPU time, Android PSS, temperatures: N/A in app; collect externally. First partial sample omitted."
             };
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+            if (suite != null) { report.suiteId = suite.sessionId; report.suiteStep = suiteIndex + 1; }
+#endif
             nextHud = Time.unscaledTime;
             live.text = "Расширенный наблюдатель";
             live.transform.parent.gameObject.SetActive(extended);
@@ -363,6 +374,9 @@ namespace EverLife.Foundation
             stopButton.interactable = false;
             exportButton.interactable = capture.Count > 0;
             SetStatus($"Тест {report.result}: {report.summary.averageFps:F1} FPS | P99 {report.summary.p99Ms:F1} мс");
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+            FinishAutomationRun();
+#endif
         }
 
         private Configuration ReadConfiguration()
@@ -396,9 +410,11 @@ namespace EverLife.Foundation
                             $"{c.graphicsApi} | {c.width}×{c.height} | URP {c.renderScale:F2} | MSAA {c.msaa}× | {c.targetFps} FPS";
         }
 
-        private void Export()
+        private void Export() => ExportReport();
+
+        private bool ExportReport()
         {
-            if (report == null || report.summary == null || capture.Running || capture.Count == 0) return;
+            if (report == null || report.summary == null || capture.Running || capture.Count == 0) return false;
             try
             {
                 string dir = Path.Combine(Application.persistentDataPath, "foundation", "reports", report.runId);
@@ -417,10 +433,12 @@ namespace EverLife.Foundation
                 File.WriteAllText(Path.Combine(dir, "report.json"), JsonUtility.ToJson(report, true), new UTF8Encoding(false));
                 SetStatus("Отчёт сохранён: " + report.runId);
                 Debug.Log("EVERLIFE_REPORT " + dir);
+                return true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 SetStatus("Ошибка экспорта: " + ex.Message);
+                return false;
             }
         }
 
@@ -428,6 +446,9 @@ namespace EverLife.Foundation
         {
             if (!paused) return;
             if (capture.Running) FinishCapture("interrupted_background");
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+            if (suite != null) EndAutomation("interrupted_background");
+#endif
             if (dirty) Save();
         }
 
