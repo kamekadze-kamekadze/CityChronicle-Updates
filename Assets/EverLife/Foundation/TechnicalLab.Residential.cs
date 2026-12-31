@@ -9,7 +9,7 @@ namespace EverLife.Foundation
     public sealed partial class TechnicalLab
     {
         [SerializeField] private bool residentialBenchmark;
-        private const string ResidentialWorkload = "residential-v2-interior";
+        private const string ResidentialWorkload = "residential-v3-resident";
         private readonly List<Mesh> lotMeshes = new List<Mesh>();
         private Texture2D lotGrain;
         private int lotTriangles, lotBatches;
@@ -108,7 +108,12 @@ namespace EverLife.Foundation
             var flowers = Group("Flower accents", new Color(.78f,.37f,.28f), .13f, false);
             var soil = Group("Mulch", new Color(.29f,.22f,.16f), shadows:false);
             Vector3 P(float x,float y,float z) => new Vector3(x,y,z);
-            void B(LotBatch b,float x,float y,float z,float w,float h,float d) => b.Box(P(x,y,z),P(w,h,d),Quaternion.identity);
+            bool outdoorObstacles = false;
+            void B(LotBatch b,float x,float y,float z,float w,float h,float d)
+            {
+                b.Box(P(x,y,z),P(w,h,d),Quaternion.identity);
+                if(outdoorObstacles && y+h*.5f > .55f && y-h*.5f < 1.65f) BlockFootprint(x,z,w,d);
+            }
 
             // Raised plot, pavement, front drive and sidewalk. Original dimensions in metres.
             B(grass,0,-.18f,0,24,.36f,20);
@@ -198,6 +203,10 @@ namespace EverLife.Foundation
             for(int i=0;i<4;i++) B(glass,-5.46f+i*.80f,2.13f,-2.045f,.62f,.34f,.03f);
 
             EmitLotBatches(exterior.transform, groups);
+            BlockFootprint(-4.25f,1.15f,4.2f,6.1f); // garage has no walkable interior yet
+            BlockFootprint(-.20f,-4.5f,.14f,.14f);
+            BlockFootprint(2.42f,-4.5f,.14f,.14f);
+            outdoorObstacles = true;
             // Rear terrace and small outdoor dining area.
             B(wood,1.55f,.19f,6.15f,6.8f,.34f,2.85f);
             for(int i=0;i<23;i++) B(woodLight,-1.7f+i*.29f,.37f,6.15f,.022f,.016f,2.75f);
@@ -241,13 +250,18 @@ namespace EverLife.Foundation
                 float x=6.45f+(float)rng.NextDouble()*.45f;
                 float z=-6f+i*.35f;
                 (i%2==0?leaf:leafLight).Ellipsoid(P(x,.37f,z),P(.42f,.42f,.40f));
+                BlockFootprint(x,z,.84f,.8f);
                 if(i%3==0) flowers.Ellipsoid(P(x,.67f,z),P(.15f,.14f,.15f));
             }
             for(int i=0;i<8;i++)
+            {
                 leafLight.Ellipsoid(P(-9.1f+i*.25f,.46f,3.65f+(i%2)*.55f),P(.45f,.48f,.45f));
+                BlockFootprint(-9.1f+i*.25f,3.65f+(i%2)*.55f,.9f,.9f);
+            }
 
             EmitLotBatches(root, groups);
             CreateInterior(root);
+            CreateResident(root);
             Debug.Log($"EVERLIFE_RESIDENTIAL_READY triangles={lotTriangles} materialBatches={lotBatches}");
         }
 

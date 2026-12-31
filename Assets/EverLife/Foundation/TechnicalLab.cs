@@ -59,6 +59,8 @@ namespace EverLife.Foundation
             public int suiteStep;
             public Configuration start, end;
             public FrameSummary summary;
+            public float residentDistance;
+            public int residentArrivals;
         }
 
         private void Awake()
@@ -80,7 +82,7 @@ namespace EverLife.Foundation
             {
                 UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Enable();
                 touchEnabled = true;
-                SetStatus("Один палец — обзор; два — масштаб и поворот. Интерьер — вид без крыши.");
+                SetStatus("Коснись свободного места для ходьбы; перетаскивание — обзор; два пальца — масштаб и поворот.");
             }
             else if (store.HasData) Load();
             else SetStatus("Новый технический слот. Сохранение ещё не создано.");
@@ -293,6 +295,7 @@ namespace EverLife.Foundation
                 locked |= suite != null;
 #endif
                 TickLotGesture(locked);
+                TickResident(Time.unscaledDeltaTime);
             }
             if (capture.Running)
             {
@@ -361,7 +364,7 @@ namespace EverLife.Foundation
         private void StartCapture()
         {
             if (capture.Running) return;
-            if (residentialBenchmark) SetInterior(true);
+            if (residentialBenchmark) { PrepareResidentBenchmark(); SetInterior(true); }
             report = new RunReport
             {
                 runId = Guid.NewGuid().ToString("N"),
@@ -401,7 +404,13 @@ namespace EverLife.Foundation
             report.endUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             report.end = ReadConfiguration();
             report.summary = capture.Summarize();
-            if (residentialBenchmark) ResetLot();
+            if (residentialBenchmark)
+            {
+                report.residentDistance = residentDistance;
+                report.residentArrivals = residentArrivals;
+                EndResidentBenchmark();
+                ResetLot();
+            }
             live.transform.parent.gameObject.SetActive(false);
             foreach (Button button in lockedDuringRun) button.interactable = true;
             stopButton.interactable = false;
@@ -440,7 +449,7 @@ namespace EverLife.Foundation
         {
             Configuration c = ReadConfiguration();
             string shortRevision = revision.Length > 8 ? revision.Substring(0, 8) : revision;
-            metadata.text = $"EverLife {Application.version} • {(residentialBenchmark ? "Жилой участок" : "Technical Foundation")} • {shortRevision}\n" +
+            metadata.text = $"EverLife {Application.version} • {(residentialBenchmark ? "Первый персонаж" : "Technical Foundation")} • {shortRevision}\n" +
                             $"{c.graphicsApi} | {c.width}×{c.height} | URP {c.renderScale:F2} | MSAA {c.msaa}× | {c.targetFps} FPS";
         }
 

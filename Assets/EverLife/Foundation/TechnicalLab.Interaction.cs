@@ -41,6 +41,7 @@ namespace EverLife.Foundation
 
         private void BlockGesture()
         {
+            residentTap.Cancel();
             gestureBlocked = true;
             previousCount = 0;
         }
@@ -58,11 +59,15 @@ namespace EverLife.Foundation
             var touches = FingerTouch.activeTouches;
             int count = 0, first = -1, second = -1;
             Vector2 a = default, b = default;
-            bool beganOverUi = false;
+            bool beganOverUi = false, beganSingle = false, ended = false, canceled = false;
+            int endedId = -1;
+            Vector2 endedPosition = default;
             for (int i = 0; i < touches.Count; i++)
             {
                 var t = touches[i];
-                if (t.phase == Phase.Ended || t.phase == Phase.Canceled) continue;
+                if (t.phase == Phase.Canceled) { canceled = true; continue; }
+                if (t.phase == Phase.Ended) { ended = true; endedId = t.finger.index; endedPosition = t.screenPosition; continue; }
+                if (t.phase == Phase.Began) beganSingle = true;
                 if (t.phase == Phase.Began && !InWorld(t.screenPosition)) beganOverUi = true;
                 int id = t.finger.index;
                 if (count == 0) { first = id; a = t.screenPosition; }
@@ -73,9 +78,20 @@ namespace EverLife.Foundation
                 }
                 count++;
             }
-            if (count == 0) { gestureBlocked = false; previousCount = 0; return; }
+            if (canceled) residentTap.Cancel();
+            if (count == 0)
+            {
+                if (!locked && !gestureBlocked && ended && InWorld(endedPosition) &&
+                    residentTap.End(endedId,endedPosition,Time.unscaledTime)) TapLot(endedPosition);
+                else residentTap.Cancel();
+                gestureBlocked = false; previousCount = 0; return;
+            }
             if (locked || beganOverUi || count > 2) { BlockGesture(); return; }
             if (gestureBlocked) return;
+            if (count != 1 || previousCount > 1 || ended) residentTap.Cancel();
+            else if (beganSingle && previousCount == 0 && InWorld(a))
+                residentTap.Begin(first,a,Time.unscaledTime,Mathf.Max(8f,Screen.height*.012f));
+            else residentTap.Move(first,a);
             // Rebase when fingers change; lifting or adding a finger cannot jump the view.
             if (count == previousCount && first == previousFirst && second == previousSecond)
             {
@@ -118,18 +134,25 @@ namespace EverLife.Foundation
             var dark = G("Dark fixtures", new Color(.17f,.21f,.23f));
             var blue = G("Blue textiles", new Color(.37f,.54f,.65f));
             void B(LotBatch group,float x,float y,float z,float w,float h,float d)
-                => group.Box(new Vector3(x,y,z),new Vector3(w,h,d),Quaternion.identity);
+            {
+                group.Box(new Vector3(x,y,z),new Vector3(w,h,d),Quaternion.identity);
+                if (y+h*.5f > .55f && y-h*.5f < 1.65f) BlockFootprint(x,z,w,d);
+            }
             // Same footprint as exterior. Low walls give a readable bird's-eye plan.
             B(wood,1.55f,.19f,1.05f,7.4f,.38f,7.55f);
             B(tile,-.75f,.39f,3.55f,2.7f,.04f,2.5f);
-            B(wall,1.55f,.72f,-2.65f,7.4f,.65f,.14f);
+            // The front door has a navigable 1.10 m opening aligned with the porch.
+            B(wall,-.80f,.72f,-2.65f,2.70f,.65f,.14f);
+            B(wall,3.45f,.72f,-2.65f,3.60f,.65f,.14f);
+            B(tile,1.1f,.22f,-3.65f,2.85f,.40f,1.9f);
+            B(tile,1.1f,.11f,-4.65f,2.6f,.19f,.55f);
             B(wall,1.55f,.72f,4.75f,7.4f,.65f,.14f);
             B(wall,-2.08f,.72f,1.05f,.14f,.65f,7.4f);
             B(wall,5.18f,.72f,1.05f,.14f,.65f,7.4f);
             // Living room / kitchen at front; bedroom and bath at rear with door gaps.
             B(wall,-.95f,.72f,1.85f,2.25f,.65f,.14f);
             B(wall,3.7f,.72f,1.85f,2.95f,.65f,.14f);
-            B(wall,.7f,.72f,3.62f,.14f,.65f,2.4f);
+            B(wall,.7f,.72f,3.98f,.14f,.65f,1.56f);
             B(wall,.7f,.72f,2.02f,.14f,.65f,.22f);
             // Sofa and coffee table, TV stand and rug.
             B(blue,3.5f,.41f,-.2f,2.7f,.035f,2.5f);

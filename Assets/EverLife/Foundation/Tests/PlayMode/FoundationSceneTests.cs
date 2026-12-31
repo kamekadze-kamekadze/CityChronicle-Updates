@@ -16,7 +16,7 @@ namespace EverLife.Foundation.Tests
             var lot = GameObject.Find("Residential Lot");
             Assert.That(lot, Is.Not.Null);
             Assert.That(GameObject.Find("Foundation Geometry"), Is.Null);
-            Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 48));
+            Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 64));
             Assert.That(Camera.main, Is.Not.Null);
             Assert.That(Camera.main.orthographic, Is.True);
             Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
@@ -34,6 +34,23 @@ namespace EverLife.Foundation.Tests
             lab.SendMessage("ToggleInterior");
             Assert.That(outside.activeSelf, Is.True);
             Assert.That(interior.activeSelf, Is.False);
+            var actor = lot.transform.Find("Resident");
+            Assert.That(actor, Is.Not.Null);
+            Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.True);
+            lab.SendMessage("SetResidentSelected", false);
+            Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.False);
+            lab.SendMessage("SetResidentSelected", true);
+            Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.True);
+            var before = actor.position;
+            lab.SendMessage("MoveResidentTo", new Vector2(1f, -6.5f));
+            float deadline = Time.realtimeSinceStartup + 6f;
+            while (Mathf.Abs(actor.position.z+6.5f)>.15f && Time.realtimeSinceStartup<deadline) yield return null;
+            Assert.That(actor.position.z, Is.EqualTo(-6.5f).Within(.15f));
+            Assert.That(Vector3.Distance(before, actor.position), Is.GreaterThan(.5f));
+            var reached = actor.position;
+            lab.SendMessage("MoveResidentTo", new Vector2(99f,99f));
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(Vector3.Distance(reached,actor.position),Is.LessThan(.05f));
             foreach (var filter in lot.GetComponentsInChildren<MeshFilter>(true))
                 Assert.That(filter.sharedMesh.vertexCount, Is.GreaterThan(0));
         }

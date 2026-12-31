@@ -113,6 +113,24 @@ class QualificationTests(unittest.TestCase):
         self.runs[0]["requestedSeconds"] = 1800
         self.assertEqual(check()["result"], "review_required")
 
+    def test_resident_smoke_requires_actual_patrol(self):
+        self.runs = self.runs[:1]
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["appVersion"] = "0.0.5"
+        r["configuration"].update(workload="residential-v3-resident", materialBatches=44, geometryTriangles=8654)
+        r.update(residentDistance=125.0, residentArrivals=12)
+        check = lambda: check_suite(self.marker, self.runs, self.session, self.rev, "resident")
+        self.assertEqual(check()["result"], "automated_checks_passed")
+        r["residentDistance"] = 0
+        self.assertEqual(check()["result"], "review_required")
+        r["residentDistance"] = 125.0
+        r["residentArrivals"] = 0
+        self.assertEqual(check()["result"], "review_required")
+        r["residentArrivals"] = 12
+        r["analysis"]["overall"]["framesOver100Ms"] = 1
+        self.assertEqual(check()["result"], "review_required")
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()
