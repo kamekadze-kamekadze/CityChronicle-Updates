@@ -8,6 +8,13 @@ namespace EverLife.Foundation.Tests
 {
     public sealed class FoundationSceneTests
     {
+        // A literal 0 can select SendMessage(string, SendMessageOptions) and
+        // discard the value. Always use the explicit payload overload for ints.
+        private static void SendInt(GameObject target, string method, int value)
+        {
+            target.SendMessage(method, (object)value, SendMessageOptions.RequireReceiver);
+        }
+
         [UnityTest]
         public IEnumerator ResidentialSceneBootsWithBatchedGeometryAndCamera()
         {
@@ -66,19 +73,24 @@ namespace EverLife.Foundation.Tests
                 Assert.That(Vector3.Distance(reached, actor.position), Is.LessThan(.05f),
                     "Resident moved after an out-of-bounds command issued at rest.");
             } while (Time.realtimeSinceStartup < observeUntil);
-            lab.SendMessage("SetLifeSpeed", 0);
-            lab.SendMessage("OpenWheel", 0);
+            SendInt(lab, "SetLifeSpeed", 0);
+            SendInt(lab, "OpenWheel", 0);
             Assert.That(GameObject.Find("Действия"), Is.Not.Null);
-            lab.SendMessage("QueueFixture", 0);
+            SendInt(lab, "QueueFixture", 0);
             Assert.That(GameObject.Find("Действия"), Is.Null);
             Assert.That(GameObject.Find("Очередь 1"), Is.Not.Null);
-            yield return null;
-            Assert.That(Vector3.Distance(reached,actor.position),Is.LessThan(.05f));
-            lab.SendMessage("QueueFixture", 1);
+            float pauseUntil=Time.realtimeSinceStartup+.25f;
+            do
+            {
+                yield return null;
+                Assert.That(Vector3.Distance(reached,actor.position),Is.LessThan(.05f),
+                    "A queued action moved the resident while paused.");
+            } while(Time.realtimeSinceStartup<pauseUntil);
+            SendInt(lab, "QueueFixture", 1);
             Assert.That(GameObject.Find("Очередь 2"), Is.Not.Null);
-            lab.SendMessage("CancelOrder", 1);
+            SendInt(lab, "CancelOrder", 1);
             Assert.That(GameObject.Find("Очередь 2"), Is.Null);
-            lab.SendMessage("SetLifeSpeed", 5);
+            SendInt(lab, "SetLifeSpeed", 5);
             deadline=Time.realtimeSinceStartup+15f;
             while(GameObject.Find("Очередь 1")!=null && Time.realtimeSinceStartup<deadline)
                 yield return null;

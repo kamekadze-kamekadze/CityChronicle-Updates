@@ -260,8 +260,11 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs",
-      "sha256": "146fe6d7401004cc17e7d5378cf8f77dc7133b506d804de8372a079d68d648c4",
-      "baseline_sha256": "38baa1439d085af1cb9cf76af72ecd4371dc05f50c67f6a265696faadcebd75a"
+      "sha256": "64cdceee0c1ea0dc09c11ba235672c844bccb78b0ccb6a2446e0c7fded86cfca",
+      "baseline_sha256": "38baa1439d085af1cb9cf76af72ecd4371dc05f50c67f6a265696faadcebd75a",
+      "previous_sha256": [
+        "146fe6d7401004cc17e7d5378cf8f77dc7133b506d804de8372a079d68d648c4"
+      ]
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs.meta",

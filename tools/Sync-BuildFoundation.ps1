@@ -71,6 +71,11 @@ try {
     if ($root.Count -ne 1) { throw "Invalid source archive." }
     $root = $root[0].FullName
     $manifest = Get-Content (Join-Path $root "tools\foundation-sync.json") -Raw | ConvertFrom-Json
+    if ($Qualification) {
+        Write-Host "Checking PlayMode message arguments before sync..."
+        & $python.Source (Join-Path $root "tools\test_playmode_calls.py")
+        if ($LASTEXITCODE -ne 0) { throw "PlayMode preflight failed. No project files copied." }
+    }
     $pending = @()
     foreach ($item in $manifest.files) {
         $relative = [string]$item.path
@@ -90,7 +95,9 @@ try {
                 Write-Host "EVERLIFE_SYNC_EQUIVALENT: $relative (preserved)" -ForegroundColor Green
                 continue
             }
-            if (-not $item.baseline_sha256 -or $current -ne $item.baseline_sha256) {
+            # A hotfix may replace either the last stable file or an earlier candidate.
+            # Both follow the normal backup + copy path. Unknown edits stay protected.
+            if (($current -ne $item.baseline_sha256) -and (@($item.previous_sha256) -notcontains $current)) {
                 throw "Local file differs from tested template: $relative. No files have been copied."
             }
         } elseif ($item.baseline_sha256) {
