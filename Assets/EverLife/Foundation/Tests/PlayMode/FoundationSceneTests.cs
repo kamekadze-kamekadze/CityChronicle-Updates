@@ -42,15 +42,26 @@ namespace EverLife.Foundation.Tests
             lab.SendMessage("SetResidentSelected", true);
             Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.True);
             var before = actor.position;
-            lab.SendMessage("MoveResidentTo", new Vector2(1f, -6.5f));
+            var goal = new Vector2(1f, -6.5f);
+            lab.SendMessage("MoveResidentTo", goal);
+            // An invalid command preserves any pending route. Wait for the valid one to finish.
+            const float arrivalTolerance = .0001f;
             float deadline = Time.realtimeSinceStartup + 6f;
-            while (Mathf.Abs(actor.position.z+6.5f)>.15f && Time.realtimeSinceStartup<deadline) yield return null;
-            Assert.That(actor.position.z, Is.EqualTo(-6.5f).Within(.15f));
+            while (Vector2.Distance(new Vector2(actor.position.x, actor.position.z), goal) > arrivalTolerance
+                   && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(Vector2.Distance(new Vector2(actor.position.x, actor.position.z), goal),
+                Is.LessThanOrEqualTo(arrivalTolerance), "Resident did not reach the requested cell within 6 s.");
             Assert.That(Vector3.Distance(before, actor.position), Is.GreaterThan(.5f));
             var reached = actor.position;
             lab.SendMessage("MoveResidentTo", new Vector2(99f,99f));
-            yield return new WaitForSecondsRealtime(.2f);
-            Assert.That(Vector3.Distance(reached,actor.position),Is.LessThan(.05f));
+            float observeUntil = Time.realtimeSinceStartup + .2f;
+            do
+            {
+                yield return null;
+                Assert.That(Vector3.Distance(reached, actor.position), Is.LessThan(.05f),
+                    "Resident moved after an out-of-bounds command issued at rest.");
+            } while (Time.realtimeSinceStartup < observeUntil);
             foreach (var filter in lot.GetComponentsInChildren<MeshFilter>(true))
                 Assert.That(filter.sharedMesh.vertexCount, Is.GreaterThan(0));
         }

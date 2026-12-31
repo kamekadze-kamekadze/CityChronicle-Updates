@@ -30,10 +30,33 @@ $temp = Join-Path $env:TEMP "EverLifeFoundation-$id"
 $backup = Join-Path $env:USERPROFILE "Downloads\EverLife-Foundation-Backup-$id"
 New-Item -ItemType Directory -Path $temp | Out-Null
 
-function Invoke-Unity([string]$arguments, [string]$log) {
+function Show-EverLifeTestFailure([string]$resultPath, [string]$logPath) {
+    $shown = $false
+    if ($resultPath -and (Test-Path -LiteralPath $resultPath)) {
+        Write-Host "Test XML: $resultPath" -ForegroundColor Yellow
+        try {
+            [xml]$report = Get-Content -LiteralPath $resultPath -Raw -Encoding UTF8
+            foreach ($case in ($report.SelectNodes("//test-case[failure]") | Select-Object -First 4)) {
+                Write-Host "FAILED: $($case.GetAttribute('fullname'))" -ForegroundColor Yellow
+                Write-Host ($case.SelectSingleNode('failure').InnerText)
+                $shown = $true
+            }
+        } catch { Write-Warning "Unable to read test XML: $($_.Exception.Message)" }
+    }
+    if (-not $shown -and (Test-Path -LiteralPath $logPath)) {
+        $errorsFound = @(Select-String -LiteralPath $logPath -Pattern 'AssertionException|Exception:|error CS[0-9]+|Expected:|But was:|Failed test|error building' | Select-Object -Last 12)
+        if ($errorsFound.Count -gt 0) {
+            foreach ($hit in $errorsFound) { Write-Host $hit.Line }
+        } else {
+            Get-Content -LiteralPath $logPath -Tail 45
+        }
+    }
+}
+
+function Invoke-Unity([string]$arguments, [string]$log, [string]$resultPath = '') {
     $proc = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
     if ($proc.ExitCode -ne 0) {
-        if (Test-Path $log) { Get-Content $log -Tail 45 }
+        Show-EverLifeTestFailure -resultPath $resultPath -logPath $log
         throw "Unity exited with code $($proc.ExitCode). Log: $log"
     }
 }
@@ -99,11 +122,12 @@ try {
             $log = Join-Path $logs "$platform-$id.log"
             $xml = Join-Path $logs "$platform-$id.xml"
             Write-Host "Unity Test Framework: $platform"
-            Invoke-Unity "$common -runTests -testPlatform $platform -testResults `"$xml`" -logFile `"$log`"" $log
+            Invoke-Unity "$common -runTests -testPlatform $platform -testResults `"$xml`" -logFile `"$log`"" $log -resultPath $xml
             if (-not (Test-Path $xml)) { throw "No test XML: $xml" }
             [xml]$results = Get-Content $xml -Raw
             $run = $results.'test-run'
             if (-not $run -or [int]$run.total -lt 1 -or [int]$run.failed -ne 0 -or $run.result -ne "Passed") {
+                Show-EverLifeTestFailure -resultPath $xml -logPath $log
                 throw "Test results not passed: $xml"
             }
             Write-Host "$platform passed: $($run.passed) tests" -ForegroundColor Green
