@@ -153,6 +153,27 @@ class QualificationTests(unittest.TestCase):
         r["configuration"]["workload"] = "residential-v3-resident"
         self.assertEqual(result(), "review_required")
 
+    def test_autonomy_requires_actual_decisions_and_route_evidence(self):
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["configuration"].update(workload="residential-v5-autonomy", materialBatches=44, geometryTriangles=8726)
+        r.update(appVersion="0.0.7", residentDistance=48.0, residentArrivals=9, lifeActions=11,
+                 lifeMask=63, lifeMinutes=450.0, autoCompleted=11, autoImproved=63, routeFailures=0)
+        def result():
+            return check_suite(self.marker, [r], self.session, self.rev, "autonomy")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("autoCompleted", 10), ("autoCompleted", None), ("autoImproved", 62),
+                             ("autoImproved", None), ("routeFailures", 1), ("routeFailures", None),
+                             ("lifeMinutes", 90), ("lifeMask", 31), ("residentArrivals", 0),
+                             ("residentDistance", 0), ("appVersion", "0.0.6")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+        r["configuration"]["workload"] = "residential-v4-life"
+        self.assertEqual(result(), "review_required")
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

@@ -73,11 +73,23 @@ namespace EverLife.Foundation.Tests
                 Assert.That(Vector3.Distance(reached, actor.position), Is.LessThan(.05f),
                     "Resident moved after an out-of-bounds command issued at rest.");
             } while (Time.realtimeSinceStartup < observeUntil);
+            // The default medium mode is idle. Full mode should pick a job unaided.
+            Assert.That(GameObject.Find("Автономия"), Is.Not.Null);
+            lab.SendMessage("CycleAutonomy");
+            deadline=Time.realtimeSinceStartup+3f;
+            while(GameObject.Find("Очередь 1")==null && Time.realtimeSinceStartup<deadline)
+                yield return null;
+            Assert.That(GameObject.Find("Очередь 1"), Is.Not.Null);
             SendInt(lab, "SetLifeSpeed", 0);
+            reached=actor.position;
             SendInt(lab, "OpenWheel", 0);
             Assert.That(GameObject.Find("Действия"), Is.Not.Null);
             SendInt(lab, "QueueFixture", 0);
             Assert.That(GameObject.Find("Действия"), Is.Null);
+            Assert.That(GameObject.Find("Очередь 1"), Is.Not.Null);
+            Assert.That(GameObject.Find("Очередь 2"), Is.Null,
+                "Manual order must replace the autonomous job immediately.");
+            lab.SendMessage("CycleAutonomy"); // Full to Off must preserve manual commands.
             Assert.That(GameObject.Find("Очередь 1"), Is.Not.Null);
             float pauseUntil=Time.realtimeSinceStartup+.25f;
             do

@@ -15,6 +15,22 @@ namespace EverLife.Foundation
         private bool toolsVisible;
         private int chosen;
         private float nextLifeHud;
+        private Text autonomyLabel;
+        private static readonly string[] AutonomyNames={"Выкл.","Минимальная","Средняя","Полная"};
+        private static readonly string[] AutonomyTips={
+            "Только твои команды.", "Реагирует на срочные потребности до 15%.",
+            "Сам заботится о потребностях до 35%.", "Действует, когда показатель падает до 55%."};
+
+        private void CycleAutonomy()
+        {
+            if (measuringResident || toolsVisible) return;
+            int mode=((int)life.Autonomy+1)%4;
+            if (life.IsAutomatic) ResetJobMotion();
+            life.SetAutonomy((AutonomyLevel)mode);
+            lifeDirty=true;
+            SetStatus(AutonomyTips[mode]);
+            RefreshLifeHud();
+        }
 
         private Button LifeButton(Transform parent,string title,float x,float y,float w,float h,
             UnityAction click,out Text caption)
@@ -45,7 +61,8 @@ namespace EverLife.Foundation
                 levels[i]=track.gameObject.AddComponent<Image>(); levels[i].raycastTarget=false;
                 LifeButton(lifeBottom,"Очередь "+(i+1),x,.405f,.159f,.323f,()=>CancelOrder(k),out slots[i]);
             }
-            feedback=Label(lifeBottom,new Vector2(.012f,.736f),new Vector2(.988f,1f),19,TextAnchor.MiddleLeft);
+            feedback=Label(lifeBottom,new Vector2(.012f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
+            LifeButton(lifeBottom,"Автономия",.772f,.749f,.222f,.241f,CycleAutonomy,out autonomyLabel);
             clock=Label(lifeBottom,new Vector2(.008f,.025f),new Vector2(.155f,.36f),23,TextAnchor.MiddleCenter);
             for(int i=0;i<Rates.Length;i++)
             {
@@ -113,16 +130,19 @@ namespace EverLife.Foundation
         private void WalkToFixture()
         {
             CloseWheel();
-            if (life.Count!=0) { SetStatus("Сначала заверши или отмени действия в очереди."); return; }
+            if (!PlayerWalk(Approach[chosen])) return;
             if (!inside) SetInterior(true);
             SetResidentSelected(true);
-            SetStatus(MoveResidentTo(Approach[chosen]) ? "Место назначения — "+Item[chosen]+"." : "Нет пути.");
+            SetStatus("Место назначения — "+Item[chosen]+".");
         }
 
         private void RefreshLifeHud()
         {
             nextLifeHud=Time.unscaledTime+.2f;
             if ((toolsVisible && !measuringResident) || clock==null) return;
+            autonomyLabel.text=life.MinutesOnHold>0
+                ? $"Авто через {life.MinutesOnHold} мин · {AutonomyNames[(int)life.Autonomy]}"
+                : "Автономия · "+AutonomyNames[(int)life.Autonomy];
             int m=(int)life.Minutes;
             clock.text=$"День {m/1440+1}   {m/60%24:00}:{m%60:00}";
             if (measuringResident && report!=null && life.Count>0)
@@ -140,7 +160,8 @@ namespace EverLife.Foundation
                 int job=(int)life.Job(i);
                 slot.GetComponent<Image>().color=i==0?Jade:Ink;
                 string prefix=i==0?(life.Using?((int)(life.Elapsed*100/LifeSession.Durations[job]))+"% ":life.Speed==0?"II ":"→ "):(i+1)+". ";
-                slots[i].text=prefix+Verb[job]+"  ×";
+                if (life.IsAutomatic) slot.GetComponent<Image>().color=new Color(.18f,.33f,.57f);
+                slots[i].text=(life.IsAutomatic?"Авто ":"")+prefix+Verb[job]+"  ×";
             }
         }
     }

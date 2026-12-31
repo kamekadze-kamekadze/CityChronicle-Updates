@@ -145,9 +145,9 @@ try {
         $env:EVERLIFE_BUILD_REVISION = $Revision
         $env:EVERLIFE_AUTOMATION_BUILD = if ($Qualification) { "1" } else { "0" }
         $env:EVERLIFE_RESIDENTIAL_BUILD = if ($Residential) { "1" } else { "0" }
-        Write-Host "Building technical APK. Please wait."
+        Write-Host "Building EverLife APK. Please wait."
         Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
-        $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.6-Life.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
+        $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.7-Autonomy.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
         if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
             throw "Build success marker or APK missing. Log: $log"
         }
@@ -164,7 +164,7 @@ try {
             & $adb -s $serial install -r $apk
             if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
             if ($Qualification) {
-                $profile = if ($Residential) { "life" } else { "technical" }
+                $profile = if ($Residential) { "autonomy" } else { "technical" }
                 & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision --profile $profile
                 if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
                 return

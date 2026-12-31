@@ -9,7 +9,7 @@ namespace EverLife.Foundation
     public sealed partial class TechnicalLab
     {
         [SerializeField] private bool residentialBenchmark;
-        private const string ResidentialWorkload = "residential-v4-life";
+        private const string ResidentialWorkload = "residential-v5-autonomy";
         private readonly List<Mesh> lotMeshes = new List<Mesh>();
         private Texture2D lotGrain;
         private int lotTriangles, lotBatches;

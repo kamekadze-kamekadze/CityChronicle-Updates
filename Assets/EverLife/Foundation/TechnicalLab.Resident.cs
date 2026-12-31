@@ -131,9 +131,7 @@ namespace EverLife.Foundation
             if(height>0 && new Plane(Vector3.up,Vector3.up*height).Raycast(ray,out distance))
             { hit=ray.GetPoint(distance); target=new Vector2(hit.x,hit.z); }
             if(!inside && InHouse(target)) { SetStatus("Открой интерьер, чтобы указать место в доме."); return; }
-            if (life.Count>0) { SetStatus("Для свободной ходьбы отмени действия в очереди."); return; }
-            if(MoveResidentTo(target)) SetStatus("Персонаж идёт к выбранному месту.");
-            else SetStatus("Место недоступно. Выбери свободный участок.");
+            if(PlayerWalk(target)) SetStatus("Персонаж идёт к выбранному месту.");
         }
 
         private void PrepareResidentBenchmark()

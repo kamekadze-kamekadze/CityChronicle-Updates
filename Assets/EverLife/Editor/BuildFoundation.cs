@@ -21,12 +21,12 @@ namespace EverLife.EditorTools
             bool automation = Environment.GetEnvironmentVariable("EVERLIFE_AUTOMATION_BUILD") == "1";
             bool residential = Environment.GetEnvironmentVariable("EVERLIFE_RESIDENTIAL_BUILD") == "1";
             const string residentialScene = "Assets/EverLife/Scenes/ResidentialLot.unity";
-            string output = residential ? "Builds/EverLife-0.0.6-Life.apk" :
+            string output = residential ? "Builds/EverLife-0.0.7-Autonomy.apk" :
                 automation ? "Builds/EverLife-0.0.2-Automation.apk" : Output;
             if (residential)
             {
-                PlayerSettings.bundleVersion = "0.0.6";
-                PlayerSettings.Android.bundleVersionCode = 6;
+                PlayerSettings.bundleVersion = "0.0.7";
+                PlayerSettings.Android.bundleVersionCode = 7;
             }
             else if (automation)
             {

@@ -12,7 +12,7 @@ namespace EverLife.Foundation
         private float nextLifeSave;
         private bool resumeWalk;
         private Vector2 walkGoal;
-        private int actionMask, completedJobs, benchmarkNext;
+        private int actionMask, completedJobs, autoCompleted, autoImproved, routeFailures;
         private double jobStartNeed;
         private static readonly string[] NeedNames = { "Сытость","Энергия","Гигиена","Туалет","Досуг","Общение" };
         private static readonly string[] Verb = { "Поесть","Поспать","Принять душ","В туалет","Отдохнуть","Позвонить" };
@@ -31,7 +31,7 @@ namespace EverLife.Foundation
         {
             foreach (var dest in Approach)
                 if (!navigation.TryRoute(Spawn,dest,routeScratch))
-                    throw new InvalidOperationException("Unreachable action point " + dest);
+                    Debug.LogWarning("Unreachable action point " + dest);
             routeScratch.Clear();
             if (!Application.isEditor || !Application.isBatchMode)
                 lifeStore=new LifeStore(Path.Combine(Application.persistentDataPath,"household"));
@@ -76,22 +76,45 @@ namespace EverLife.Foundation
             SetStatus(relocated ? "Загрузка у входа — старая клетка занята." :
                 recovered ? "Восстановлена резервная копия." : "Игра загружена. Очередь очищена.");
         }
+        private void ResetJobMotion()
+        {
+            jobWalking=false; residentRoute.Clear(); routeIndex=0;
+            ClearPose();
+        }
+
+        private bool PlayerWalk(Vector2 destination)
+        {
+            if (life.Count!=0 && !life.IsAutomatic)
+            { SetStatus("Для свободной ходьбы отмени действия в очереди."); return false; }
+            // Validate first. An unreachable tap must not interrupt a valid action.
+            if (!MoveResidentTo(destination))
+            { SetStatus("Место недоступно. Выбери свободный участок."); return false; }
+            jobWalking=false;
+            life.ManualWalk();
+            ClearPose();
+            lifeDirty=true; RefreshLifeHud();
+            return true;
+        }
+
         private void StopOrders()
         {
-            life.Clear(); jobWalking=false; residentRoute.Clear(); routeIndex=0;
-            ClearPose();
+            life.Clear(); ResetJobMotion();
         }
         private void CancelOrder(int index)
         {
             if (index<0 || index>=life.Count || measuringResident) return;
-            if (index==0)
-            { jobWalking=false; residentRoute.Clear(); routeIndex=0; ClearPose(); }
-            life.Cancel(index); SetStatus("Действие отменено."); RefreshLifeHud();
+            if (index==0) ResetJobMotion();
+            life.Cancel(index); lifeDirty=true;
+            SetStatus(index==0 && life.Autonomy!=AutonomyLevel.Off
+                ? "Отменено. Самостоятельные решения через 30 игровых минут." : "Действие отменено.");
+            RefreshLifeHud();
         }
         private void Order(HomeAction action)
         {
             if (measuringResident) return;
+            bool interrupt=life.IsAutomatic;
             if (!life.Add(action)) { SetStatus("В очереди уже шесть действий."); return; }
+            if (interrupt) ResetJobMotion();
             SetResidentSelected(true);
             if (!inside) SetInterior(true);
             SetStatus(life.Speed==0 ? "Команда добавлена. Сними паузу для выполнения." : "Для отмены нажми на действие в очереди.");
@@ -155,16 +178,21 @@ namespace EverLife.Foundation
             playerLife=life;
             metadata.transform.parent.gameObject.SetActive(false);
             lifeTop.gameObject.SetActive(true);
-            life=new LifeSession(); life.SetSpeed(5);
-            jobWalking=false; actionMask=completedJobs=benchmarkNext=0;
+            // Stress a temporary resident. Never prescribe an action or change the player's needs.
+            life=LifeSession.Restore(new LifeSnapshot {
+                schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
+                needs=new double[] {5,48,9,13,18,22}, x=Spawn.x, z=Spawn.y });
+            life.SetSpeed(5);
+            jobWalking=false; actionMask=completedJobs=autoCompleted=autoImproved=routeFailures=0;
             ClearPose();
-            for(int i=0;i<6;i++) life.Add((HomeAction)i);
         }
         private void FinishLifeTrial()
         {
             metadata.transform.parent.gameObject.SetActive(toolsVisible);
             lifeTop.gameObject.SetActive(!toolsVisible);
             report.lifeActions=completedJobs; report.lifeMask=actionMask;
+            report.autoCompleted=autoCompleted; report.autoImproved=autoImproved;
+            report.routeFailures=routeFailures;
             report.lifeMinutes=life.Minutes-480d;
             life=playerLife; playerLife=null; jobWalking=false;
             ClearPose();
@@ -176,13 +204,19 @@ namespace EverLife.Foundation
             if (!lifeReady || (locked && !measuringResident)) return;
             if(life.Speed!=0)
             {
-                if (measuringResident && life.Count==0)
-                { life.Add((HomeAction)(benchmarkNext++%6)); }
+                bool canPlan=measuringResident || (!toolsVisible && !wheel.gameObject.activeSelf);
+                bool planned=canPlan && routeIndex>=residentRoute.Count && life.TryPlan();
+                if (planned && !measuringResident)
+                {
+                    int need=(int)life.Job(0);
+                    SetStatus($"Житель выбрал «{Verb[need]}» — {NeedNames[need]} {life.Need(need):F0}%.");
+                    RefreshLifeHud();
+                }
                 if(life.Count>0 && !life.Using && !jobWalking)
                 {
                     int k=(int)life.Job(0);
                     if (MoveResidentTo(Approach[k])) jobWalking=true;
-                    else { life.Cancel(0); SetStatus("Нет пути к предмету."); }
+                    else { routeFailures++; life.RouteFailed(); SetStatus("Нет пути к предмету. Повтор через 30 игровых минут."); }
                 }
                 float seconds=Mathf.Min(dt,.25f);
                 int speed=life.EffectiveSpeed;
@@ -194,18 +228,24 @@ namespace EverLife.Foundation
                     if ((residentPosition-Approach[k]).sqrMagnitude<.00001f)
                     {
                         life.Arrive(); jobStartNeed=life.Need(k);
-                        if (!measuringResident) SetStatus(Verb[k]+" · "+LifeSession.Durations[k]+" мин.");
+                        if (!measuringResident) SetStatus((life.IsAutomatic ? "Авто · "+NeedNames[k]+" "+jobStartNeed.ToString("F0")+"% · " : "")+Verb[k]+" · "+LifeSession.Durations[k]+" мин.");
                     }
-                    else { life.Cancel(0); SetStatus("Подход к предмету прерван."); }
+                    else { routeFailures++; life.RouteFailed(); SetStatus("Подход к предмету прерван."); }
                 }
                 int current=life.Using ? (int)life.Job(0) : -1;
                 if(current>=0) PoseFor(current);
+                bool automatic=life.IsAutomatic;
                 if (life.Advance(seconds))
                 {
                     if (measuringResident)
                     {
                         completedJobs++;
-                        if(life.Need(current)>jobStartNeed) actionMask|=1<<current;
+                        if(automatic) autoCompleted++;
+                        if(life.Need(current)>jobStartNeed)
+                        {
+                            actionMask|=1<<current;
+                            if(automatic) autoImproved|=1<<current;
+                        }
                     }
                     else SetStatus("Готово — "+Verb[current]+".");
                     ClearPose();
