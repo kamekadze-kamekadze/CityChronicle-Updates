@@ -44,6 +44,7 @@ namespace EverLife.Foundation
                 suite = new SuiteReport { sessionId = id, sourceRevision = revision,
                     buildGuid = Application.buildGUID, result = "running" };
                 suiteIndex = 0;
+                if (residentialBenchmark) ShowTools(true);
                 ScheduleAutomation(25f);
                 Debug.Log("EVERLIFE_SUITE_START " + id);
             }
@@ -99,6 +100,7 @@ namespace EverLife.Foundation
                 File.WriteAllText(path + ".tmp", JsonUtility.ToJson(finished, true), new UTF8Encoding(false));
                 File.Move(path + ".tmp", path);
                 Debug.Log($"EVERLIFE_SUITE_END {finished.sessionId} {reason}");
+                if (residentialBenchmark) ShowTools(false);
                 SetStatus("Автосерия: " + reason);
             }
             catch (Exception ex) { Debug.LogError("EVERLIFE_SUITE_ERROR " + ex); }

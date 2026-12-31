@@ -13,13 +13,10 @@ namespace EverLife.Foundation
         private Transform resident, hips, leftLeg, rightLeg, leftArm, rightArm, selectionMarker;
         private Vector2 residentPosition, savedResidentPosition;
         private bool residentSelected, savedResidentSelected, savedInside, measuringResident;
-        private int routeIndex, patrolIndex, residentArrivals;
+        private int routeIndex, residentArrivals;
         private float stride, residentDistance;
         private readonly LotTap residentTap = new LotTap();
         private static readonly Vector2 Spawn = new Vector2(1f, -5.5f);
-        private static readonly Vector2[] Patrol = { new Vector2(1f, .5f), new Vector2(1.75f, 3f),
-            new Vector2(.0f, 2.75f), new Vector2(1f, .5f), Spawn };
-
         private void BlockFootprint(float x,float z,float w,float d)
             => obstacles.Add(LotNavigation.Footprint(x,z,w,d));
 
@@ -27,14 +24,6 @@ namespace EverLife.Foundation
         {
             navigation = new LotNavigation(obstacles);
             if (!navigation.IsWalkable(Spawn)) throw new InvalidOperationException("Resident spawn blocked");
-            Vector2 previous = Spawn;
-            foreach (Vector2 target in Patrol)
-            {
-                if (!navigation.TryRoute(previous,target,routeScratch) || routeScratch.Count == 0)
-                    throw new InvalidOperationException("Resident patrol route blocked");
-                previous = target;
-            }
-            routeScratch.Clear();
             resident = new GameObject("Resident").transform;
             resident.SetParent(parent,false);
             var jacket = ColoredMaterial(baseMaterial,new Color(.12f,.46f,.49f));
@@ -118,19 +107,21 @@ namespace EverLife.Foundation
         private void TapLot(Vector2 screen)
         {
             if(resident==null || lotCamera==null) return;
+            Ray ray=lotCamera.ScreenPointToRay(screen);
+            if (TryFurniture(ray)) return;
             if (inside || !InHouse(residentPosition))
             {
                 Vector3 p=lotCamera.WorldToScreenPoint(resident.position+Vector3.up*.92f);
                 if(p.z>0 && (screen-(Vector2)p).sqrMagnitude < Mathf.Pow(Screen.height*.047f,2))
                 {
                     SetResidentSelected(!residentSelected);
-                    if (!residentSelected) { residentRoute.Clear(); routeIndex=0; }
+                    if (!residentSelected && life.Count==0) { residentRoute.Clear(); routeIndex=0; }
                     SetStatus(residentSelected ? "Активный персонаж. Нажми на свободное место." : "Коснись персонажа, чтобы выбрать его.");
                     return;
                 }
             }
             if(!residentSelected) return;
-            Ray ray=lotCamera.ScreenPointToRay(screen);
+
             var ground=new Plane(Vector3.up,Vector3.zero);
             if(!ground.Raycast(ray,out float distance)) return;
             Vector3 hit=ray.GetPoint(distance);
@@ -140,16 +131,20 @@ namespace EverLife.Foundation
             if(height>0 && new Plane(Vector3.up,Vector3.up*height).Raycast(ray,out distance))
             { hit=ray.GetPoint(distance); target=new Vector2(hit.x,hit.z); }
             if(!inside && InHouse(target)) { SetStatus("Открой интерьер, чтобы указать место в доме."); return; }
+            if (life.Count>0) { SetStatus("Для свободной ходьбы отмени действия в очереди."); return; }
             if(MoveResidentTo(target)) SetStatus("Персонаж идёт к выбранному месту.");
             else SetStatus("Место недоступно. Выбери свободный участок.");
         }
 
         private void PrepareResidentBenchmark()
         {
+            resumeWalk=routeIndex<residentRoute.Count && life.Count==0;
+            if (resumeWalk) walkGoal=residentRoute[residentRoute.Count-1];
             savedResidentPosition=residentPosition; savedResidentSelected=residentSelected; savedInside=inside;
-            measuringResident=true; residentDistance=0; residentArrivals=0; patrolIndex=0;
+            measuringResident=true; residentDistance=0; residentArrivals=0;
             residentRoute.Clear(); routeIndex=0; residentPosition=Spawn; PositionResident();
             SetResidentSelected(true);
+            BeginLifeTrial();
         }
 
         private void EndResidentBenchmark()
@@ -158,18 +153,14 @@ namespace EverLife.Foundation
             measuringResident=false; residentRoute.Clear(); routeIndex=0;
             residentPosition=savedResidentPosition; PositionResident(); SetResidentSelected(savedResidentSelected);
             SetInterior(savedInside);
+            FinishLifeTrial();
+            if(resumeWalk) MoveResidentTo(walkGoal);
         }
 
         private void TickResident(float dt)
         {
             if(resident==null) return;
             dt=Mathf.Clamp(dt,0f,.10f);
-            if(measuringResident && routeIndex>=residentRoute.Count)
-            {
-                Vector2 target=Patrol[patrolIndex];
-                patrolIndex=(patrolIndex+1)%Patrol.Length;
-                MoveResidentTo(target);
-            }
             bool moving=routeIndex<residentRoute.Count;
             if(moving)
             {

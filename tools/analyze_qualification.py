@@ -89,6 +89,8 @@ def audit(paths):
                      "endUtc": report["endUtc"], "mode": report["mode"],
                      "requestedSeconds": report["requestedSeconds"],
                      "sourceRevision": report["sourceRevision"], "buildGuid": report["buildGuid"],
+                     "lifeActions": report.get("lifeActions"), "lifeMask": report.get("lifeMask"),
+                     "lifeMinutes": report.get("lifeMinutes"),
                      "residentDistance": report.get("residentDistance"), "residentArrivals": report.get("residentArrivals"),
                      "device": report["device"], "configuration": report["start"],
                      "thermal": thermal, "shortAThresholdsPassed": fps_pass,

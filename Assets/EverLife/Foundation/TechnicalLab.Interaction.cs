@@ -29,6 +29,7 @@ namespace EverLife.Foundation
             exterior.SetActive(!inside);
             interior.SetActive(inside);
             if (interiorLabel != null) interiorLabel.text = inside ? "Снаружи" : "Интерьер";
+            if (lifeViewLabel != null) lifeViewLabel.text = inside ? "Снаружи" : "Интерьер";
             lotView.Reset(inside);
             ApplyLotView();
             BlockGesture();
@@ -188,8 +189,11 @@ namespace EverLife.Foundation
             }
             B(white,4.64f,1.28f,2.45f,.70f,1.78f,.86f);
             // Bathroom fixtures.
-            B(white,-1.47f,.69f,4.1f,.68f,.59f,1.05f);
-            B(tile,-1.47f,1.00f,4.1f,.54f,.08f,.85f);
+            B(white,-1.47f,.52f,4.1f,.68f,.24f,1.05f);
+            B(dark,-1.47f,1.72f,4.52f,.05f,1.52f,.05f);
+            B(dark,-1.47f,2.46f,4.31f,.07f,.06f,.46f);
+            B(dark,-1.47f,2.41f,4.09f,.24f,.06f,.24f);
+            B(tile,-1.47f,.65f,4.1f,.54f,.04f,.85f);
             B(white,-.4f,.65f,4.36f,.42f,.52f,.62f);
             B(white,-.4f,.99f,4.60f,.43f,.65f,.18f);
             B(white,-1.46f,.80f,2.45f,.65f,.82f,.47f);

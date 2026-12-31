@@ -36,8 +36,8 @@ def sample_after_completion(sample, sleep=time.sleep):
 
 def check_suite(marker, runs, session, revision, profile="technical"):
     issues = []
-    expected_version = {"residential": "0.0.3", "interaction": "0.0.4", "resident": "0.0.5", "technical": "0.0.2"}[profile]
-    modes = "A" if profile in ("interaction", "resident") else MODES
+    expected_version = {"residential": "0.0.3", "interaction": "0.0.4", "life": "0.0.6", "resident": "0.0.5", "technical": "0.0.2"}[profile]
+    modes = "A" if profile in ("interaction", "resident", "life") else MODES
     expected_count = len(modes)
     selected = sorted((r for r in runs if r.get("suiteId") == session),
                       key=lambda r: r.get("suiteStep") or 0)
@@ -58,14 +58,23 @@ def check_suite(marker, runs, session, revision, profile="technical"):
             issues.append("Incomplete evidence: " + r["runId"])
         if c != selected[0]["configuration"] or c.get("graphicsApi") != "Vulkan" or c.get("targetFps") != 60:
             issues.append("Configuration mismatch: " + r["runId"])
-        if profile in ("residential", "interaction", "resident"):
-            workload, batch_limit = {"resident": ("residential-v3-resident", 64), "interaction": ("residential-v2-interior", 48), "residential": ("residential-v1", 24)}[profile]
+        if profile in ("residential", "interaction", "resident", "life"):
+            workload, batch_limit = {"life": ("residential-v4-life", 64), "resident": ("residential-v3-resident", 64), "interaction": ("residential-v2-interior", 48), "residential": ("residential-v1", 24)}[profile]
             if c.get("workload") != workload or not 0 < c.get("materialBatches", 0) <= batch_limit or c.get("geometryTriangles", 0) <= 0:
                 issues.append("Residential workload mismatch: " + r["runId"])
             if a["overall"]["averageFps"] < 45 or a["overall"]["onePercentLowFps"] < 30:
                 issues.append("Residential performance below provisional target: " + r["runId"])
         elif r["shortAThresholdsPassed"] is False:
             issues.append("Technical short A threshold: " + r["runId"])
+        if profile == "life":
+            if type(r.get("lifeActions")) is not int or r["lifeActions"] < 6 or r.get("lifeMask") != 63:
+                issues.append("Not all six needs were restored through completed actions: " + r["runId"])
+            if not isinstance(r.get("lifeMinutes"), (int, float)) or not 440 <= r["lifeMinutes"] <= 452:
+                issues.append("Simulated clock outside x5 window: " + r["runId"])
+            if not isinstance(r.get("residentDistance"), (int, float)) or not 20 <= r["residentDistance"] <= 100:
+                issues.append("Fixture travel distance invalid: " + r["runId"])
+            if type(r.get("residentArrivals")) is not int or r["residentArrivals"] < 5:
+                issues.append("Not enough fixture arrivals: " + r["runId"])
         if profile == "resident":
             if not isinstance(r.get("residentDistance"), (int, float)) or not 30 <= r["residentDistance"] <= 155:
                 issues.append("Resident motion distance invalid: " + r["runId"])
@@ -101,7 +110,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", required=True)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--profile", choices=("technical", "residential", "interaction", "resident"), default="technical")
+    parser.add_argument("--profile", choices=("technical", "residential", "interaction", "resident", "life"), default="technical")
     parser.add_argument("--attach-session", help="Collect an existing session without restarting the app")
     parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
     args = parser.parse_args()
@@ -154,11 +163,11 @@ def main():
             (folder/"launch.txt").write_text(launch, encoding="utf-8")
             if "Error" in launch or "Exception" in launch:
                 raise RuntimeError("Launch failed: " + launch)
-            print("Qualification started. Keep phone connected and foreground. " + ("About 2-3 minutes." if args.profile in ("interaction", "resident") else "About 42 minutes."), flush=True)
+            print("Qualification started. Keep phone connected and foreground. " + ("About 2-3 minutes." if args.profile in ("interaction", "resident", "life") else "About 42 minutes."), flush=True)
         initial_pid = device("shell", "pidof", PACKAGE, check=False).strip()
         tracked_pid = initial_pid if re.fullmatch(r"[0-9]+", initial_pid) else None
         missing_process = 0
-        timeout_seconds = 300 if args.profile in ("interaction", "resident") else 3000
+        timeout_seconds = 300 if args.profile in ("interaction", "resident", "life") else 3000
         while time.monotonic() - started < timeout_seconds:
             sample()
             raw = device("shell", "cat", f"{ROOT}/suites/{session}/result.json", check=False)
@@ -168,7 +177,7 @@ def main():
                 # Keep the existing immediate sample and collect a later one.
                 # Coverage still requires a genuine post-end observation.
                 sample_after_completion(sample)
-                if args.profile in ("residential", "interaction", "resident"):
+                if args.profile in ("residential", "interaction", "resident", "life"):
                     # Take an optional visual receipt only AFTER the measured workload.
                     try:
                         shot = subprocess.run([args.adb, "-s", serial, "exec-out", "screencap", "-p"],
@@ -231,6 +240,16 @@ def main():
         (folder/"qualification-summary.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         shutil.make_archive(str(folder), "zip", folder)
+        if args.profile == "life":
+            for run in result.get("runs", []):
+                metrics = run["analysis"]["overall"]
+                mask = run.get("lifeMask")
+                restored = (mask & 63).bit_count() if type(mask) is int else 0
+                print(f"Life: needs {restored}/6, completed {run.get('lifeActions')}, "
+                      f"minutes {run.get('lifeMinutes')}, FPS {metrics['averageFps']:.1f}, "
+                      f"1% low {metrics['onePercentLowFps']:.1f}", flush=True)
+            for issue in result["issues"]:
+                print("Review: " + issue, flush=True)
         print("EVERLIFE_QUALIFICATION_" + result["result"].upper(), flush=True)
         print(str(archive), flush=True)
     return 0 if result["result"] == "automated_checks_passed" else 1

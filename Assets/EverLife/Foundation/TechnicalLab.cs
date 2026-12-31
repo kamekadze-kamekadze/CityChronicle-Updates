@@ -60,7 +60,8 @@ namespace EverLife.Foundation
             public Configuration start, end;
             public FrameSummary summary;
             public float residentDistance;
-            public int residentArrivals;
+            public int residentArrivals, lifeActions, lifeMask;
+            public double lifeMinutes;
         }
 
         private void Awake()
@@ -82,7 +83,7 @@ namespace EverLife.Foundation
             {
                 UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Enable();
                 touchEnabled = true;
-                SetStatus("Коснись свободного места для ходьбы; перетаскивание — обзор; два пальца — масштаб и поворот.");
+                InitLife();
             }
             else if (store.HasData) Load();
             else SetStatus("Новый технический слот. Сохранение ещё не создано.");
@@ -294,8 +295,8 @@ namespace EverLife.Foundation
 #if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
                 locked |= suite != null;
 #endif
-                TickLotGesture(locked);
-                TickResident(Time.unscaledDeltaTime);
+                TickLotGesture(locked || (wheel!=null && wheel.gameObject.activeSelf));
+                TickLife(Time.unscaledDeltaTime,locked);
             }
             if (capture.Running)
             {
@@ -346,7 +347,11 @@ namespace EverLife.Foundation
         }
 
         private void RefreshValue() => state.text = residentialBenchmark ? $"Участок 24 × 20 м | {lotTriangles:N0} треуг. всего | {lotBatches} пакетов" : $"Тестовое значение: {value}" + (dirty ? " *" : "");
-        private void SetStatus(string message) => status.text = message;
+        private void SetStatus(string message)
+        {
+            status.text=message;
+            if (feedback!=null) feedback.text=message;
+        }
 
         private void ToggleMode()
         {
@@ -449,7 +454,7 @@ namespace EverLife.Foundation
         {
             Configuration c = ReadConfiguration();
             string shortRevision = revision.Length > 8 ? revision.Substring(0, 8) : revision;
-            metadata.text = $"EverLife {Application.version} • {(residentialBenchmark ? "Первый персонаж" : "Technical Foundation")} • {shortRevision}\n" +
+            metadata.text = $"EverLife {Application.version} • {(residentialBenchmark ? "Жизнь дома" : "Technical Foundation")} • {shortRevision}\n" +
                             $"{c.graphicsApi} | {c.width}×{c.height} | URP {c.renderScale:F2} | MSAA {c.msaa}× | {c.targetFps} FPS";
         }
 
@@ -493,8 +498,11 @@ namespace EverLife.Foundation
 #if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
             if (suite != null) EndAutomation("interrupted_background");
 #endif
+            if (residentialBenchmark) SaveLife(false);
             if (dirty) Save();
         }
+
+        private void OnApplicationQuit() { if (residentialBenchmark) SaveLife(false); }
 
         private void OnDestroy()
         {

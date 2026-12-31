@@ -131,6 +131,28 @@ class QualificationTests(unittest.TestCase):
         r["analysis"]["overall"]["framesOver100Ms"] = 1
         self.assertEqual(check()["result"], "review_required")
 
+    def test_life_requires_all_six_actions_travel_and_clock(self):
+        self.runs = self.runs[:1]
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["appVersion"] = "0.0.6"
+        r["configuration"].update(workload="residential-v4-life", materialBatches=44, geometryTriangles=8690)
+        r.update(residentDistance=39.0, residentArrivals=7, lifeActions=7, lifeMask=63, lifeMinutes=450.0)
+        def result():
+            return check_suite(self.marker, self.runs, self.session, self.rev, "life")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("residentDistance", 0), ("residentArrivals", 4), ("lifeActions", 5),
+                             ("lifeMinutes", 90), ("lifeMinutes", 500), ("lifeMask", 31),
+                             ("lifeMask", None), ("lifeActions", None), ("lifeMinutes", None),
+                             ("appVersion", "0.0.5")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+        r["configuration"]["workload"] = "residential-v3-resident"
+        self.assertEqual(result(), "review_required")
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

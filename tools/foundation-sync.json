@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs",
-      "sha256": "b588488d8aef615d903f5644738eaa97a12719c50613664f09110e55a88cdcc7",
-      "baseline_sha256": "ca9abb84a8a94c03c5cf03a24ddb6c963d907ba1e58a38bfb82cbbbf2069c835"
+      "sha256": "1f4db3a7704c3750b35cb3dad2f087674bc3b78680bd134a3ff75538c051caad",
+      "baseline_sha256": "b588488d8aef615d903f5644738eaa97a12719c50613664f09110e55a88cdcc7"
     },
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs.meta",
@@ -38,6 +38,26 @@
     {
       "path": "Assets/EverLife/Foundation/Core/FrameCapture.cs.meta",
       "sha256": "f17cb01b53d08ef5fd4d2241f8fd573c20f92e7c33f49b696b23a35ab050cb2b",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Core/LifeSession.cs",
+      "sha256": "383265c6f4a93e2a47876f328d6142bc3eb347cde5123952a54d54dfdfc58453",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Core/LifeSession.cs.meta",
+      "sha256": "dbe74d282214a18abb721151446149c761cdfd70877129ffdb00936ff4b0e870",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Core/LifeStore.cs",
+      "sha256": "bc1b002cbff3f4cd28f24709ee2ab76ef24581eda1ae8e5fde79a594f4ea5e69",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Core/LifeStore.cs.meta",
+      "sha256": "b6d46735c4fe284e56f2621b8501225bde9e17e0a49ad0d1c92de511e4cf5aac",
       "baseline_sha256": null
     },
     {
@@ -95,8 +115,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Automation.cs",
-      "sha256": "935d4b0aec5ab61ce587f8923ae104dd1dfed54ae65a2a5ba1b418b1b5b9d7c5",
-      "baseline_sha256": "2dfc023ae2eebea086f535357cf9f420c59743597b33051e39d70e5d5a5fd3af"
+      "sha256": "bb6bb7b6084864c78b87cadbb84fb291870878d472acb8d78f00a147c154b0b9",
+      "baseline_sha256": "935d4b0aec5ab61ce587f8923ae104dd1dfed54ae65a2a5ba1b418b1b5b9d7c5"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Automation.cs.meta",
@@ -105,8 +125,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Interaction.cs",
-      "sha256": "6a8ea577e8847dba07dcab9dfd4bdbdd073912f4cbb4be7e6dfe99a0393bec4d",
-      "baseline_sha256": "dc47886a44c58c6ec183ed82728131d5192c2dbb678c98c491894bb95364ea12"
+      "sha256": "c668b7535fe572d74a185a48e99e900933f67fd45657d6b07fc58b0ddd65831e",
+      "baseline_sha256": "6a8ea577e8847dba07dcab9dfd4bdbdd073912f4cbb4be7e6dfe99a0393bec4d"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Interaction.cs.meta",
@@ -114,9 +134,29 @@
       "baseline_sha256": null
     },
     {
-      "path": "Assets/EverLife/Foundation/TechnicalLab.Resident.cs",
-      "sha256": "61ff50eb8cf490e59122c9a1dd31614ef54878c6dde4ddb2295f9d5bf50cf317",
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Life.cs",
+      "sha256": "423782a7f643fe5563bb1ff75b09de2c458658c25024327454a6daab2b9f2cef",
       "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Life.cs.meta",
+      "sha256": "2f31dcb9734e5ef5cdc12c19f041440d73707ecb77c8f3fa5cb0c95f58383d69",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.LifeHud.cs",
+      "sha256": "cec59d2ae827af68f91985494c9bdd4a7483af0bfef15af575a710a89b5cbe54",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.LifeHud.cs.meta",
+      "sha256": "5999b413ebc4cabf871f9a633d0867b95b8c9d9babc7d11a8106f753448d6d72",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Resident.cs",
+      "sha256": "e0e7905ba35ec7edc3838ff29fd01463d5d0e5c5fb54e4d208bad7d7bb7322ef",
+      "baseline_sha256": "61ff50eb8cf490e59122c9a1dd31614ef54878c6dde4ddb2295f9d5bf50cf317"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Resident.cs.meta",
@@ -125,8 +165,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Residential.cs",
-      "sha256": "c75fd0ce613b13203e1fed6e59e179fd55d93000af53e32dcb1908c5b336e413",
-      "baseline_sha256": "8c54fcc77f3e3dab0682f3f98c7c5bacdc14e158070e03dc229433bfb6378376"
+      "sha256": "a057894103a9473ea4b8464ec3dbe1a4a59825f22f3e4f6a228c5c38c50e280a",
+      "baseline_sha256": "c75fd0ce613b13203e1fed6e59e179fd55d93000af53e32dcb1908c5b336e413"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Residential.cs.meta",
@@ -135,8 +175,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs",
-      "sha256": "2e6826b2dfe9eaaf2c9b89b32f17c891264150df74d40846a236f1446485dec0",
-      "baseline_sha256": "260bb8cef0faff00f863d340cd512e4c7fe46381af7e767912dd26709c7faade"
+      "sha256": "ed2bedd11f29cc90294633f285c8c3e89b1955c9c46343bdf89266dea6721471",
+      "baseline_sha256": "2e6826b2dfe9eaaf2c9b89b32f17c891264150df74d40846a236f1446485dec0"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs.meta",
@@ -171,6 +211,16 @@
     {
       "path": "Assets/EverLife/Foundation/Tests/EditMode/FoundationTests.cs.meta",
       "sha256": "4c7fc75478e35d3444a2b758bc57aa339d449ccdb6ab3134bec3b6c8f1b54c45",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/LifeTests.cs",
+      "sha256": "69863766ced839b68e8a5527a12f36bc9940f79de2f0cbea331eee66f0b31a15",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/LifeTests.cs.meta",
+      "sha256": "c2a6761919d805dc6831d8b64240024c1f518aa42dc1f37743710ddc2348673b",
       "baseline_sha256": null
     },
     {
@@ -210,8 +260,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs",
-      "sha256": "38baa1439d085af1cb9cf76af72ecd4371dc05f50c67f6a265696faadcebd75a",
-      "baseline_sha256": "1453e853c3313656e99725fc56e5ca6588be2124c134ae5b9a81bd1f5e5ce5cd"
+      "sha256": "146fe6d7401004cc17e7d5378cf8f77dc7133b506d804de8372a079d68d648c4",
+      "baseline_sha256": "38baa1439d085af1cb9cf76af72ecd4371dc05f50c67f6a265696faadcebd75a"
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs.meta",

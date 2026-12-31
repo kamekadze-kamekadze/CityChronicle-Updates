@@ -19,13 +19,17 @@ namespace EverLife.Foundation.Tests
             Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 64));
             Assert.That(Camera.main, Is.Not.Null);
             Assert.That(Camera.main.orthographic, Is.True);
-            Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
+            Assert.That(GameObject.Find("Вид дома"), Is.Not.Null);
+            Assert.That(GameObject.Find("Сытость"), Is.Not.Null);
             Assert.That(Application.targetFrameRate, Is.EqualTo(60));
             var outside = lot.transform.Find("Exterior Shell").gameObject;
             var interior = lot.transform.Find("Furnished Cutaway").gameObject;
             Assert.That(outside.activeSelf, Is.True);
             Assert.That(interior.activeSelf, Is.False);
             var lab = GameObject.Find("EverLife Technical Lab");
+            lab.SendMessage("ShowTools", true);
+            Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
+            lab.SendMessage("ShowTools", false);
             lab.SendMessage("ToggleInterior");
             yield return null;
             Assert.That(outside.activeSelf, Is.False);
@@ -62,6 +66,25 @@ namespace EverLife.Foundation.Tests
                 Assert.That(Vector3.Distance(reached, actor.position), Is.LessThan(.05f),
                     "Resident moved after an out-of-bounds command issued at rest.");
             } while (Time.realtimeSinceStartup < observeUntil);
+            lab.SendMessage("SetLifeSpeed", 0);
+            lab.SendMessage("OpenWheel", 0);
+            Assert.That(GameObject.Find("Действия"), Is.Not.Null);
+            lab.SendMessage("QueueFixture", 0);
+            Assert.That(GameObject.Find("Действия"), Is.Null);
+            Assert.That(GameObject.Find("Очередь 1"), Is.Not.Null);
+            yield return null;
+            Assert.That(Vector3.Distance(reached,actor.position),Is.LessThan(.05f));
+            lab.SendMessage("QueueFixture", 1);
+            Assert.That(GameObject.Find("Очередь 2"), Is.Not.Null);
+            lab.SendMessage("CancelOrder", 1);
+            Assert.That(GameObject.Find("Очередь 2"), Is.Null);
+            lab.SendMessage("SetLifeSpeed", 5);
+            deadline=Time.realtimeSinceStartup+15f;
+            while(GameObject.Find("Очередь 1")!=null && Time.realtimeSinceStartup<deadline)
+                yield return null;
+            Assert.That(GameObject.Find("Очередь 1"), Is.Null);
+            Assert.That(Vector2.Distance(new Vector2(actor.position.x,actor.position.z),
+                new Vector2(-.75f,.5f)), Is.LessThan(.001f));
             foreach (var filter in lot.GetComponentsInChildren<MeshFilter>(true))
                 Assert.That(filter.sharedMesh.vertexCount, Is.GreaterThan(0));
         }
