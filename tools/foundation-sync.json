@@ -42,8 +42,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Core/LotView.cs",
-      "sha256": "41bd716c5d4c30f60a7451c4b918a822d9613827ba4dd8f2389cb22b6c56e36b",
-      "baseline_sha256": null
+      "sha256": "96b40e7124b2f0ec2ce01f3b6c8f9d491b283f8f351f83bc5d9bd4afde709489",
+      "baseline_sha256": "41bd716c5d4c30f60a7451c4b918a822d9613827ba4dd8f2389cb22b6c56e36b"
     },
     {
       "path": "Assets/EverLife/Foundation/Core/LotView.cs.meta",
@@ -85,8 +85,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Interaction.cs",
-      "sha256": "1467ce995fa093a64bb3de917ab8ceedd0d87ae5c0eb87ddde65c8e48892e483",
-      "baseline_sha256": null
+      "sha256": "dc47886a44c58c6ec183ed82728131d5192c2dbb678c98c491894bb95364ea12",
+      "baseline_sha256": "1467ce995fa093a64bb3de917ab8ceedd0d87ae5c0eb87ddde65c8e48892e483"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Interaction.cs.meta",
@@ -145,8 +145,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/EditMode/LotViewTests.cs",
-      "sha256": "952a9c34e0ea286032553cd415a7912f2085891cfd031839b9f2f76ee7e55953",
-      "baseline_sha256": null
+      "sha256": "2c90af327cc7325c352d01a5c4c4d0f7f399859ad6e157989d216cb87e97b154",
+      "baseline_sha256": "952a9c34e0ea286032553cd415a7912f2085891cfd031839b9f2f76ee7e55953"
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/EditMode/LotViewTests.cs.meta",

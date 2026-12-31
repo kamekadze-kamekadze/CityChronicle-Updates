@@ -87,7 +87,7 @@ namespace EverLife.Foundation
                     if (oldSpan.sqrMagnitude > 64f && span.sqrMagnitude > 64f)
                     {
                         lotView.Zoom(span.magnitude / oldSpan.magnitude);
-                        lotView.Rotate(Vector2.SignedAngle(oldSpan, span));
+                        lotView.RotateGesture(oldSpan, span);
                     }
                 }
                 ApplyLotView();

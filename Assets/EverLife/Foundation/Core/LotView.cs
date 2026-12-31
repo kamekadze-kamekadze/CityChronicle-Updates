@@ -29,5 +29,9 @@ namespace EverLife.Foundation
             if (ratio > 0f) Size = Mathf.Clamp(Size / ratio, 3f, 13f);
         }
         public void Rotate(float degrees) => Yaw = Mathf.Repeat(Yaw + degrees, 360f);
+
+        // Finger twist is opposite to the camera's orbit angle.
+        public void RotateGesture(Vector2 previousSpan, Vector2 currentSpan)
+            => Rotate(-Vector2.SignedAngle(previousSpan, currentSpan));
     }
 }

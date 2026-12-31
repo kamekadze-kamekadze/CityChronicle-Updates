@@ -33,6 +33,20 @@ namespace EverLife.Foundation.Tests
         }
 
         [Test]
+        public void FingerTwistReversesOrbitWithoutChangingButtonRotation()
+        {
+            var view = new LotView();
+            view.RotateGesture(Vector2.right, Vector2.up);
+            Assert.That(view.Yaw, Is.EqualTo(297f).Within(.001f));
+            view.RotateGesture(Vector2.up, Vector2.right);
+            Assert.That(view.Yaw, Is.EqualTo(27f).Within(.001f));
+            view.Rotate(45f);
+            Assert.That(view.Yaw, Is.EqualTo(72f).Within(.001f));
+            view.RotateGesture(Vector2.right, Vector2.right);
+            Assert.That(view.Yaw, Is.EqualTo(72f).Within(.001f));
+        }
+
+        [Test]
         public void ZeroMovementDoesNotMoveCamera()
         {
             var view = new LotView();
