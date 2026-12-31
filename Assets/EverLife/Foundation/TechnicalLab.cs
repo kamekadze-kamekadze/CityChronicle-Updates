@@ -76,7 +76,12 @@ namespace EverLife.Foundation
             CreateWorld();
             CreateUi();
             RefreshMetadata();
-            if (residentialBenchmark) SetStatus("Свободный обзор участка. Тест — автоматический облёт.");
+            if (residentialBenchmark)
+            {
+                UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Enable();
+                touchEnabled = true;
+                SetStatus("Один палец — обзор; два — масштаб и поворот. Интерьер — вид без крыши.");
+            }
             else if (store.HasData) Load();
             else SetStatus("Новый технический слот. Сохранение ещё не создано.");
             RefreshValue();
@@ -171,7 +176,7 @@ namespace EverLife.Foundation
             if (residentialBenchmark)
             {
                 AddControl(bottom, "Поворот", 0, 0, w, RotateLot, out _);
-                AddControl(bottom, "Масштаб", 1, 0, w, ZoomLot, out _);
+                AddControl(bottom, "Интерьер", 1, 0, w, ToggleInterior, out interiorLabel);
                 AddControl(bottom, "Сброс камеры", 2, 0, w, ResetLot, out _);
             }
             else
@@ -281,6 +286,14 @@ namespace EverLife.Foundation
                 RefreshMetadata();
             }
 
+            if (residentialBenchmark)
+            {
+                bool locked = capture.Running;
+#if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
+                locked |= suite != null;
+#endif
+                TickLotGesture(locked);
+            }
             if (capture.Running)
             {
                 capture.Sample(Time.unscaledDeltaTime);
@@ -329,7 +342,7 @@ namespace EverLife.Foundation
             else SetStatus("Ошибка загрузки: " + error);
         }
 
-        private void RefreshValue() => state.text = residentialBenchmark ? $"Участок 24 × 20 м | {lotTriangles:N0} треуг. | {lotBatches} пакетов" : $"Тестовое значение: {value}" + (dirty ? " *" : "");
+        private void RefreshValue() => state.text = residentialBenchmark ? $"Участок 24 × 20 м | {lotTriangles:N0} треуг. всего | {lotBatches} пакетов" : $"Тестовое значение: {value}" + (dirty ? " *" : "");
         private void SetStatus(string message) => status.text = message;
 
         private void ToggleMode()
@@ -348,6 +361,7 @@ namespace EverLife.Foundation
         private void StartCapture()
         {
             if (capture.Running) return;
+            if (residentialBenchmark) SetInterior(true);
             report = new RunReport
             {
                 runId = Guid.NewGuid().ToString("N"),
@@ -387,6 +401,7 @@ namespace EverLife.Foundation
             report.endUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             report.end = ReadConfiguration();
             report.summary = capture.Summarize();
+            if (residentialBenchmark) ResetLot();
             live.transform.parent.gameObject.SetActive(false);
             foreach (Button button in lockedDuringRun) button.interactable = true;
             stopButton.interactable = false;
@@ -463,6 +478,7 @@ namespace EverLife.Foundation
 
         private void OnApplicationPause(bool paused)
         {
+            BlockGesture();
             if (!paused) return;
             if (capture.Running) FinishCapture("interrupted_background");
 #if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
@@ -473,6 +489,7 @@ namespace EverLife.Foundation
 
         private void OnDestroy()
         {
+            if (touchEnabled) UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Disable();
             foreach (Material material in materials) if (material != null) Destroy(material);
             foreach (Mesh mesh in lotMeshes) if (mesh != null) Destroy(mesh);
             if (lotGrain != null) Destroy(lotGrain);

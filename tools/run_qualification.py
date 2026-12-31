@@ -36,18 +36,20 @@ def sample_after_completion(sample, sleep=time.sleep):
 
 def check_suite(marker, runs, session, revision, profile="technical"):
     issues = []
-    expected_version = "0.0.3" if profile == "residential" else "0.0.2"
+    expected_version = {"residential": "0.0.3", "interaction": "0.0.4", "technical": "0.0.2"}[profile]
+    modes = "A" if profile == "interaction" else MODES
+    expected_count = len(modes)
     selected = sorted((r for r in runs if r.get("suiteId") == session),
                       key=lambda r: r.get("suiteStep") or 0)
     if marker.get("sessionId") != session or marker.get("sourceRevision") != revision:
         issues.append("Session/revision marker mismatch")
     if marker.get("result") != "completed":
         issues.append("Suite did not complete: " + str(marker.get("result")))
-    if len(selected) != 7 or [r["runId"] for r in selected] != marker.get("runIds"):
+    if len(selected) != expected_count or [r["runId"] for r in selected] != marker.get("runIds"):
         issues.append("Missing or unexpected runs")
     for i, r in enumerate(selected):
         a, t, c = r["analysis"], r["thermal"], r["configuration"]
-        if (i >= 7 or r["suiteStep"] != i+1 or r["mode"] != MODES[i]
+        if (i >= expected_count or r["suiteStep"] != i+1 or r["mode"] != modes[i]
                 or r["requestedSeconds"] != (1800 if i == 6 else 90)
                 or r["sourceRevision"] != revision or r["buildGuid"] != marker.get("buildGuid")
                 or r["appVersion"] != expected_version):
@@ -56,8 +58,9 @@ def check_suite(marker, runs, session, revision, profile="technical"):
             issues.append("Incomplete evidence: " + r["runId"])
         if c != selected[0]["configuration"] or c.get("graphicsApi") != "Vulkan" or c.get("targetFps") != 60:
             issues.append("Configuration mismatch: " + r["runId"])
-        if profile == "residential":
-            if c.get("workload") != "residential-v1" or not 0 < c.get("materialBatches", 0) <= 24 or c.get("geometryTriangles", 0) <= 0:
+        if profile in ("residential", "interaction"):
+            workload, batch_limit = ("residential-v2-interior", 48) if profile == "interaction" else ("residential-v1", 24)
+            if c.get("workload") != workload or not 0 < c.get("materialBatches", 0) <= batch_limit or c.get("geometryTriangles", 0) <= 0:
                 issues.append("Residential workload mismatch: " + r["runId"])
             if a["overall"]["averageFps"] < 45 or a["overall"]["onePercentLowFps"] < 30:
                 issues.append("Residential performance below provisional target: " + r["runId"])
@@ -93,7 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", required=True)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--profile", choices=("technical", "residential"), default="technical")
+    parser.add_argument("--profile", choices=("technical", "residential", "interaction"), default="technical")
     parser.add_argument("--attach-session", help="Collect an existing session without restarting the app")
     parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
     args = parser.parse_args()
@@ -146,11 +149,12 @@ def main():
             (folder/"launch.txt").write_text(launch, encoding="utf-8")
             if "Error" in launch or "Exception" in launch:
                 raise RuntimeError("Launch failed: " + launch)
-            print("Qualification started. Keep phone connected and foreground. About 42 minutes.", flush=True)
+            print("Qualification started. Keep phone connected and foreground. " + ("About 2-3 minutes." if args.profile == "interaction" else "About 42 minutes."), flush=True)
         initial_pid = device("shell", "pidof", PACKAGE, check=False).strip()
         tracked_pid = initial_pid if re.fullmatch(r"[0-9]+", initial_pid) else None
         missing_process = 0
-        while time.monotonic() - started < 3000:
+        timeout_seconds = 300 if args.profile == "interaction" else 3000
+        while time.monotonic() - started < timeout_seconds:
             sample()
             raw = device("shell", "cat", f"{ROOT}/suites/{session}/result.json", check=False)
             if raw.lstrip().startswith("{"):
@@ -159,7 +163,7 @@ def main():
                 # Keep the existing immediate sample and collect a later one.
                 # Coverage still requires a genuine post-end observation.
                 sample_after_completion(sample)
-                if args.profile == "residential":
+                if args.profile in ("residential", "interaction"):
                     # Take an optional visual receipt only AFTER the measured workload.
                     try:
                         shot = subprocess.run([args.adb, "-s", serial, "exec-out", "screencap", "-p"],
@@ -182,7 +186,7 @@ def main():
             print(f"Collecting: {(time.monotonic()-started)/60:.1f} min", flush=True)
             time.sleep(10)
         if not marker:
-            raise RuntimeError("No final marker within 50 minutes")
+            raise RuntimeError(f"No final marker within {timeout_seconds // 60} minutes")
     except (Exception, KeyboardInterrupt) as exc:
         failure = str(exc) or type(exc).__name__
         print("Stopped: " + failure, flush=True)

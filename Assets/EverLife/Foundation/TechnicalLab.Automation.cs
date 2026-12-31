@@ -18,7 +18,9 @@ namespace EverLife.Foundation
             public List<string> runIds = new List<string>();
         }
 
-        private static readonly string[] SuiteModes = { "A", "B", "B", "A", "A", "B", "A" };
+        private static readonly string[] FullSuiteModes = { "A", "B", "B", "A", "A", "B", "A" };
+        private static readonly string[] SmokeModes = { "A" };
+        private string[] SuiteModes => residentialBenchmark ? SmokeModes : FullSuiteModes;
         private SuiteReport suite;
         private string suiteDirectory;
         private int suiteIndex;
@@ -64,7 +66,7 @@ namespace EverLife.Foundation
         {
             if (suite == null || capture.Running || Time.realtimeSinceStartup < suiteNextStart) return;
             extended = SuiteModes[suiteIndex] == "B";
-            duration = suiteIndex == SuiteModes.Length - 1 ? 1800 : 90;
+            duration = !residentialBenchmark && suiteIndex == SuiteModes.Length - 1 ? 1800 : 90;
             modeLabel.text = extended ? "Диагностика: B" : "Диагностика: A";
             durationLabel.text = duration == 90 ? "90 секунд" : "30 минут";
             StartCapture();

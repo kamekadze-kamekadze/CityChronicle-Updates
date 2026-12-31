@@ -16,12 +16,25 @@ namespace EverLife.Foundation.Tests
             var lot = GameObject.Find("Residential Lot");
             Assert.That(lot, Is.Not.Null);
             Assert.That(GameObject.Find("Foundation Geometry"), Is.Null);
-            Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 24));
+            Assert.That(lot.GetComponentsInChildren<MeshRenderer>().Length, Is.InRange(12, 48));
             Assert.That(Camera.main, Is.Not.Null);
             Assert.That(Camera.main.orthographic, Is.True);
             Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
             Assert.That(Application.targetFrameRate, Is.EqualTo(60));
-            foreach (var filter in lot.GetComponentsInChildren<MeshFilter>())
+            var outside = lot.transform.Find("Exterior Shell").gameObject;
+            var interior = lot.transform.Find("Furnished Cutaway").gameObject;
+            Assert.That(outside.activeSelf, Is.True);
+            Assert.That(interior.activeSelf, Is.False);
+            var lab = GameObject.Find("EverLife Technical Lab");
+            lab.SendMessage("ToggleInterior");
+            yield return null;
+            Assert.That(outside.activeSelf, Is.False);
+            Assert.That(interior.activeSelf, Is.True);
+            Assert.That(Camera.main.orthographicSize, Is.EqualTo(5.2f).Within(.001f));
+            lab.SendMessage("ToggleInterior");
+            Assert.That(outside.activeSelf, Is.True);
+            Assert.That(interior.activeSelf, Is.False);
+            foreach (var filter in lot.GetComponentsInChildren<MeshFilter>(true))
                 Assert.That(filter.sharedMesh.vertexCount, Is.GreaterThan(0));
         }
 

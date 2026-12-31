@@ -100,6 +100,19 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(check_suite(self.marker, self.runs, self.session, self.rev, "residential")["result"],
                          "review_required")
 
+    def test_interaction_smoke(self):
+        self.runs = self.runs[:1]
+        self.marker["runIds"] = ["0"]
+        self.runs[0]["appVersion"] = "0.0.4"
+        self.runs[0]["configuration"].update(workload="residential-v2-interior", materialBatches=35, geometryTriangles=8500)
+        check = lambda: check_suite(self.marker, self.runs, self.session, self.rev, "interaction")
+        self.assertEqual(check()["result"], "automated_checks_passed")
+        self.runs[0]["analysis"]["overall"]["framesOver100Ms"] = 1
+        self.assertEqual(check()["result"], "review_required")
+        self.runs[0]["analysis"]["overall"]["framesOver100Ms"] = 0
+        self.runs[0]["requestedSeconds"] = 1800
+        self.assertEqual(check()["result"], "review_required")
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

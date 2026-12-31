@@ -9,32 +9,29 @@ namespace EverLife.Foundation
     public sealed partial class TechnicalLab
     {
         [SerializeField] private bool residentialBenchmark;
-        private const string ResidentialWorkload = "residential-v1";
+        private const string ResidentialWorkload = "residential-v2-interior";
         private readonly List<Mesh> lotMeshes = new List<Mesh>();
         private Texture2D lotGrain;
-        private float viewYaw = 27f, viewSize = 9.4f;
         private int lotTriangles, lotBatches;
         private string Workload => residentialBenchmark ? ResidentialWorkload : "technical-v1";
 
-        private void ViewLot(float yaw, float size)
+        private void SetLotCamera(Vector2 center, float yaw, float size)
         {
-            Camera c = Camera.main;
-            if (c == null) return;
-            Vector3 target = new Vector3(0, 0.6f, -0.5f);
+            if (lotCamera == null) return;
+            Vector3 target = new Vector3(center.x, .6f, center.y);
             float a = yaw * Mathf.Deg2Rad;
-            c.transform.position = target + new Vector3(23f * Mathf.Sin(a), 19f, -23f * Mathf.Cos(a));
-            c.transform.LookAt(target);
-            c.orthographicSize = size;
+            lotCamera.transform.position = target + new Vector3(23f * Mathf.Sin(a), 19f, -23f * Mathf.Cos(a));
+            lotCamera.transform.LookAt(target);
+            lotCamera.orthographicSize = size;
         }
 
-        private void RotateLot() { viewYaw = (viewYaw + 45f) % 360f; ViewLot(viewYaw, viewSize); }
-        private void ZoomLot() { viewSize = viewSize > 8f ? 7.2f : 9.4f; ViewLot(viewYaw, viewSize); }
-        private void ResetLot() { viewYaw = 27f; viewSize = 9.4f; ViewLot(viewYaw, viewSize); }
+        private void RotateLot() { lotView.Rotate(45f); ApplyLotView(); }
+        private void ResetLot() { lotView.Reset(inside); ApplyLotView(); BlockGesture(); }
 
         private void AnimateWorkload(double seconds)
         {
             if (residentialBenchmark)
-                ViewLot(27f + (float)(seconds % 90d) * 4f, 9.4f);
+                SetLotCamera(new Vector2(1.55f, 1.05f), 27f + (float)(seconds % 90d) * 4f, 5.2f);
             else
             {
                 float a = (float)(seconds * 0.9d);
@@ -44,6 +41,7 @@ namespace EverLife.Foundation
 
         private void CreateResidentialWorld(Camera camera)
         {
+            lotCamera = camera;
             camera.orthographic = true;
             camera.nearClipPlane = 0.1f;
             camera.farClipPlane = 100f;
@@ -120,6 +118,9 @@ namespace EverLife.Foundation
             B(concrete,1.6f,.06f,-6.5f,1.45f,.13f,4.8f);
             for (int i=0;i<6;i++) B(trim,-10f+i*4,.005f,-12.1f,1.6f,.025f,.09f);
 
+            EmitLotBatches(root, groups);
+            exterior = new GameObject("Exterior Shell");
+            exterior.transform.SetParent(root, false);
             // Main house and attached lower garage, plaster with cedar facade.
             B(concrete,1.55f,.15f,1.05f,7.85f,.3f,8.0f);
             B(cream,1.55f,1.85f,1.05f,7.4f,3.15f,7.55f);
@@ -196,6 +197,7 @@ namespace EverLife.Foundation
             for(int i=0;i<6;i++) B(roofEdge,-4.25f,.38f+i*.34f,-2.03f,3.33f,.035f,.023f);
             for(int i=0;i<4;i++) B(glass,-5.46f+i*.80f,2.13f,-2.045f,.62f,.34f,.03f);
 
+            EmitLotBatches(exterior.transform, groups);
             // Rear terrace and small outdoor dining area.
             B(wood,1.55f,.19f,6.15f,6.8f,.34f,2.85f);
             for(int i=0;i<23;i++) B(woodLight,-1.7f+i*.29f,.37f,6.15f,.022f,.016f,2.75f);
@@ -244,8 +246,16 @@ namespace EverLife.Foundation
             for(int i=0;i<8;i++)
                 leafLight.Ellipsoid(P(-9.1f+i*.25f,.46f,3.65f+(i%2)*.55f),P(.45f,.48f,.45f));
 
+            EmitLotBatches(root, groups);
+            CreateInterior(root);
+            Debug.Log($"EVERLIFE_RESIDENTIAL_READY triangles={lotTriangles} materialBatches={lotBatches}");
+        }
+
+        private void EmitLotBatches(Transform root, Dictionary<string, LotBatch> groups)
+        {
             foreach(var pair in groups)
             {
+                if (pair.Value.TriangleCount == 0) continue;
                 Mesh mesh=pair.Value.Build(pair.Key);
                 lotMeshes.Add(mesh);
                 var batch = new GameObject(pair.Key,typeof(MeshFilter),typeof(MeshRenderer));
@@ -257,8 +267,8 @@ namespace EverLife.Foundation
                 renderer.receiveShadows=true;
                 lotTriangles += pair.Value.TriangleCount;
                 lotBatches++;
+                pair.Value.Clear();
             }
-            Debug.Log($"EVERLIFE_RESIDENTIAL_READY triangles={lotTriangles} materialBatches={lotBatches}");
         }
 
         // Mesh batches use separate vertices per face for flat architectural/foliage normals.
@@ -322,6 +332,8 @@ namespace EverLife.Foundation
                     if(i<rings-1) T(a,c,d);
                 }
             }
+
+            public void Clear() { v.Clear(); n.Clear(); uv.Clear(); ix.Clear(); }
 
             public Mesh Build(string name)
             {
