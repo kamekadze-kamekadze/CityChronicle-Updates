@@ -14,6 +14,88 @@ namespace EverLife.Foundation.Tests
         }
 
         [Test]
+        public void NewHouseholdStartsWithAliceAndSasha()
+        {
+            var h=new Household();
+            Assert.AreEqual("Алиса",h.Tree[0].name);
+            Assert.IsTrue(h.Tree[0].female);
+            Assert.AreEqual("Саша",h.Tree[1].name);
+            Assert.IsFalse(h.Tree[1].female);
+            Assert.IsFalse(h.Tree.Related(0,1));
+            Assert.AreEqual(2,h.AddRelative(0,RelativeKind.Mother));
+            Assert.AreNotEqual(h.Tree[0].name,h.Tree[2].name);
+            var snap=h.Snapshot(Vector2.zero,Vector2.one);
+            Assert.IsTrue(snap.Valid());
+            snap.family[0].female=false;
+            Assert.IsFalse(snap.Valid());
+            snap.family[0].name="Алекс";
+            Assert.IsFalse(snap.Valid());
+            snap.schema=6;
+            // "Анна" was not the generated name at index 2 before this update.
+            Assert.IsFalse(snap.Valid());
+            snap.family[2].name="Алиса";
+            Assert.IsTrue(snap.Valid());
+            snap.family[1].female=true;
+            Assert.IsFalse(snap.Valid());
+        }
+
+        [Test]
+        public void MigrateAlexOnceAndKeepTheOtherAliceAndBothParents()
+        {
+            string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store=new LifeStore(root);
+                var h=new Household();
+                h.Select(1);
+                h[0].SetAutonomy(AutonomyLevel.Off);
+                h.AddRelative(0,RelativeKind.Mother);
+                h.AddRelative(1,RelativeKind.Son);
+                var old=h.Snapshot(new Vector2(1,-5.5f),Household.SecondSpawn);
+                old.schema=6;
+                old.family[0].female=false;
+                old.family[0].name="Алекс";
+                old.family[2].name="Алиса";
+                old.family[3].second=1;
+                old.relationship.couple=old.relationship.married=old.relationship.hadPartner=true;
+                old.relationship.weddings=1;
+                old.relationship.friendship=new[]{31,42};
+                old.relationship.romance=new[]{48,60};
+                Assert.IsTrue(store.SaveFamily(old,out string error),error);
+                string file=Path.Combine(root,"life-v1.json");
+                string original=File.ReadAllText(file);
+                Assert.IsTrue(store.LoadFamily(out var loaded,out _));
+                var game=Household.Restore(loaded);
+                Assert.AreEqual("Алекс",loaded.family[0].name);
+                Assert.AreEqual("Алиса",game.Tree[0].name);
+                Assert.IsTrue(game.Tree[0].female);
+                Assert.AreEqual("Саша",game.Tree[1].name);
+                Assert.AreEqual("Алиса",game.Tree[2].name);
+                Assert.IsTrue(game.Tree[0].HasParent(2));
+                Assert.IsTrue(game.Tree[3].HasParent(0) && game.Tree[3].HasParent(1));
+                Assert.IsTrue(game.Bond.Married);
+                Assert.AreEqual(1,game.Selected);
+                Assert.AreEqual(AutonomyLevel.Off,game[0].Autonomy);
+                var current=game.Snapshot(loaded.members[0].Position,loaded.members[1].Position);
+                Assert.AreEqual(7,current.schema);
+                Assert.AreEqual(loaded.relationship.romance,current.relationship.romance);
+                Assert.AreEqual(loaded.relationship.friendship,current.relationship.friendship);
+                Assert.AreEqual(loaded.members[0].needs,current.members[0].needs);
+                Assert.IsTrue(store.SaveFamily(current,out error),error);
+                Assert.IsTrue(store.SaveFamily(current,out error),error);
+                Assert.AreEqual(original,File.ReadAllText(file+".pre-alice"));
+                Assert.IsTrue(store.LoadFamily(out var saved,out bool recovered));
+                Assert.IsFalse(recovered);
+                Assert.AreEqual("Алиса",Household.Restore(saved).Tree[0].name);
+                File.WriteAllText(file,"{}");
+                Assert.IsTrue(store.LoadFamily(out saved,out recovered));
+                Assert.IsTrue(recovered);
+                Assert.IsTrue(Household.Restore(saved).Tree[3].HasParent(0));
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root,true); }
+        }
+
+        [Test]
         public void CombinedProfileReachesTheExpectedFamilyStateBeforeBuild()
         {
             var data=new Household().Snapshot(Vector2.zero,Vector2.one);

@@ -49,10 +49,11 @@ namespace EverLife.Foundation
             if (!navigation.IsWalkable(a.residentPosition)) throw new InvalidOperationException("Resident spawn blocked");
             a.resident = new GameObject(index==0 ? "Resident" : "Resident 2").transform;
             a.resident.SetParent(parent,false);
+            bool alice=home.Tree[index].female;
             var jacket = ColoredMaterial(baseMaterial,index==0 ? new Color(.12f,.46f,.49f) : new Color(.80f,.32f,.16f));
             var trousers = ColoredMaterial(baseMaterial,new Color(.24f,.27f,.32f));
             var skin = ColoredMaterial(baseMaterial,new Color(.74f,.49f,.33f));
-            var hair = ColoredMaterial(baseMaterial,index==0 ? new Color(.18f,.12f,.09f) : new Color(.51f,.31f,.16f));
+            var hair = ColoredMaterial(baseMaterial,alice ? new Color(.28f,.135f,.075f) : new Color(.51f,.31f,.16f));
             var shoes = ColoredMaterial(baseMaterial,new Color(.13f,.16f,.18f));
             var accent = ColoredMaterial(baseMaterial,new Color(.10f,.83f,.58f));
 
@@ -60,30 +61,47 @@ namespace EverLife.Foundation
             {
                 var t = new GameObject(name).transform; t.SetParent(p,false); t.localPosition=v; return t;
             }
-            void Shape(string name, Transform parentPart, Material material, Vector3 center, Vector3 radius)
+            void Attach(string name, Transform parentPart, LotBatch batch)
             {
-                var batch = new LotBatch(material,true);
-                batch.Ellipsoid(center,radius);
                 var mesh=batch.Build(name); lotMeshes.Add(mesh);
                 var obj=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));
                 obj.transform.SetParent(parentPart,false);
                 obj.GetComponent<MeshFilter>().sharedMesh=mesh;
-                obj.GetComponent<MeshRenderer>().sharedMaterial=material;
+                obj.GetComponent<MeshRenderer>().sharedMaterial=batch.Material;
                 lotTriangles+=batch.TriangleCount; lotBatches++;
             }
+            void Shape(string name, Transform parentPart, Material material, Vector3 center, Vector3 radius)
+            {
+                var batch = new LotBatch(material,true);
+                batch.Ellipsoid(center,radius);
+                Attach(name,parentPart,batch);
+            }
             a.hips=Node("Body",a.resident,Vector3.zero);
-            Shape("Jacket",a.hips,jacket,new Vector3(0,1.12f,0),new Vector3(.23f,.31f,.15f));
+            Shape("Jacket",a.hips,jacket,new Vector3(0,1.12f,0),
+                alice ? new Vector3(.204f,.31f,.144f) : new Vector3(.23f,.31f,.15f));
             Shape("Waist",a.hips,trousers,new Vector3(0,.85f,0),new Vector3(.18f,.15f,.13f));
             Shape("Neck",a.hips,skin,new Vector3(0,1.44f,0),new Vector3(.07f,.09f,.07f));
             Shape("Head",a.hips,skin,new Vector3(0,1.58f,0),new Vector3(.125f,.16f,.12f));
-            Shape("Hair",a.hips,hair,new Vector3(0,1.68f,-.025f),new Vector3(.13f,.085f,.12f));
+            if (alice)
+            {
+                // A swept fringe, side locks and high bun share one mesh and material.
+                var style=new LotBatch(hair,true);
+                style.Ellipsoid(new Vector3(0,1.678f,-.015f),new Vector3(.14f,.095f,.139f));
+                style.Ellipsoid(new Vector3(0,1.58f,-.079f),new Vector3(.143f,.147f,.088f));
+                style.Ellipsoid(new Vector3(-.052f,1.665f,.081f),new Vector3(.082f,.05f,.046f));
+                for (int side=-1;side<=1;side+=2)
+                    style.Ellipsoid(new Vector3(side*.115f,1.57f,.018f),new Vector3(.031f,.112f,.054f));
+                style.Ellipsoid(new Vector3(0,1.758f,-.113f),new Vector3(.098f,.094f,.095f));
+                Attach("Chestnut bun",a.hips,style);
+            }
+            else Shape("Hair",a.hips,hair,new Vector3(0,1.68f,-.025f),new Vector3(.13f,.085f,.12f));
             Shape("Nose",a.hips,skin,new Vector3(0,1.57f,.116f),new Vector3(.035f,.04f,.035f));
             for (int side=-1;side<=1;side+=2)
             {
                 Transform leg=Node(side<0?"Left leg":"Right leg",a.hips,new Vector3(side*.10f,.83f,0));
                 Shape("Trouser",leg,trousers,new Vector3(0,-.35f,0),new Vector3(.09f,.36f,.095f));
                 Shape("Shoe",leg,shoes,new Vector3(0,-.74f,.05f),new Vector3(.10f,.08f,.145f));
-                Transform arm=Node(side<0?"Left arm":"Right arm",a.hips,new Vector3(side*.23f,1.31f,0));
+                Transform arm=Node(side<0?"Left arm":"Right arm",a.hips,new Vector3(side*(alice ? .205f : .23f),1.31f,0));
                 Shape("Sleeve",arm,jacket,new Vector3(side*.025f,-.19f,0),new Vector3(.075f,.22f,.075f));
                 Shape("Hand",arm,skin,new Vector3(side*.045f,-.42f,0),new Vector3(.065f,.10f,.065f));
                 if(side<0) { a.leftLeg=leg; a.leftArm=arm; } else { a.rightLeg=leg; a.rightArm=arm; }

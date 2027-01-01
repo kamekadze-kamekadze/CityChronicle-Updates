@@ -76,8 +76,8 @@ namespace EverLife.Foundation
                     // Independent of the rotating recovery slot. Keep the last readable pre-migration save.
                     string source=TryRead(file,out _,out int sourceSchema) ? file : file+".bak";
                     if (source!=file) TryRead(source,out _,out sourceSchema);
-                    string archive=file+(sourceSchema==5 ? ".pre-family" : sourceSchema==4 ? ".pre-relationships" : ".pre-household");
-                    if (sourceSchema>0 && sourceSchema<6 && !File.Exists(archive))
+                    string archive=file+(sourceSchema==6 ? ".pre-alice" : sourceSchema==5 ? ".pre-family" : sourceSchema==4 ? ".pre-relationships" : ".pre-household");
+                    if (sourceSchema>0 && sourceSchema<7 && !File.Exists(archive))
                     {
                         File.Copy(source,archive+".tmp",true);
                         if (!TryRead(archive+".tmp",out _)) { error="Ошибка копирования старого слота."; return false; }

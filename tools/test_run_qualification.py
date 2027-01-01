@@ -301,6 +301,22 @@ class QualificationTests(unittest.TestCase):
                 self.assertEqual(result(), "review_required")
                 r[field] = original
 
+        r["configuration"]["workload"] = "residential-v10-alice"
+        r["appVersion"] = "0.0.13"
+        def alice_result():
+            return check_suite(self.marker, [r], self.session, self.rev, "alice")["result"]
+        self.assertEqual(alice_result(), "automated_checks_passed")
+        self.assertEqual(result(), "review_required")
+        for field, value in [("familyRestored", False), ("kinshipGuard", False),
+                             ("appVersion", "0.0.12"), ("familyCount", 4), ("routeFailures", 1)]:
+            with self.subTest(alice=field):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(alice_result(), "review_required")
+                r[field] = original
+        r["configuration"]["workload"] = "residential-v9-family"
+        self.assertEqual(alice_result(), "review_required")
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

@@ -19,23 +19,25 @@ namespace EverLife.Foundation
         private Text autonomyLabel, moodLabel;
         private Button moodButton, flirtButton;
         private static readonly string[] Moods={"Спокоен","Счастлив","Грустит","Злится","Напряжён","Смущён","Влюблён","Устал"};
+        private static readonly string[] FemaleMoods={"Спокойна","Счастлива","Грустит","Злится","Напряжена","Смущена","Влюблена","Устала"};
+        private string CurrentMood => (home.Tree[home.Selected].female ? FemaleMoods : Moods)[(int)life.Mood];
         private static readonly string[] NeedAdvice={
             "Голод. Ниже 10% сытости здоровье снижается. Пора поесть.",
             "Мало сил. Поможет сон или отдых на диване.",
             "Пора в душ. При неприятном запахе общение помогает меньше.",
             "Срочно в туалет. При нуле снизится гигиена.",
             "Скучно. Отдых на диване поможет снять раздражение.",
-            "Одиноко. Поговори с соседом или позвони с дивана." };
+            "Одиноко. Начни разговор или позвони с дивана." };
 
         private void ExplainMood()
         {
             if (measuringResident || toolsVisible) return;
-            string detail=life.Napping ? "Житель задремал от усталости. Ручная команда его разбудит." :
+            string detail=life.Napping ? "Дремота от усталости. Любая ручная команда прервёт сон." :
                 life.Embarrassed ? "Неловкая ситуация. Гигиена снизилась, смущение скоро пройдёт." :
                 life.FocusNeed>=0 ? NeedAdvice[life.FocusNeed] :
-                life.SocialMoodActive ? "После встречи · "+Moods[(int)life.Mood]+". Открой «Отношения», чтобы увидеть обе шкалы." :
+                life.SocialMoodActive ? "После встречи · "+CurrentMood+". Открой «Отношения», чтобы увидеть обе шкалы." :
                 life.Mood==Emotion.InLove ? "После флирта общаться приятнее. Эффект длится два игровых часа." :
-                life.Mood==Emotion.Happy ? "Хорошее настроение. Житель быстрее ходит и лучше общается." :
+                life.Mood==Emotion.Happy ? "Хорошее настроение. Скорость ходьбы и польза от общения выше." :
                 life.Health<100 ? "После еды сон или отдых помогут восстановить здоровье." :
                 "Всё спокойно. Нажми на потребность, чтобы выбрать действие.";
             SetStatus(detail);
@@ -183,7 +185,7 @@ namespace EverLife.Foundation
             autonomyLabel.text=life.MinutesOnHold>0
                 ? $"Авто через {life.MinutesOnHold} мин · {AutonomyNames[(int)life.Autonomy]}"
                 : "Автономия · "+AutonomyNames[(int)life.Autonomy];
-            moodLabel.text=(life.Napping ? "Дремлет" : Moods[(int)life.Mood])+"\nЗдоровье "+Mathf.RoundToInt((float)life.Health)+"%";
+            moodLabel.text=(life.Napping ? "Дремлет" : CurrentMood)+"\nЗдоровье "+Mathf.RoundToInt((float)life.Health)+"%";
             moodButton.image.color=life.Mood==Emotion.InLove ? new Color(.61f,.22f,.39f) :
                 life.Mood==Emotion.Happy ? Jade : life.Mood==Emotion.Calm ? Ink : new Color(.63f,.31f,.10f);
             int m=(int)life.Minutes;

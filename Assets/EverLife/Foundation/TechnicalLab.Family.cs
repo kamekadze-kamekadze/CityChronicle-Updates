@@ -35,7 +35,7 @@ namespace EverLife.Foundation
             bool show=!SocialOpen && (!toolsVisible || measuringResident) && (wedding || Time.unscaledTime<ceremonyUntil);
             if (show!=ceremony.gameObject.activeSelf) ceremony.gameObject.SetActive(show);
             if (!show) return;
-            vows.text=!wedding ? "Алекс и Саша теперь супруги!" :
+            vows.text=!wedding ? Names[0]+" и "+Names[1]+" теперь супруги!" :
                 home.TalkMinutes<6 ? "Обмен клятвами · «Я выбираю тебя»" : "Обмен кольцами · «И я выбираю тебя»";
         }
 
@@ -46,8 +46,8 @@ namespace EverLife.Foundation
             surface.color=new Color(.97f,.98f,.98f);
             surface.raycastTarget=true;
             Label(familyCard,new Vector2(.03f,.884f),new Vector2(.39f,.99f),30,TextAnchor.MiddleLeft).text="Семейное древо";
-            LifeButton(familyCard,"Алекс",.41f,.894f,.105f,.084f,()=>FocusRelative(0),out _);
-            LifeButton(familyCard,"Саша",.525f,.894f,.105f,.084f,()=>FocusRelative(1),out _);
+            LifeButton(familyCard,Names[0],.41f,.894f,.105f,.084f,()=>FocusRelative(0),out _);
+            LifeButton(familyCard,Names[1],.525f,.894f,.105f,.084f,()=>FocusRelative(1),out _);
             LifeButton(familyCard,"К отношениям",.64f,.894f,.195f,.084f,OpenSocial,out _).image.color=Jade;
             LifeButton(familyCard,"К игре",.845f,.894f,.125f,.084f,CloseSocial,out _);
             familyCard.gameObject.SetActive(false);
@@ -108,8 +108,8 @@ namespace EverLife.Foundation
                     Branch(.44f,.77f,.44f,.82f);
                     Branch(.70f,.77f,.70f,.82f);
                 }
-                RelativeNode(root.first-1,"Родитель",root.second==0 ? middle : .44f,.865f,Ink);
-                if (root.second!=0) RelativeNode(root.second-1,"Родитель",.70f,.865f,Ink);
+                RelativeNode(root.first-1,tree[root.first-1].female ? "Мать" : "Отец",root.second==0 ? middle : .44f,.865f,Ink);
+                if (root.second!=0) RelativeNode(root.second-1,tree[root.second-1].female ? "Мать" : "Отец",.70f,.865f,Ink);
             }
             else Label(treeBody,new Vector2(.35f,.80f),new Vector2(.80f,.94f),20,TextAnchor.MiddleCenter).text="Родители не указаны";
             if (treeFocus<2 && (home.Bond.Couple || home.Bond.Divorces>0))
@@ -163,9 +163,9 @@ namespace EverLife.Foundation
         private string RelativePrompt(RelativeKind kind)
         {
             if (kind==RelativeKind.SharedParent)
-                return "Алекс и Саша станут братьями. Романтика между ними закроется. Эту связь нельзя удалить.";
+                return Names[0]+" и "+Names[1]+" станут сестрой и братом. Романтика между ними закроется. Эту связь нельзя удалить.";
             if ((kind==RelativeKind.Son || kind==RelativeKind.Daughter) && treeFocus<2 && home.Bond.Married)
-                return "Добавить общего ребёнка Алекса и Саши? В древе появится запись, на участке останутся два жителя.";
+                return "Добавить общего ребёнка Алисы и Саши? В древе появится запись, на участке останутся два жителя.";
             if ((kind==RelativeKind.Sister || kind==RelativeKind.Brother) && home.Tree[treeFocus].first==0)
                 return "Будут добавлены общий родитель и "+RelativeNames[(int)kind].ToLower()+" для "+home.Tree[treeFocus].name+".";
             return home.Tree[treeFocus].name+"  ·  "+RelativeNames[(int)kind]+". Добавить родственника вне участка?";

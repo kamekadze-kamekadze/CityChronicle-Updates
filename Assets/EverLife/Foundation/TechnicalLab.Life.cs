@@ -8,7 +8,7 @@ namespace EverLife.Foundation
     {
         private Household home=new Household(), savedHome;
         private LifeSession life => home.Current;
-        private static readonly string[] Names={"Алекс","Саша"};
+        private static readonly string[] Names={FamilyTree.FirstName,FamilyTree.SecondName};
         private static readonly Vector2[] Meeting={new Vector2(1f,.75f),new Vector2(2f,.75f)};
         private int secondCompleted, secondImproved, memberSwitches;
         private double clockDrift;
@@ -246,7 +246,8 @@ namespace EverLife.Foundation
             {
                 var copy=Household.Restore(data);
                 var t=copy.Tree;
-                trialTreeValid=t.Count==5 && t[0].HasParent(2) && t.Siblings(3,4) &&
+                trialTreeValid=t[0].name==FamilyTree.FirstName && t[0].female &&
+                    t[1].name==FamilyTree.SecondName && !t[1].female && t.Count==5 && t[0].HasParent(2) && t.Siblings(3,4) &&
                     t[3].HasParent(0) && t[3].HasParent(1) && t[4].HasParent(0) && t[4].HasParent(1) &&
                     t.Related(2,4) && !t.Related(0,1) && copy.Bond.Divorces==1 && !copy.Bond.Couple;
             }

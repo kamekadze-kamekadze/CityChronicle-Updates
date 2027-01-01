@@ -11,7 +11,7 @@ namespace EverLife.Foundation
         public RelationshipSnapshot relationship;
         public FamilyPerson[] family;
         public bool Valid() => (schema==4 || (schema==5 && relationship!=null && relationship.Valid()) ||
-            (schema==6 && FamilyTree.Valid(family,relationship))) &&
+            ((schema==6 || schema==7) && FamilyTree.Valid(family,relationship,schema==6))) &&
             (uint)selected<2u && members!=null && members.Length==2 &&
             members[0]!=null && members[0].Valid() && members[1]!=null && members[1].Valid() &&
             members[0].minutes==members[1].minutes;
@@ -58,7 +58,7 @@ namespace EverLife.Foundation
         public Household() : this(new LifeSession(),new LifeSession()) {}
         Household(LifeSession first,LifeSession second) { people=new[]{first,second}; }
         public HouseholdSnapshot Snapshot(Vector2 first,Vector2 second) =>
-            new HouseholdSnapshot { schema=6, family=Tree.Snapshot(), relationship=Bond.Snapshot(), selected=Selected,
+            new HouseholdSnapshot { schema=7, family=Tree.Snapshot(), relationship=Bond.Snapshot(), selected=Selected,
                 members=new[]{people[0].Snapshot(first),people[1].Snapshot(second)} };
         public static Household Restore(HouseholdSnapshot data)
         {
@@ -66,7 +66,7 @@ namespace EverLife.Foundation
             var result=new Household(LifeSession.Restore(data.members[0]),LifeSession.Restore(data.members[1]))
                 { Selected=data.selected };
             if (data.schema>=5) result.Bond.Restore(data.relationship);
-            if (data.schema==6) result.Tree.Restore(data.family);
+            if (data.schema>=6) result.Tree.Restore(data.family,data.schema==6);
             result.Bond.Relatives=result.Tree.Related(0,1);
             return result;
         }

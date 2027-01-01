@@ -136,7 +136,7 @@ namespace EverLife.Foundation.Tests
                 Assert.AreEqual(original,File.ReadAllText(Path.Combine(root,"life-v1.json.pre-relationships")));
                 Assert.IsTrue(store.LoadFamily(out var current,out bool recovered));
                 Assert.IsFalse(recovered);
-                Assert.AreEqual(6,current.schema);
+                Assert.AreEqual(7,current.schema);
                 var copy=Household.Restore(current);
                 Assert.IsTrue(copy.Bond.Conflict);
                 Assert.AreEqual(-18,copy.Bond.Friendship(0));

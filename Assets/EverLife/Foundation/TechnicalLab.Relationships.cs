@@ -77,7 +77,7 @@ namespace EverLife.Foundation
         private string PairTitle()
         {
             var b=home.Bond;
-            if (b.Relatives) return home.Tree.Siblings(0,1) ? "Братья" : "Родственники";
+            if (b.Relatives) return home.Tree.Siblings(0,1) ? "Брат и сестра" : "Родственники";
             if (b.Married) return "В браке";
             if (b.Engaged) return "Помолвлены";
             if (b.Couple) return "Пара";
@@ -97,7 +97,7 @@ namespace EverLife.Foundation
             for (int i=0;i<2;i++)
             {
                 busy|=(home[i].Count>0 && !home[i].IsAutomatic) || (actors[i].Moving && !actors[i].jobWalking);
-                direction[i].text=Names[i]+" → "+Names[1-i]+(i==home.Selected ? "   ·   Выбран" : "");
+                direction[i].text=Names[i]+" → "+Names[1-i]+(i!=home.Selected ? "" : home.Tree[i].female ? "   ·   Выбрана" : "   ·   Выбран");
                 direction[i].color=i==home.Selected ? Jade : Ink;
                 for (int j=0;j<2;j++)
                 {
@@ -141,14 +141,16 @@ namespace EverLife.Foundation
         private void ShowReply()
         {
             int listener=1-home.Speaker;
-            string line=Replies[(int)home.Topic];
+            string line=home.Topic==SocialAction.Joke && home.Tree[listener].female
+                ? "«Давно я так не смеялась!»" : Replies[(int)home.Topic];
             if (home.Bond.LastRefused)
                 line=home.Topic==SocialAction.Propose ? "«Давай узнаем друг друга лучше»." :
                     home.Topic==SocialAction.Couple ? "«Давай пока не будем спешить»." :
                     home.Bond.Friendship(listener)<Relationships.FlirtThreshold ? "«Хочу узнать тебя получше»." :
                     "«Сейчас не лучший момент».";
             else if (home.Topic==SocialAction.Chat && home.Bond.Conflict)
-                line="«Спасибо, что выслушал. Но я ещё помню ссору».";
+                line=home.Tree[home.Speaker].female ? "«Спасибо, что выслушала. Но я ещё помню ссору»." :
+                    "«Спасибо, что выслушал. Но я ещё помню ссору».";
             SetStatus(Names[listener]+"  "+line+"  Дружба "+home.Bond.Friendship(listener)+
                 "  ·  Симпатия "+home.Bond.Romance(listener));
         }

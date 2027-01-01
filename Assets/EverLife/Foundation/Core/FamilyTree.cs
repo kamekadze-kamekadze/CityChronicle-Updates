@@ -20,10 +20,11 @@ namespace EverLife.Foundation
     public sealed class FamilyTree
     {
         public const int Limit=24;
-        static readonly string[] Male={"Алекс","Саша","Лев","Илья","Артём","Денис","Марк","Семён",
+        public const string FirstName="Алиса", SecondName="Саша";
+        static readonly string[] Male={"Алекс",SecondName,"Лев","Илья","Артём","Денис","Марк","Семён",
             "Максим","Кирилл","Иван","Павел","Артур","Егор","Олег","Давид","Никита","Глеб",
             "Антон","Михаил","Роман","Тимур","Матвей","Елисей"};
-        static readonly string[] Female={"Анна","Вера","Алиса","Мира","София","Дарья","Яна","Лиза",
+        static readonly string[] Female={FirstName,"Вера","Анна","Мира","София","Дарья","Яна","Лиза",
             "Полина","Мария","Зоя","Ева","Влада","Алёна","Ольга","Майя","Диана","Нина",
             "Ирина","Елена","Лилия","Света","Арина","Вика"};
         readonly List<FamilyPerson> people=new List<FamilyPerson>(Limit);
@@ -31,13 +32,21 @@ namespace EverLife.Foundation
         public FamilyPerson this[int id] => people[id];
         public FamilyTree()
         {
-            people.Add(new FamilyPerson { name=Male[0] });
+            people.Add(new FamilyPerson { name=FirstName, female=true });
             people.Add(new FamilyPerson { name=Male[1] });
         }
         public FamilyPerson[] Snapshot() => people.ToArray();
-        internal void Restore(FamilyPerson[] records)
+        internal void Restore(FamilyPerson[] records,bool legacy=false)
         {
             people.Clear(); people.AddRange(records);
+            if (legacy)
+            {
+                // Work on a value copy. Stable person indices carry every relationship.
+                var first=people[0];
+                first.name=FirstName;
+                first.female=true;
+                people[0]=first;
+            }
         }
 
         static bool Visit(FamilyPerson[] records,int i,byte[] seen)
@@ -51,13 +60,24 @@ namespace EverLife.Foundation
             return true;
         }
 
-        public static bool Valid(FamilyPerson[] records,RelationshipSnapshot bond)
+        static bool IdentityMatches(int i,FamilyPerson person,bool legacy)
+        {
+            if (i==0) return legacy ? !person.female && person.name==Male[0] :
+                person.female && person.name==FirstName;
+            if (i==1) return !person.female && person.name==SecondName;
+            // Keep the original name of an existing relative at index 2.
+            if (i==2 && person.female && (legacy || person.name==FirstName))
+                return person.name==FirstName;
+            return person.name==(person.female ? Female[i] : Male[i]);
+        }
+
+        public static bool Valid(FamilyPerson[] records,RelationshipSnapshot bond,bool legacy=false)
         {
             if (records==null || records.Length<2 || records.Length>Limit || bond==null || !bond.Valid()) return false;
             for (int i=0;i<records.Length;i++)
             {
                 var p=records[i];
-                if (p.name!=(p.female ? Female[i] : Male[i]) || (i<2 && p.female) ||
+                if (!IdentityMatches(i,p,legacy) ||
                     (uint)p.first>records.Length || (uint)p.second>records.Length ||
                     (p.second!=0 && (p.first==0 || p.first==p.second))) return false;
             }

@@ -53,6 +53,11 @@ namespace EverLife.Foundation.Tests
             Assert.That(interior.activeSelf, Is.False);
             var actor = lot.transform.Find("Resident");
             Assert.That(actor, Is.Not.Null);
+            Assert.IsNotNull(actor.Find("Body/Chestnut bun"));
+            Assert.IsNotNull(lot.transform.Find("Resident 2/Body/Hair"));
+            Assert.IsNotNull(GameObject.Find("Алиса"));
+            Assert.IsNotNull(GameObject.Find("Саша"));
+            Assert.IsNull(GameObject.Find("Алекс"));
             Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.True);
             lab.SendMessage("SetResidentSelected", false);
             Assert.That(actor.Find("Active resident marker").gameObject.activeSelf,Is.False);
