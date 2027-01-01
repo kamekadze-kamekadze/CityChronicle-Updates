@@ -18,9 +18,9 @@ namespace EverLife.Foundation
             using (var h=SHA256.Create()) return Convert.ToBase64String(h.ComputeHash(Encoding.UTF8.GetBytes(body)));
         }
         static bool TryRead(string path,out HouseholdSnapshot data) => TryRead(path,out data,out _);
-        static bool TryRead(string path,out HouseholdSnapshot data,out bool legacy)
+        static bool TryRead(string path,out HouseholdSnapshot data,out int sourceSchema)
         {
-            data=null; legacy=false;
+            data=null; sourceSchema=0;
             try
             {
                 if (!File.Exists(path) || new FileInfo(path).Length>8192) return false;
@@ -28,10 +28,10 @@ namespace EverLife.Foundation
                 if (r==null || string.IsNullOrEmpty(r.body) || Digest(r.body)!=r.digest) return false;
                 var candidate=JsonUtility.FromJson<LifeSnapshot>(r.body);
                 if (candidate==null) return false;
-                var family=candidate.schema==4 ? JsonUtility.FromJson<HouseholdSnapshot>(r.body) :
+                var family=candidate.schema>=4 ? JsonUtility.FromJson<HouseholdSnapshot>(r.body) :
                     HouseholdSnapshot.FromLegacy(candidate);
                 if (family==null || !family.Valid()) return false;
-                legacy=candidate.schema<4;
+                sourceSchema=candidate.schema;
                 data=family; return true;
             }
             catch(Exception e) when (e is IOException || e is UnauthorizedAccessException ||
@@ -71,14 +71,14 @@ namespace EverLife.Foundation
                 using (var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
                 { stream.Write(bytes,0,bytes.Length); stream.Flush(true); }
                 if (!TryRead(temp,out _)) { error="Проверка записи не прошла."; return false; }
-                if (data is HouseholdSnapshot && !File.Exists(file+".pre-household"))
+                if (data is HouseholdSnapshot)
                 {
                     // Independent of the rotating recovery slot. Keep the last readable solo save.
-                    string source=TryRead(file,out _,out bool legacy) ? file : file+".bak";
-                    if (source!=file) TryRead(source,out _,out legacy);
-                    if (legacy)
+                    string source=TryRead(file,out _,out int sourceSchema) ? file : file+".bak";
+                    if (source!=file) TryRead(source,out _,out sourceSchema);
+                    string archive=file+(sourceSchema==4 ? ".pre-relationships" : ".pre-household");
+                    if (sourceSchema>0 && sourceSchema<5 && !File.Exists(archive))
                     {
-                        string archive=file+".pre-household";
                         File.Copy(source,archive+".tmp",true);
                         if (!TryRead(archive+".tmp",out _)) { error="Ошибка копирования старого слота."; return false; }
                         File.Move(archive+".tmp",archive);

@@ -159,6 +159,37 @@ namespace EverLife.Foundation.Tests
         }
 
         [UnityTest]
+        public IEnumerator SocialPanelOpensAndCancelsFromTheOtherResident()
+        {
+            yield return SceneManager.LoadSceneAsync("ResidentialLot",LoadSceneMode.Single);
+            yield return null;
+            var lab=GameObject.Find("EverLife Technical Lab");
+            Assert.IsNotNull(GameObject.Find("Отношения"));
+            SendInt(lab,"SetLifeSpeed",0);
+            lab.SendMessage("OpenSocial");
+            Assert.IsNotNull(GameObject.Find("Общение дома"));
+            Assert.IsNotNull(GameObject.Find("Флиртовать"));
+            Assert.IsNotNull(GameObject.Find("Помириться"));
+            SendInt(lab,"ChooseMeeting",5); // No argument yet.
+            Assert.IsNotNull(GameObject.Find("Общение дома"));
+            SendInt(lab,"ChooseMeeting",4);
+            Assert.IsNull(GameObject.Find("Общение дома"));
+            Assert.IsNotNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"SwitchResident",1);
+            SendInt(lab,"CancelOrder",0);
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+            lab.SendMessage("OpenSocial");
+            SendInt(lab,"ChooseMeeting",0);
+            Assert.IsNull(GameObject.Find("Общение дома"));
+            Assert.IsNotNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"SetLifeSpeed",5);
+            float deadline=Time.realtimeSinceStartup+15f;
+            while(GameObject.Find("Очередь 1")!=null && Time.realtimeSinceStartup<deadline)
+                yield return null;
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+        }
+
+        [UnityTest]
         public IEnumerator TechnicalLabBootsWithCameraAndControls()
         {
             // Read-only scene smoke test; do not exercise save writes here.

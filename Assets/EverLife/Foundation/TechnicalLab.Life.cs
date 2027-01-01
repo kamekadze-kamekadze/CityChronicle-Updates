@@ -122,17 +122,19 @@ namespace EverLife.Foundation
             foreach (var a in actors) { a.Stop(); ClearPose(a); }
         }
 
-        private void Invite(bool cheer)
+        private void Invite(bool cheer) => AskForMeeting(cheer ? SocialAction.Cheer : SocialAction.Chat);
+        private void AskForMeeting(SocialAction topic)
         {
             if (measuringResident || home.Talking) return;
-            if (!StartConversation(cheer))
+            if (!StartConversation(topic))
             { SetStatus("Для встречи оба должны закончить ручные действия и ходьбу."); return; }
             SetInterior(true);
-            SetStatus(Names[home.Speaker]+" и "+Names[1-home.Speaker]+" встретятся в доме. Нажми на разговор для отмены.");
+            SetStatus(Topics[(int)topic]+" · "+Names[home.Speaker]+" и "+Names[1-home.Speaker]+
+                (home.Rate==0 ? " · Сними паузу для встречи." : " · Нажми на действие для отмены."));
             RefreshLifeHud();
         }
 
-        private bool StartConversation(bool cheer)
+        private bool StartConversation(SocialAction topic)
         {
             for (int i=0;i<actors.Length;i++)
             {
@@ -140,7 +142,7 @@ namespace EverLife.Foundation
                 if ((a.Moving && !a.jobWalking) || !navigation.TryRoute(a.residentPosition,Meeting[i],routeScratch))
                     return false;
             }
-            if (!home.BeginTalk(cheer)) return false;
+            if (!home.BeginMeeting(topic)) return false;
             for (int i=0;i<actors.Length;i++)
             {
                 var a=actors[i];
@@ -229,9 +231,18 @@ namespace EverLife.Foundation
                 a.rightArm.localRotation=Quaternion.Euler(-95f+Mathf.Sin(a.stride*3f)*17f,0,0);
         }
 
+        private bool trialConflict;
+        private void AfterTrialMeeting()
+        {
+            trialConflict|=home.Bond.Conflict;
+            if (home.Conversations>=4) return;
+            var next=home.Conversations==1 ? SocialAction.Flirt :
+                home.Conversations==2 ? SocialAction.Argue : SocialAction.MakeUp;
+            if (!StartConversation(next)) routeFailures++;
+        }
         private void BeginLifeTrial()
         {
-            savedHome=home;
+            savedHome=home; trialConflict=false;
             metadata.transform.parent.gameObject.SetActive(false);
             lifeTop.gameObject.SetActive(true);
             // Isolated household. Both will choose the fridge after meeting.
@@ -248,7 +259,7 @@ namespace EverLife.Foundation
             secondCompleted=secondImproved=memberSwitches=0; clockDrift=0;
             foreach (var a in actors) ClearPose(a);
             SelectMember(1);
-            if (!StartConversation(true)) routeFailures++;
+            if (!StartConversation(SocialAction.Cheer)) routeFailures++;
             SelectMember(0);
         }
 
@@ -267,6 +278,11 @@ namespace EverLife.Foundation
             report.reservationWaits=home.Waits; report.handoffs=home.Handoffs;
             report.conversations=home.Conversations; report.memberSwitches=memberSwitches;
             report.clockDrift=clockDrift;
+            report.socialMask=home.Bond.CompletedMask;
+            report.socialRefusals=home.Bond.Refusals;
+            report.friendshipA=home.Bond.Friendship(0); report.friendshipB=home.Bond.Friendship(1);
+            report.romanceA=home.Bond.Romance(0); report.romanceB=home.Bond.Romance(1);
+            report.conflictResolved=trialConflict && !home.Bond.Conflict;
             home=savedHome; savedHome=null;
         }
 
@@ -348,7 +364,7 @@ namespace EverLife.Foundation
 
         private void TickLife(float dt,bool locked)
         {
-            if (!lifeReady || (locked && !measuringResident)) return;
+            if (!lifeReady || SocialOpen || (locked && !measuringResident)) return;
             int rate=home.Rate;
             if (rate>0)
             {
@@ -361,12 +377,14 @@ namespace EverLife.Foundation
                     {
                         Actor a=actors[i];
                         a.resident.rotation=Quaternion.LookRotation(i==0 ? Vector3.right : Vector3.left);
-                        a.rightArm.localRotation=Quaternion.Euler(-60f+22f*Mathf.Sin(a.stride*2f+i*3f),0,0);
+                        float gesture=home.Topic==SocialAction.Argue ? -98f : home.Topic==SocialAction.Flirt ? -30f : -60f;
+                        a.rightArm.localRotation=Quaternion.Euler(gesture+22f*Mathf.Sin(a.stride*2f+i*3f),0,0);
                     }
                     if (home.AdvanceTalk(seconds*rate,true))
                     {
                         foreach (var a in actors) ClearPose(a);
-                        if (!measuringResident) SetStatus("Общение выросло у обоих жителей.");
+                        if (measuringResident) AfterTrialMeeting();
+                        else { ShowReply(); RefreshLifeHud(); }
                     }
                 }
                 if (measuringResident) clockDrift=Math.Max(clockDrift,Math.Abs(home[0].Minutes-home[1].Minutes));

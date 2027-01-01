@@ -80,11 +80,11 @@ try {
         & $python.Source (Join-Path $root "tools\test_playmode_calls.py")
         if ($LASTEXITCODE -ne 0) { throw "PlayMode preflight failed. No project files copied." }
     }
-    $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.9-Household.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
+    $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.10-Relationships.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
     $receipt = "$apk.verified.txt"
     if ($ResumeInstall) {
         if (-not (Test-Path -LiteralPath $apk) -or -not (Test-Path -LiteralPath $receipt)) {
-            throw "Verified household APK unavailable. Run without -ResumeInstall."
+            throw "Verified relationships APK unavailable. Run without -ResumeInstall."
         }
         $sha = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content -LiteralPath $receipt -Raw).Trim() -ne "$Revision $sha") {
@@ -186,7 +186,7 @@ try {
         & $adb -s $serial install --no-streaming -r $apk
         if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
         if ($Qualification) {
-            $profile = if ($Residential) { "household" } else { "technical" }
+            $profile = if ($Residential) { "relationships" } else { "technical" }
             & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision --profile $profile
             if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
             return

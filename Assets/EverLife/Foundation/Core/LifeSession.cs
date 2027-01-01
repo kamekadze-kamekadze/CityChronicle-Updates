@@ -164,6 +164,7 @@ namespace EverLife.Foundation
         public LifeSnapshot Snapshot(Vector2 position)
         {
             return new LifeSnapshot { schema=3, health=Health, focusNeed=FocusNeed, odor=Odor,
+                socialMood=(int)this.socialMood, socialUntil=this.socialUntil,
                 napUntil=this.napUntil, accidentUntil=this.accidentUntil, crushUntil=this.crushUntil,
                 joyUntil=this.joyUntil, autonomy=(int)Autonomy, manualUntil=this.manualUntil, minutes=Minutes, needs=(double[])values.Clone(),
                 x=position.x, z=position.y };
@@ -186,7 +187,8 @@ namespace EverLife.Foundation
     [Serializable]
     public sealed class LifeSnapshot
     {
-        public int schema, autonomy, focusNeed;
+        public int schema, autonomy, focusNeed, socialMood;
+        public double socialUntil;
         public double health, napUntil, accidentUntil, crushUntil, joyUntil;
         public bool odor;
         public double manualUntil;
@@ -197,6 +199,8 @@ namespace EverLife.Foundation
         public bool Valid()
         {
             if (schema<1 || schema>3) return false;
+            if (schema==3 && (!(socialUntil>=0 && socialUntil<=minutes+120.001) ||
+                (socialUntil>0 && socialMood!=1 && socialMood!=2 && socialMood!=3 && socialMood!=6))) return false;
             if (schema==3 && (!(health>=1 && health<=100) || focusNeed < -1 || focusNeed>5 ||
                 !(napUntil>=0 && napUntil<=minutes+20.001 && accidentUntil>=0 && accidentUntil<=minutes+60.001 &&
                 crushUntil>=0 && crushUntil<=minutes+120.001 && joyUntil>=0 && joyUntil<=minutes+45.001))) return false;

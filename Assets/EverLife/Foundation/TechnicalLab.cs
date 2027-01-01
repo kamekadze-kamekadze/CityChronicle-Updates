@@ -61,6 +61,8 @@ namespace EverLife.Foundation
             public FrameSummary summary;
             public float residentDistance;
             public int residentArrivals, lifeActions, lifeMask;
+            public int socialMask, socialRefusals, friendshipA, friendshipB, romanceA, romanceB;
+            public bool conflictResolved;
             public double lifeMinutes, clockDrift;
             public float secondDistance;
             public int secondArrivals, secondCompleted, secondImproved, reservationWaits, handoffs, conversations, memberSwitches;
@@ -300,7 +302,7 @@ namespace EverLife.Foundation
 #if EVERLIFE_INTERNAL_AUTOMATION && UNITY_ANDROID && !UNITY_EDITOR
                 locked |= suite != null;
 #endif
-                TickLotGesture(locked || (wheel!=null && wheel.gameObject.activeSelf));
+                TickLotGesture(locked || SocialOpen || (wheel!=null && wheel.gameObject.activeSelf));
                 TickLife(Time.unscaledDeltaTime,locked);
             }
             if (capture.Running)

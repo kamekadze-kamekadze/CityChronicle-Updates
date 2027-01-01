@@ -17,6 +17,14 @@ namespace EverLife.Foundation
             Mood == Emotion.Happy || Mood == Emotion.InLove ? 1.05f : 1f;
         public double SocialFactor => Odor ? .75 : Mood==Emotion.Angry || Mood==Emotion.Embarrassed ? .9 :
             Mood==Emotion.InLove || Mood==Emotion.Happy ? 1.1 : 1;
+        private Emotion socialMood;
+        private double socialUntil;
+        public bool SocialMoodActive => socialUntil>Minutes && !Napping && !Embarrassed && FocusNeed<0;
+        internal void Feel(Emotion mood,double duration)
+        {
+            socialMood=mood; socialUntil=Minutes+duration;
+            UpdateMood();
+        }
         private double napUntil, accidentUntil, crushUntil, joyUntil;
         private static readonly Emotion[] NeedMoods =
             { Emotion.Tense, Emotion.Tired, Emotion.Embarrassed, Emotion.Tense, Emotion.Angry, Emotion.Sad };
@@ -37,6 +45,7 @@ namespace EverLife.Foundation
             if(Napping) Mood=Emotion.Tired;
             else if(Embarrassed) Mood=Emotion.Embarrassed;
             else if(FocusNeed>=0) Mood=NeedMoods[FocusNeed];
+            else if(socialUntil>Minutes) Mood=socialMood;
             else if(crushUntil>Minutes) Mood=Emotion.InLove;
             else if(joyUntil>Minutes || min>=65) Mood=Emotion.Happy;
             else Mood=Emotion.Calm;
@@ -67,6 +76,7 @@ namespace EverLife.Foundation
         {
             if(data.schema==3)
             {
+                socialMood=(Emotion)data.socialMood; socialUntil=data.socialUntil;
                 Health=data.health; FocusNeed=data.focusNeed; Odor=data.odor;
                 napUntil=data.napUntil; accidentUntil=data.accidentUntil;
                 crushUntil=data.crushUntil; joyUntil=data.joyUntil;

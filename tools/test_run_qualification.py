@@ -3,6 +3,26 @@ import unittest
 from run_qualification import check_suite, MODES, resolve_launcher, sample_after_completion
 
 
+class ScreenTests(unittest.TestCase):
+    def test_waits_until_awake_and_unlocked(self):
+        from run_qualification import wait_for_unlock
+        replies = iter(["mWakefulness=Asleep", "", "mWakefulness=Awake",
+                        "KeyguardServiceDelegate:\n  showing=true", "mWakefulness=Awake",
+                        "mShowingLockscreen=false"])
+        delays = []
+        wait_for_unlock(lambda *_, **kw: next(replies), sleep=delays.append)
+        self.assertEqual(delays, [2, 2])
+
+    def test_wait_is_bounded_and_unknown_status_does_not_block(self):
+        from run_qualification import wait_for_unlock, screen_blocked
+        self.assertFalse(screen_blocked("", ""))
+        with self.assertRaisesRegex(RuntimeError, "Phone locked"):
+            delays = []
+            wait_for_unlock(lambda *_, **kw: "mWakefulness=Dozing", sleep=delays.append,
+                            clock=lambda: sum(delays))
+        self.assertEqual(sum(delays), 120)
+
+
 class LauncherTests(unittest.TestCase):
     def test_game_activity(self):
         output = ("priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n"
@@ -207,6 +227,35 @@ class QualificationTests(unittest.TestCase):
             return check_suite(self.marker, [r], self.session, self.rev, "household")["result"]
         self.assertEqual(result(), "automated_checks_passed")
         for field, value in [("secondDistance", 0), ("secondArrivals", 1), ("secondCompleted", 0),
+                             ("secondImproved", 2), ("reservationWaits", 0), ("handoffs", 0), ("handoffs", 2),
+                             ("memberSwitches", 1), ("conversations", 0), ("clockDrift", .01), ("clockDrift", None),
+                             ("moodMask", None), ("moodMask", 48), ("moodMask", 7), ("moodMask", 511),
+                             ("lowestHealth", 100), ("lowestHealth", None), ("finalHealth", 99),
+                             ("finalHealth", float("nan")), ("odorCleared", False), ("odorCleared", None),
+                             ("autoImproved", 61), ("routeFailures", 1), ("appVersion", "0.0.7")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+
+    def test_relationships_requires_each_direction_and_reconciliation(self):
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["configuration"].update(workload="residential-v8-relationships", materialBatches=59, geometryTriangles=8726)
+        r.update(appVersion="0.0.10", residentDistance=48.0, residentArrivals=9, lifeActions=11,
+                 lifeMask=63, lifeMinutes=450.0, autoCompleted=11, autoImproved=63, routeFailures=0,
+                 moodMask=49, lowestHealth=99.3, finalHealth=100, odorCleared=True,
+                 secondDistance=22.0, secondArrivals=3, secondCompleted=2, secondImproved=1,
+                 reservationWaits=1, handoffs=1, memberSwitches=2, conversations=4, clockDrift=0,
+                 socialMask=58, socialRefusals=1, friendshipA=6, friendshipB=-3,
+                 romanceA=-2, romanceB=-5, conflictResolved=True)
+        def result():
+            return check_suite(self.marker, [r], self.session, self.rev, "relationships")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("friendshipA", -3), ("friendshipB", 6), ("romanceA", 0),
+                             ("romanceB", None), ("conflictResolved", False), ("socialMask", 26),
+                             ("socialRefusals", True), ("socialRefusals", 0), ("secondDistance", 0), ("secondArrivals", 1), ("secondCompleted", 0),
                              ("secondImproved", 2), ("reservationWaits", 0), ("handoffs", 0), ("handoffs", 2),
                              ("memberSwitches", 1), ("conversations", 0), ("clockDrift", .01), ("clockDrift", None),
                              ("moodMask", None), ("moodMask", 48), ("moodMask", 7), ("moodMask", 511),

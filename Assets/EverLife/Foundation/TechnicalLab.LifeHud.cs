@@ -33,6 +33,7 @@ namespace EverLife.Foundation
             string detail=life.Napping ? "Житель задремал от усталости. Ручная команда его разбудит." :
                 life.Embarrassed ? "Неловкая ситуация. Гигиена снизилась, смущение скоро пройдёт." :
                 life.FocusNeed>=0 ? NeedAdvice[life.FocusNeed] :
+                life.SocialMoodActive ? "После встречи · "+Moods[(int)life.Mood]+". Открой «Отношения», чтобы увидеть обе шкалы." :
                 life.Mood==Emotion.InLove ? "После флирта общаться приятнее. Эффект длится два игровых часа." :
                 life.Mood==Emotion.Happy ? "Хорошее настроение. Житель быстрее ходит и лучше общается." :
                 life.Health<100 ? "После еды сон или отдых помогут восстановить здоровье." :
@@ -91,7 +92,7 @@ namespace EverLife.Foundation
                 portraits[i]=LifeButton(lifeBottom,Names[i],.005f+i*.108f,.405f,.102f,.323f,
                     ()=>SwitchResident(index),out _).image;
             }
-            LifeButton(lifeBottom,"Поговорить",.005f,.749f,.102f,.241f,()=>Invite(false),out _);
+            LifeButton(lifeBottom,"Отношения",.005f,.749f,.102f,.241f,OpenSocial,out _).image.color=Rose;
             LifeButton(lifeBottom,"Подбодрить",.113f,.749f,.102f,.241f,()=>Invite(true),out _);
             feedback=Label(lifeBottom,new Vector2(.222f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
             LifeButton(lifeBottom,"Автономия",.772f,.749f,.222f,.241f,CycleAutonomy,out autonomyLabel);
@@ -129,6 +130,7 @@ namespace EverLife.Foundation
             flirtButton.image.color=new Color(.61f,.22f,.39f);
             LifeButton(wheel,"Закрыть",.41f,.319f,.18f,.105f,CloseWheel,out _);
             wheel.gameObject.SetActive(false);
+            BuildSocialPanel();
         }
 
         private void SetLifeSpeed(int speed)
@@ -140,6 +142,7 @@ namespace EverLife.Foundation
 
         private void ShowTools(bool visible)
         {
+            if (SocialOpen) CloseSocial();
             toolsVisible=visible;
             metadata.transform.parent.gameObject.SetActive(visible);
             status.transform.parent.gameObject.SetActive(visible);
@@ -199,7 +202,7 @@ namespace EverLife.Foundation
                 {
                     slot.SetActive(true);
                     slot.GetComponent<Image>().color=Jade;
-                    slots[i].text=(home.Encouraging ? "Поддержка " : "Разговор ")+
+                    slots[i].text=Topics[(int)home.Topic]+" "+
                         (home.TalkMinutes==0 ? "→" : (int)(home.TalkMinutes*100/Household.TalkDuration)+"%")+" ×";
                     continue;
                 }

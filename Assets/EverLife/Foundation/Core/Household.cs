@@ -8,7 +8,9 @@ namespace EverLife.Foundation
     {
         public int schema, selected;
         public LifeSnapshot[] members;
-        public bool Valid() => schema==4 && (uint)selected<2u && members!=null && members.Length==2 &&
+        public RelationshipSnapshot relationship;
+        public bool Valid() => (schema==4 || (schema==5 && relationship!=null && relationship.Valid())) &&
+            (uint)selected<2u && members!=null && members.Length==2 &&
             members[0]!=null && members[0].Valid() && members[1]!=null && members[1].Valid() &&
             members[0].minutes==members[1].minutes;
 
@@ -32,7 +34,9 @@ namespace EverLife.Foundation
         public LifeSession this[int index] => people[index];
         public LifeSession Current => people[Selected];
         public bool Talking { get; private set; }
-        public bool Encouraging { get; private set; }
+        public Relationships Bond { get; }=new Relationships();
+        public SocialAction Topic { get; private set; }
+        public bool Encouraging => Topic==SocialAction.Cheer;
         public int Speaker { get; private set; }
         public double TalkMinutes { get; private set; }
         public const int TalkDuration=12;
@@ -43,13 +47,15 @@ namespace EverLife.Foundation
         public Household() : this(new LifeSession(),new LifeSession()) {}
         Household(LifeSession first,LifeSession second) { people=new[]{first,second}; }
         public HouseholdSnapshot Snapshot(Vector2 first,Vector2 second) =>
-            new HouseholdSnapshot { schema=4, selected=Selected,
+            new HouseholdSnapshot { schema=5, relationship=Bond.Snapshot(), selected=Selected,
                 members=new[]{people[0].Snapshot(first),people[1].Snapshot(second)} };
         public static Household Restore(HouseholdSnapshot data)
         {
             if (data==null || !data.Valid()) throw new ArgumentException("Invalid household");
-            return new Household(LifeSession.Restore(data.members[0]),LifeSession.Restore(data.members[1]))
+            var result=new Household(LifeSession.Restore(data.members[0]),LifeSession.Restore(data.members[1]))
                 { Selected=data.selected };
+            if (data.schema==5) result.Bond.Restore(data.relationship);
+            return result;
         }
 
         public bool Select(int index)
@@ -86,9 +92,10 @@ namespace EverLife.Foundation
             for (int i=0;i<owner.Length;i++) if (owner[i]==index) owner[i]=-1;
             waiting[index]=-1;
         }
-        public bool BeginTalk(bool cheer)
+        public bool BeginTalk(bool cheer) => BeginMeeting(cheer ? SocialAction.Cheer : SocialAction.Chat);
+        public bool BeginMeeting(SocialAction action)
         {
-            if (Talking) return false;
+            if (Talking || !Bond.Available(action)) return false;
             foreach (var p in people) if (p.Count!=0 && !p.IsAutomatic) return false;
             for (int i=0;i<people.Length;i++)
             {
@@ -96,7 +103,7 @@ namespace EverLife.Foundation
                 people[i].PrepareConversation();
             }
             Speaker=Selected;
-            Encouraging=cheer;
+            Topic=action;
             TalkMinutes=0;
             Talking=true;
             return true;
@@ -107,7 +114,7 @@ namespace EverLife.Foundation
             if (!Talking || !together || !(minutes>0) || double.IsInfinity(minutes)) return false;
             TalkMinutes+=minutes;
             if (TalkMinutes<TalkDuration) return false;
-            for (int i=0;i<people.Length;i++) people[i].ReceiveConversation(Encouraging && i!=Speaker);
+            Bond.Complete(Topic,Speaker,people);
             Conversations++;
             CancelTalk();
             return true;
