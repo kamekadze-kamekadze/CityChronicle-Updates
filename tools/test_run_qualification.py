@@ -268,6 +268,39 @@ class QualificationTests(unittest.TestCase):
                 self.assertEqual(result(), "review_required")
                 r[field] = original
 
+    def test_family_requires_both_stages_in_one_run(self):
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["configuration"].update(workload="residential-v9-family", materialBatches=59, geometryTriangles=8726)
+        r.update(appVersion="0.0.12", residentDistance=48.0, residentArrivals=9, lifeActions=11,
+                 lifeMask=63, lifeMinutes=450.0, autoCompleted=11, autoImproved=63, routeFailures=0,
+                 moodMask=49, lowestHealth=99.3, finalHealth=100, odorCleared=True,
+                 secondDistance=22.0, secondArrivals=3, secondCompleted=2, secondImproved=1,
+                 reservationWaits=1, handoffs=1, memberSwitches=2, conversations=7, clockDrift=0,
+                 socialMask=3386, socialRefusals=1, friendshipA=45, friendshipB=31,
+                 romanceA=0, romanceB=0, conflictResolved=True, weddings=1, divorces=1, familyCount=5,
+                 engagementPassed=True, marriagePassed=True, familyRestored=True, kinshipGuard=True)
+        def result():
+            return check_suite(self.marker, [r], self.session, self.rev, "family")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("friendshipA", -3), ("friendshipB", 6), ("romanceA", -1),
+                             ("appVersion", "0.0.10"), ("socialMask", 58), ("familyCount", 4), ("divorces", 0),
+                             ("weddings", True), ("engagementPassed", 1), ("marriagePassed", False),
+                             ("familyRestored", None), ("kinshipGuard", False), ("conversations", 6),
+                             ("romanceB", None), ("conflictResolved", False), ("socialMask", 26),
+                             ("socialRefusals", True), ("socialRefusals", 0), ("secondDistance", 0), ("secondArrivals", 1), ("secondCompleted", 0),
+                             ("secondImproved", 2), ("reservationWaits", 0), ("handoffs", 0), ("handoffs", 2),
+                             ("memberSwitches", 1), ("conversations", 0), ("clockDrift", .01), ("clockDrift", None),
+                             ("moodMask", None), ("moodMask", 48), ("moodMask", 7), ("moodMask", 511),
+                             ("lowestHealth", 100), ("lowestHealth", None), ("finalHealth", 99),
+                             ("finalHealth", float("nan")), ("odorCleared", False), ("odorCleared", None),
+                             ("autoImproved", 61), ("routeFailures", 1), ("appVersion", "0.0.7")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

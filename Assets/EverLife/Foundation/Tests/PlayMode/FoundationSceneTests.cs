@@ -190,6 +190,36 @@ namespace EverLife.Foundation.Tests
         }
 
         [UnityTest]
+        public IEnumerator FamilyPanelRequiresConfirmationAndBlocksRomanceWithSiblings()
+        {
+            yield return SceneManager.LoadSceneAsync("ResidentialLot",LoadSceneMode.Single);
+            yield return null;
+            var lab=GameObject.Find("EverLife Technical Lab");
+            SendInt(lab,"SetLifeSpeed",0);
+            lab.SendMessage("OpenSocial");
+            Assert.IsNotNull(GameObject.Find("Предложение"));
+            Assert.IsNotNull(GameObject.Find("Свадьба"));
+            Assert.IsNotNull(GameObject.Find("Развод"));
+            lab.SendMessage("OpenTree");
+            Assert.IsNotNull(GameObject.Find("+ Общая мать"));
+            SendInt(lab,"PickRelative",6);
+            Assert.IsNotNull(GameObject.Find("Подтвердить"));
+            Assert.IsNull(GameObject.Find("Родственник 2"));
+            lab.SendMessage("ConfirmRelative");
+            Assert.IsNotNull(GameObject.Find("Родственник 2"));
+            Assert.IsNotNull(GameObject.Find("Родственник 1"));
+            SendInt(lab,"FocusRelative",2);
+            Assert.IsNotNull(GameObject.Find("Родственник 0"));
+            Assert.IsNotNull(GameObject.Find("Родственник 1"));
+            lab.SendMessage("OpenSocial");
+            SendInt(lab,"ChooseMeeting",3);
+            Assert.IsNotNull(GameObject.Find("Общение дома"));
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"ChooseMeeting",0);
+            Assert.IsNotNull(GameObject.Find("Очередь 1"));
+        }
+
+        [UnityTest]
         public IEnumerator TechnicalLabBootsWithCameraAndControls()
         {
             // Read-only scene smoke test; do not exercise save writes here.

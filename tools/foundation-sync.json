@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs",
-      "sha256": "6dcceb5893ede9c453440b6c6a8799302e8699701a456d5a6e6e87695b8ecccc",
-      "baseline_sha256": "ed61ee4bc70c238ec8f1e6d2db8722a4d3fa2b244bf2df08bf21b72157b7a33a"
+      "sha256": "dc7fb30d5669a996f66ea22d075b40fc9db8ceda99f00a01b72b8156f9f79531",
+      "baseline_sha256": "6dcceb5893ede9c453440b6c6a8799302e8699701a456d5a6e6e87695b8ecccc"
     },
     {
       "path": "Assets/EverLife/Editor/BuildFoundation.cs.meta",
@@ -31,6 +31,16 @@
       "baseline_sha256": null
     },
     {
+      "path": "Assets/EverLife/Foundation/Core/FamilyTree.cs",
+      "sha256": "f09039fad592f780913c9731047d17017652f36475176c37c845e125416a11d2",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Core/FamilyTree.cs.meta",
+      "sha256": "da87af8e64d08a970f87e6a3ec3f858cb1d3773bbb02513e146df3174877b2b5",
+      "baseline_sha256": null
+    },
+    {
       "path": "Assets/EverLife/Foundation/Core/FrameCapture.cs",
       "sha256": "9a469d1897262f460cf6a0f899d5d05b0ebfb6f9779b8765b92d63eb450adeb7",
       "baseline_sha256": null
@@ -42,8 +52,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Core/Household.cs",
-      "sha256": "ee280c0c0c31e283ca9023294be245f5af47f62a8e41285802f4fe6b5fa1b80a",
-      "baseline_sha256": "43fcbd4a21f4f39f82bac34d48ac4d078eb71f5dd3c46af91deac95c4a2831a7"
+      "sha256": "885d0bdadcc87b1997780d9a15687fa9daf569416ec709eb2058ded263df03f5",
+      "baseline_sha256": "ee280c0c0c31e283ca9023294be245f5af47f62a8e41285802f4fe6b5fa1b80a"
     },
     {
       "path": "Assets/EverLife/Foundation/Core/Household.cs.meta",
@@ -72,8 +82,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Core/LifeStore.cs",
-      "sha256": "38044c5f8b5b41582da7f1ffd8e0fb1571b1491aa36d193bcc50991e930efa9f",
-      "baseline_sha256": "40f79548932c572d1f40b00cbb5be3a1f145ebd025c9a8ca2d742214306c635d"
+      "sha256": "17575fe49820bd1616a959b03a9be9f8f99e6456b2945bd06ba967bce34841d7",
+      "baseline_sha256": "38044c5f8b5b41582da7f1ffd8e0fb1571b1491aa36d193bcc50991e930efa9f"
     },
     {
       "path": "Assets/EverLife/Foundation/Core/LifeStore.cs.meta",
@@ -112,8 +122,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Core/Relationships.cs",
-      "sha256": "0afef834f48030584e2f7d4c366a319a9298bd9e86604a3247418d5e1033e4a8",
-      "baseline_sha256": null
+      "sha256": "95c3567340b834d8fa4dc8756fe11e16b65776ebeafc3ba1aef2307f4fb9bd6c",
+      "baseline_sha256": "0afef834f48030584e2f7d4c366a319a9298bd9e86604a3247418d5e1033e4a8"
     },
     {
       "path": "Assets/EverLife/Foundation/Core/Relationships.cs.meta",
@@ -154,6 +164,16 @@
       "baseline_sha256": null
     },
     {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Family.cs",
+      "sha256": "971d1459c7a65b64b3e8839b3fbee17abce6efeda416ad729799e82a7ddce989",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/TechnicalLab.Family.cs.meta",
+      "sha256": "53e62776b2e845c2dfa0e30931ff1530f1554691c5ba416594840fbcc15fa016",
+      "baseline_sha256": null
+    },
+    {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Interaction.cs",
       "sha256": "c668b7535fe572d74a185a48e99e900933f67fd45657d6b07fc58b0ddd65831e",
       "baseline_sha256": "6a8ea577e8847dba07dcab9dfd4bdbdd073912f4cbb4be7e6dfe99a0393bec4d"
@@ -165,8 +185,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Life.cs",
-      "sha256": "d62176a679a10a555afc3e21c3ae0f80b4e5c387453589864bf10e2f40fbbe84",
-      "baseline_sha256": "39ca6317157c557722c36a18ee46c5b7ca53ed024760c0b247c38d351af5cc15"
+      "sha256": "6969495dfed799a140e47c36244f8ce72f6ca204e369712bea7c58643e045d36",
+      "baseline_sha256": "d62176a679a10a555afc3e21c3ae0f80b4e5c387453589864bf10e2f40fbbe84"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Life.cs.meta",
@@ -185,8 +205,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Relationships.cs",
-      "sha256": "920077e0ef5a4e2e6286dc8b70bf77bf43f6b9117fa3a99b5424fe432ee5a749",
-      "baseline_sha256": null
+      "sha256": "4ba9cc79142e82c7aa8d56b10dff6717a6f33bf10774bc346a5d75225537c143",
+      "baseline_sha256": "920077e0ef5a4e2e6286dc8b70bf77bf43f6b9117fa3a99b5424fe432ee5a749"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Relationships.cs.meta",
@@ -205,8 +225,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Residential.cs",
-      "sha256": "74e957cc8c01ee61a9d2e2883e3807a87fc7953d62fc8f036fdeeada9c9b9555",
-      "baseline_sha256": "b997ed55cd2d5de26b13a5b45b05f292fe57658920cc2b443b7f36e979bd969f"
+      "sha256": "af5d580eb9931216619128c10eb131dfd84806204506f41d03bf14e342f09907",
+      "baseline_sha256": "74e957cc8c01ee61a9d2e2883e3807a87fc7953d62fc8f036fdeeada9c9b9555"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.Residential.cs.meta",
@@ -215,8 +235,8 @@
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs",
-      "sha256": "257f26d0b644c1b708722ba3b5d9364da74582a418d01a58fac07f0d7c91d23b",
-      "baseline_sha256": "d04552bae1a35dabe51a26d0e85bbaab53726a3010ab9bddc2f15d00bcdf964f"
+      "sha256": "4da852b18e30efae09928f4ffabd3c6458fe40c6234a1024942ff81fe4564e22",
+      "baseline_sha256": "257f26d0b644c1b708722ba3b5d9364da74582a418d01a58fac07f0d7c91d23b"
     },
     {
       "path": "Assets/EverLife/Foundation/TechnicalLab.cs.meta",
@@ -251,6 +271,16 @@
     {
       "path": "Assets/EverLife/Foundation/Tests/EditMode/EverLife.Foundation.EditMode.asmdef.meta",
       "sha256": "a842b8644bab605abe9533aff608b27e6c07fca101ca0ad3702e6df29372fc47",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/FamilyTreeTests.cs",
+      "sha256": "9d06d256263f0282cdea0b2a0f9ef8903cb87fc15410fc973e09db8dae360a15",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/FamilyTreeTests.cs.meta",
+      "sha256": "4e229027d056b137baa3377ab28cbb041672f677e773bd094759eda4c73be187",
       "baseline_sha256": null
     },
     {
@@ -294,9 +324,19 @@
       "baseline_sha256": null
     },
     {
-      "path": "Assets/EverLife/Foundation/Tests/EditMode/RelationshipTests.cs",
-      "sha256": "f7df11bed29d0b8a0acfce6eda84b11168eaecbc8785588dd833da16e5029e20",
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/MarriageTests.cs",
+      "sha256": "f7ddf7c554ecadd76cb485cdde5616adbc0ddbd11e47cb173a9103edadc3f6d5",
       "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/MarriageTests.cs.meta",
+      "sha256": "24614415a7777ae4c4fb81188f151dba0f60fcdd8e0a6f69fa4493bfd65dc816",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/Tests/EditMode/RelationshipTests.cs",
+      "sha256": "107c9bd19c67325ffb9192cc743f28e01bafb61c5028c6e21b638945bdf0d7c7",
+      "baseline_sha256": "f7df11bed29d0b8a0acfce6eda84b11168eaecbc8785588dd833da16e5029e20"
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/EditMode/RelationshipTests.cs.meta",
@@ -340,12 +380,22 @@
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs",
-      "sha256": "1fb93ea99d715d353da5cd193f77f428f4f7b95395cc689c96dfda412d31e1f3",
-      "baseline_sha256": "aafd7c4b3a88b6002aed3d9fe9c9b00eb2bb943ca40b3e0afa0bded291cfa8be"
+      "sha256": "a67807a86565aa7383a3e24a6552169d8ac422974d48161e9457d6a02a86ead8",
+      "baseline_sha256": "1fb93ea99d715d353da5cd193f77f428f4f7b95395cc689c96dfda412d31e1f3"
     },
     {
       "path": "Assets/EverLife/Foundation/Tests/PlayMode/FoundationSceneTests.cs.meta",
       "sha256": "431a263fe7a9eeaa945f83827a548902181d14ff563bca5b0080df316dd19958",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/WeddingRings.cs",
+      "sha256": "3fa253267c48e158dc9f3bbd2b003625fd6fb992ef89803964cd8e13998dfd14",
+      "baseline_sha256": null
+    },
+    {
+      "path": "Assets/EverLife/Foundation/WeddingRings.cs.meta",
+      "sha256": "e87e9dcdd9d1e9848787e457c34c7d3c1a16b79baf07befe8a197c8a1df088c6",
       "baseline_sha256": null
     },
     {

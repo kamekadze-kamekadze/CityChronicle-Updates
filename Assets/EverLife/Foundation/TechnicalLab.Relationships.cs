@@ -5,19 +5,22 @@ namespace EverLife.Foundation
 {
     public sealed partial class TechnicalLab
     {
-        private RectTransform socialPanel;
+        private RectTransform socialPanel, socialCard, familyCard;
         private Text socialHeader, socialHint;
         private readonly Text[] direction=new Text[2], scoreText=new Text[4];
         private readonly Image[] scoreFill=new Image[4];
-        private readonly Button[] meetingButtons=new Button[8];
+        private readonly Button[] meetingButtons=new Button[12];
         private static readonly string[] Topics={
             "Поговорить","Подбодрить","Пошутить","Флиртовать",
-            "Поссориться","Помириться","Стать парой","Расстаться" };
+            "Поссориться","Помириться","Стать парой","Расстаться",
+            "Предложение","Отмена помолвки","Свадьба","Развод" };
         private static readonly string[] Replies={
             "«Хорошо, что мы поговорили».","«Спасибо, мне уже легче».",
             "«Давно я так не смеялся!»","«Мне тоже приятно быть рядом».",
             "«Мне обидно. Давай остынем».","«Давай начнём сначала».",
-            "«Да, я хочу быть с тобой».","«Мне нужно время»." };
+            "«Да, я хочу быть с тобой».","«Мне нужно время».",
+            "«Да! Давай поженимся».","«Давай пока останемся парой».",
+            "«Обещаю быть рядом».","«Давай сохраним хорошие воспоминания»." };
         private static readonly Color Rose=new Color(.65f,.20f,.37f);
         private bool SocialOpen => socialPanel!=null && socialPanel.gameObject.activeSelf;
 
@@ -30,15 +33,17 @@ namespace EverLife.Foundation
             dismiss.targetGraphic=shade;
             dismiss.transition=Selectable.Transition.None;
             dismiss.onClick.AddListener(CloseSocial);
-            var card=Panel(socialPanel,new Vector2(.18f,.15f),new Vector2(.82f,.85f));
+            socialCard=Panel(socialPanel,new Vector2(.14f,.085f),new Vector2(.86f,.915f));
+            var card=socialCard;
             card.GetComponent<Image>().raycastTarget=true;
             card.GetComponent<Image>().color=new Color(.97f,.98f,.98f);
-            socialHeader=Label(card,new Vector2(.035f,.845f),new Vector2(.78f,.98f),31,TextAnchor.MiddleLeft);
+            socialHeader=Label(card,new Vector2(.035f,.845f),new Vector2(.605f,.98f),31,TextAnchor.MiddleLeft);
+            LifeButton(card,"Семейное древо",.615f,.86f,.184f,.105f,OpenTree,out _).image.color=Jade;
             LifeButton(card,"К игре",.81f,.86f,.16f,.105f,CloseSocial,out _);
             for (int i=0;i<2;i++)
             {
                 float x=.03f+.48f*i;
-                var side=Panel(card,new Vector2(x,.46f),new Vector2(x+.46f,.827f));
+                var side=Panel(card,new Vector2(x,.515f),new Vector2(x+.46f,.827f));
                 side.GetComponent<Image>().color=new Color(.88f,.93f,.93f);
                 direction[i]=Label(side,new Vector2(.05f,.68f),new Vector2(.96f,.99f),23,TextAnchor.MiddleLeft);
                 for (int j=0;j<2;j++)
@@ -52,26 +57,41 @@ namespace EverLife.Foundation
                     Rect("Ноль",track,new Vector2(.498f,0),new Vector2(.502f,1)).gameObject.AddComponent<Image>().color=Ink;
                 }
             }
-            socialHint=Label(card,new Vector2(.03f,.325f),new Vector2(.97f,.455f),20,TextAnchor.MiddleLeft);
+            socialHint=Label(card,new Vector2(.03f,.392f),new Vector2(.97f,.515f),20,TextAnchor.MiddleLeft);
             for (int i=0;i<Topics.Length;i++)
             {
                 int choice=i;
-                var btn=LifeButton(card,Topics[i],.03f+.238f*(i%4),.185f-.145f*(i/4),.226f,.123f,
+                var btn=LifeButton(card,Topics[i],.03f+.238f*(i%4),.27f-.12f*(i/4),.226f,.105f,
                     ()=>ChooseMeeting(choice),out _);
-                btn.image.color=i==3 || i==6 ? Rose : i==4 || i==7 ? new Color(.61f,.28f,.15f) : Jade;
+                btn.image.color=i==3 || i==6 || i==8 || i==10 ? Rose : i==4 || i==7 || i==9 || i==11 ? new Color(.61f,.28f,.15f) : Jade;
                 var colors=btn.colors;
                 colors.disabledColor=new Color(.48f,.54f,.56f,.6f);
                 btn.colors=colors;
                 meetingButtons[i]=btn;
             }
+            BuildFamilyPanel();
+            BuildCeremony();
             socialPanel.gameObject.SetActive(false);
+        }
+
+        private string PairTitle()
+        {
+            var b=home.Bond;
+            if (b.Relatives) return home.Tree.Siblings(0,1) ? "Братья" : "Родственники";
+            if (b.Married) return "В браке";
+            if (b.Engaged) return "Помолвлены";
+            if (b.Couple) return "Пара";
+            if (b.Divorces>0) return "Бывшие супруги";
+            return Mathf.Min(b.Friendship(0),b.Friendship(1))>=25 ? "Друзья" : "Знакомые";
         }
 
         private void OpenSocial()
         {
             if (toolsVisible || measuringResident || wheel.gameObject.activeSelf) return;
             var bond=home.Bond;
-            string state=bond.Couple ? "Пара" : Mathf.Min(bond.Friendship(0),bond.Friendship(1))>=25 ? "Друзья" : "Знакомые";
+            familyCard.gameObject.SetActive(false);
+            socialCard.gameObject.SetActive(true);
+            string state=PairTitle();
             socialHeader.text="Отношения  ·  "+state+(bond.Conflict ? "  ·  В ссоре" : "");
             bool busy=home.Talking;
             for (int i=0;i<2;i++)
@@ -94,9 +114,13 @@ namespace EverLife.Foundation
             for (int i=0;i<meetingButtons.Length;i++)
                 meetingButtons[i].interactable=!busy && bond.Available((SocialAction)i);
             socialHint.text=busy ? "Сначала заверши или отмени встречу, ручную команду или прогулку." :
-                bond.Conflict ? "В ссоре. Чтобы снова флиртовать, выбери «Помириться»." :
+                bond.Conflict ? "В ссоре. Для примирения выбери «Помириться»." :
+                bond.Relatives ? "Родственникам доступны дружеские действия. Романтика между ними закрыта." :
+                bond.Married ? "В браке. После развода общие дети останутся в древе обоих родителей." :
+                bond.Engaged ? "Выбери свадьбу для обмена кольцами. Отмена помолвки сохранит пару." :
+                bond.Couple ? "Для помолвки нужно от 20 дружбы и от 30 симпатии у обоих. Выбери «Предложение»." :
                 Names[home.Selected]+" начнёт встречу · 12 мин. Для флирта нужна дружба собеседника от 15 и подходящее настроение."+
-                (bond.Couple ? "" : " Для пары нужна симпатия от 20 у обоих.");
+                " Для пары нужна симпатия от 20 у обоих.";
             socialPanel.gameObject.SetActive(true);
             BlockGesture();
         }
@@ -119,7 +143,8 @@ namespace EverLife.Foundation
             int listener=1-home.Speaker;
             string line=Replies[(int)home.Topic];
             if (home.Bond.LastRefused)
-                line=home.Topic==SocialAction.Couple ? "«Давай пока не будем спешить»." :
+                line=home.Topic==SocialAction.Propose ? "«Давай узнаем друг друга лучше»." :
+                    home.Topic==SocialAction.Couple ? "«Давай пока не будем спешить»." :
                     home.Bond.Friendship(listener)<Relationships.FlirtThreshold ? "«Хочу узнать тебя получше»." :
                     "«Сейчас не лучший момент».";
             else if (home.Topic==SocialAction.Chat && home.Bond.Conflict)

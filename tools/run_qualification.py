@@ -36,8 +36,8 @@ def sample_after_completion(sample, sleep=time.sleep):
 
 def check_suite(marker, runs, session, revision, profile="technical"):
     issues = []
-    expected_version = {"residential": "0.0.3", "interaction": "0.0.4", "relationships": "0.0.10", "household": "0.0.9", "emotions": "0.0.8", "autonomy": "0.0.7", "life": "0.0.6", "resident": "0.0.5", "technical": "0.0.2"}[profile]
-    modes = "A" if profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships") else MODES
+    expected_version = {"residential": "0.0.3", "interaction": "0.0.4", "family": "0.0.12", "relationships": "0.0.10", "household": "0.0.9", "emotions": "0.0.8", "autonomy": "0.0.7", "life": "0.0.6", "resident": "0.0.5", "technical": "0.0.2"}[profile]
+    modes = "A" if profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family") else MODES
     expected_count = len(modes)
     selected = sorted((r for r in runs if r.get("suiteId") == session),
                       key=lambda r: r.get("suiteStep") or 0)
@@ -58,14 +58,23 @@ def check_suite(marker, runs, session, revision, profile="technical"):
             issues.append("Incomplete evidence: " + r["runId"])
         if c != selected[0]["configuration"] or c.get("graphicsApi") != "Vulkan" or c.get("targetFps") != 60:
             issues.append("Configuration mismatch: " + r["runId"])
-        if profile in ("residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships"):
-            workload, batch_limit = {"relationships": ("residential-v8-relationships", 64), "household": ("residential-v7-household", 64), "emotions": ("residential-v6-emotions", 64), "autonomy": ("residential-v5-autonomy", 64), "life": ("residential-v4-life", 64), "resident": ("residential-v3-resident", 64), "interaction": ("residential-v2-interior", 48), "residential": ("residential-v1", 24)}[profile]
+        if profile in ("residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family"):
+            workload, batch_limit = {"family": ("residential-v9-family", 64), "relationships": ("residential-v8-relationships", 64), "household": ("residential-v7-household", 64), "emotions": ("residential-v6-emotions", 64), "autonomy": ("residential-v5-autonomy", 64), "life": ("residential-v4-life", 64), "resident": ("residential-v3-resident", 64), "interaction": ("residential-v2-interior", 48), "residential": ("residential-v1", 24)}[profile]
             if c.get("workload") != workload or not 0 < c.get("materialBatches", 0) <= batch_limit or c.get("geometryTriangles", 0) <= 0:
                 issues.append("Residential workload mismatch: " + r["runId"])
             if a["overall"]["averageFps"] < 45 or a["overall"]["onePercentLowFps"] < 30:
                 issues.append("Residential performance below provisional target: " + r["runId"])
         elif r["shortAThresholdsPassed"] is False:
             issues.append("Technical short A threshold: " + r["runId"])
+        if profile == "family":
+            # The same two residents go through the relationship and family stages in one run.
+            expected = dict(conversations=7, socialMask=3386, socialRefusals=1,
+                            friendshipA=45, friendshipB=31, romanceA=0, romanceB=0,
+                            weddings=1, divorces=1, familyCount=5)
+            flags = ("conflictResolved", "engagementPassed", "marriagePassed", "familyRestored", "kinshipGuard")
+            if (any(r.get(key) is not True for key in flags)
+                    or any(type(r.get(k)) is not int or r[k] != v for k, v in expected.items())):
+                issues.append("Family transitions, genealogy, restore or kinship guard mismatch: " + r["runId"])
         if profile == "relationships":
             # Cheer (B to A), refusal, argument and reconciliation (A to B).
             expected = dict(conversations=4, socialMask=58, socialRefusals=1,
@@ -73,7 +82,7 @@ def check_suite(marker, runs, session, revision, profile="technical"):
             if (r.get("conflictResolved") is not True
                     or any(type(r.get(k)) is not int or r[k] != v for k, v in expected.items())):
                 issues.append("Relationship outcome or reconciliation mismatch: " + r["runId"])
-        if profile in ("household", "relationships"):
+        if profile in ("household", "relationships", "family"):
             positive = ("secondCompleted", "secondArrivals", "reservationWaits", "handoffs", "conversations")
             if (any(type(r.get(k)) is not int or r[k] < 1 for k in positive)
                     or r["handoffs"] > r["reservationWaits"] or r["secondArrivals"] < 2
@@ -83,7 +92,7 @@ def check_suite(marker, runs, session, revision, profile="technical"):
                     or type(r.get("memberSwitches")) is not int or r["memberSwitches"] < 2
                     or type(r.get("clockDrift")) not in (int, float) or r["clockDrift"] != 0):
                 issues.append("Household activity, fridge handoff, social event or shared clock missing: " + r["runId"])
-        if profile in ("emotions", "household", "relationships"):
+        if profile in ("emotions", "household", "relationships", "family"):
             moods = r.get("moodMask")
             low, final = r.get("lowestHealth"), r.get("finalHealth")
             # This resident starts hungry, has an odor and must recover during rest.
@@ -95,13 +104,13 @@ def check_suite(marker, runs, session, revision, profile="technical"):
                 issues.append("Missing health loss or recovery: " + r["runId"])
             if r.get("odorCleared") is not True:
                 issues.append("Hygiene did not recover: " + r["runId"])
-        if profile in ("autonomy", "emotions", "household", "relationships"):
+        if profile in ("autonomy", "emotions", "household", "relationships", "family"):
             if (type(r.get("autoCompleted")) is not int or r["autoCompleted"] != r.get("lifeActions")
                     or type(r.get("autoImproved")) is not int or r["autoImproved"] != 63):
                 issues.append("Expected all actions to be autonomous and all six needs to increase: " + r["runId"])
             if type(r.get("routeFailures")) is not int or r["routeFailures"] != 0:
                 issues.append("Route failure or missing route evidence: " + r["runId"])
-        if profile in ("life", "autonomy", "emotions", "household", "relationships"):
+        if profile in ("life", "autonomy", "emotions", "household", "relationships", "family"):
             if type(r.get("lifeActions")) is not int or r["lifeActions"] < 6 or r.get("lifeMask") != 63:
                 issues.append("Not all six needs were restored through completed actions: " + r["runId"])
             if not isinstance(r.get("lifeMinutes"), (int, float)) or not 440 <= r["lifeMinutes"] <= 452:
@@ -167,7 +176,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", required=True)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--profile", choices=("technical", "residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships"), default="technical")
+    parser.add_argument("--profile", choices=("technical", "residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family"), default="technical")
     parser.add_argument("--attach-session", help="Collect an existing session without restarting the app")
     parser.add_argument("--output", type=Path, default=Path.home()/"Downloads")
     args = parser.parse_args()
@@ -207,7 +216,7 @@ def main():
             (folder/"launch.txt").write_text("Attached to existing suite; no restart. Earlier telemetry unavailable.\n", encoding="utf-8")
             print("Attached to existing qualification: " + session, flush=True)
         else:
-            if args.profile == "relationships":
+            if args.profile in ("relationships", "family"):
                 wait_for_unlock(device)
                 started = time.monotonic()
             resolved = device("shell", "cmd", "package", "resolve-activity", "--brief",
@@ -223,11 +232,11 @@ def main():
             (folder/"launch.txt").write_text(launch, encoding="utf-8")
             if "Error" in launch or "Exception" in launch:
                 raise RuntimeError("Launch failed: " + launch)
-            print("Qualification started. Keep phone connected and foreground. " + ("About 2-3 minutes." if args.profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships") else "About 42 minutes."), flush=True)
+            print("Qualification started. Keep phone connected and foreground. " + ("About 2-3 minutes." if args.profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family") else "About 42 minutes."), flush=True)
         initial_pid = device("shell", "pidof", PACKAGE, check=False).strip()
         tracked_pid = initial_pid if re.fullmatch(r"[0-9]+", initial_pid) else None
         missing_process = 0
-        timeout_seconds = 300 if args.profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships") else 3000
+        timeout_seconds = 300 if args.profile in ("interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family") else 3000
         while time.monotonic() - started < timeout_seconds:
             sample()
             raw = device("shell", "cat", f"{ROOT}/suites/{session}/result.json", check=False)
@@ -237,7 +246,7 @@ def main():
                 # Keep the existing immediate sample and collect a later one.
                 # Coverage still requires a genuine post-end observation.
                 sample_after_completion(sample)
-                if args.profile in ("residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships"):
+                if args.profile in ("residential", "interaction", "resident", "life", "autonomy", "emotions", "household", "relationships", "family"):
                     # Take an optional visual receipt only AFTER the measured workload.
                     try:
                         shot = subprocess.run([args.adb, "-s", serial, "exec-out", "screencap", "-p"],
@@ -300,23 +309,27 @@ def main():
         (folder/"qualification-summary.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         shutil.make_archive(str(folder), "zip", folder)
-        if args.profile in ("life", "autonomy", "emotions", "household", "relationships"):
+        if args.profile in ("life", "autonomy", "emotions", "household", "relationships", "family"):
             for run in result.get("runs", []):
                 metrics = run["analysis"]["overall"]
                 mask = run.get("lifeMask")
                 restored = (mask & 63).bit_count() if type(mask) is int else 0
-                if args.profile == "relationships":
+                if args.profile == "family":
+                    print(f"Family: engagement {run.get('engagementPassed')}, weddings {run.get('weddings')}, "
+                          f"divorces {run.get('divorces')}, records {run.get('familyCount')}, "
+                          f"restored {run.get('familyRestored')}, kinship guard {run.get('kinshipGuard')}", flush=True)
+                if args.profile in ("relationships", "family"):
                     print(f"Friendship {run.get('friendshipA')}/{run.get('friendshipB')}, "
                           f"romance {run.get('romanceA')}/{run.get('romanceB')}, "
                           f"reconciled {run.get('conflictResolved')}", flush=True)
-                if args.profile in ("household", "relationships"):
+                if args.profile in ("household", "relationships", "family"):
                     print(f"Household: second resident {run.get('secondCompleted')} actions, "
                           f"handoffs {run.get('handoffs')}, conversations {run.get('conversations')}, "
                           f"clock drift {run.get('clockDrift')} min", flush=True)
-                if args.profile in ("emotions", "household", "relationships"):
+                if args.profile in ("emotions", "household", "relationships", "family"):
                     print(f"Mood mask: {run.get('moodMask')}, health: {run.get('lowestHealth')} "
                           f"-> {run.get('finalHealth')}, odor cleared: {run.get('odorCleared')}", flush=True)
-                if args.profile in ("autonomy", "emotions", "household", "relationships"):
+                if args.profile in ("autonomy", "emotions", "household", "relationships", "family"):
                     print(f"Autonomous actions: {run.get('autoCompleted')}, "
                           f"route failures: {run.get('routeFailures')}", flush=True)
                 print(f"Life: needs {restored}/6, completed {run.get('lifeActions')}, "

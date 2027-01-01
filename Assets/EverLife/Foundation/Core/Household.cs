@@ -9,7 +9,9 @@ namespace EverLife.Foundation
         public int schema, selected;
         public LifeSnapshot[] members;
         public RelationshipSnapshot relationship;
-        public bool Valid() => (schema==4 || (schema==5 && relationship!=null && relationship.Valid())) &&
+        public FamilyPerson[] family;
+        public bool Valid() => (schema==4 || (schema==5 && relationship!=null && relationship.Valid()) ||
+            (schema==6 && FamilyTree.Valid(family,relationship))) &&
             (uint)selected<2u && members!=null && members.Length==2 &&
             members[0]!=null && members[0].Valid() && members[1]!=null && members[1].Valid() &&
             members[0].minutes==members[1].minutes;
@@ -35,6 +37,15 @@ namespace EverLife.Foundation
         public LifeSession Current => people[Selected];
         public bool Talking { get; private set; }
         public Relationships Bond { get; }=new Relationships();
+        public FamilyTree Tree { get; }=new FamilyTree();
+        public bool CanAddRelative(int id,RelativeKind kind) => !Talking && Tree.CanAdd(id,kind,Bond);
+        public int AddRelative(int id,RelativeKind kind)
+        {
+            if (Talking) return -1;
+            int result=Tree.Add(id,kind,Bond);
+            if (result>=0) Bond.Relatives=Tree.Related(0,1);
+            return result;
+        }
         public SocialAction Topic { get; private set; }
         public bool Encouraging => Topic==SocialAction.Cheer;
         public int Speaker { get; private set; }
@@ -47,14 +58,16 @@ namespace EverLife.Foundation
         public Household() : this(new LifeSession(),new LifeSession()) {}
         Household(LifeSession first,LifeSession second) { people=new[]{first,second}; }
         public HouseholdSnapshot Snapshot(Vector2 first,Vector2 second) =>
-            new HouseholdSnapshot { schema=5, relationship=Bond.Snapshot(), selected=Selected,
+            new HouseholdSnapshot { schema=6, family=Tree.Snapshot(), relationship=Bond.Snapshot(), selected=Selected,
                 members=new[]{people[0].Snapshot(first),people[1].Snapshot(second)} };
         public static Household Restore(HouseholdSnapshot data)
         {
             if (data==null || !data.Valid()) throw new ArgumentException("Invalid household");
             var result=new Household(LifeSession.Restore(data.members[0]),LifeSession.Restore(data.members[1]))
                 { Selected=data.selected };
-            if (data.schema==5) result.Bond.Restore(data.relationship);
+            if (data.schema>=5) result.Bond.Restore(data.relationship);
+            if (data.schema==6) result.Tree.Restore(data.family);
+            result.Bond.Relatives=result.Tree.Related(0,1);
             return result;
         }
 

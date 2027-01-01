@@ -73,7 +73,7 @@ namespace EverLife.Foundation
                 return;
             }
             saveBlocked=false;
-            home=Household.Restore(data);
+            home=Household.Restore(data); ceremonyUntil=0;
             bool relocated=false;
             for (int i=0;i<actors.Length;i++)
             {
@@ -118,7 +118,7 @@ namespace EverLife.Foundation
         private void CancelConversation()
         {
             if (!home.Talking) return;
-            home.CancelTalk();
+            home.CancelTalk(); ceremonyUntil=0;
             foreach (var a in actors) { a.Stop(); ClearPose(a); }
         }
 
@@ -143,6 +143,7 @@ namespace EverLife.Foundation
                     return false;
             }
             if (!home.BeginMeeting(topic)) return false;
+            ceremonyUntil=0;
             for (int i=0;i<actors.Length;i++)
             {
                 var a=actors[i];
@@ -231,24 +232,55 @@ namespace EverLife.Foundation
                 a.rightArm.localRotation=Quaternion.Euler(-95f+Mathf.Sin(a.stride*3f)*17f,0,0);
         }
 
-        private bool trialConflict;
+        private bool trialConflict, trialEngaged, trialMarried, trialTreeValid, trialGuard;
+        private static readonly SocialAction[] TrialMeetings={
+            SocialAction.Cheer, SocialAction.Flirt, SocialAction.Argue, SocialAction.MakeUp,
+            SocialAction.Propose, SocialAction.Wedding, SocialAction.Divorce };
+
+        private void CheckTrialFamily()
+        {
+            // Validate persistence without touching either of the player's save files.
+            var snapshot=home.Snapshot(actors[0].residentPosition,actors[1].residentPosition);
+            var data=JsonUtility.FromJson<HouseholdSnapshot>(JsonUtility.ToJson(snapshot));
+            if (data!=null && data.Valid())
+            {
+                var copy=Household.Restore(data);
+                var t=copy.Tree;
+                trialTreeValid=t.Count==5 && t[0].HasParent(2) && t.Siblings(3,4) &&
+                    t[3].HasParent(0) && t[3].HasParent(1) && t[4].HasParent(0) && t[4].HasParent(1) &&
+                    t.Related(2,4) && !t.Related(0,1) && copy.Bond.Divorces==1 && !copy.Bond.Couple;
+            }
+            var siblings=new Household();
+            trialGuard=siblings.AddRelative(0,RelativeKind.SharedParent)>=0 &&
+                siblings.Tree.Siblings(0,1) && !siblings.BeginMeeting(SocialAction.Flirt) &&
+                !siblings.BeginMeeting(SocialAction.Couple) && siblings.BeginMeeting(SocialAction.Chat);
+        }
         private void AfterTrialMeeting()
         {
             trialConflict|=home.Bond.Conflict;
-            if (home.Conversations>=4) return;
-            var next=home.Conversations==1 ? SocialAction.Flirt :
-                home.Conversations==2 ? SocialAction.Argue : SocialAction.MakeUp;
-            if (!StartConversation(next)) routeFailures++;
+            if (home.Topic==SocialAction.Propose) trialEngaged=home.Bond.Engaged;
+            if (home.Topic==SocialAction.Wedding)
+            {
+                trialMarried=home.Bond.Married;
+                home.AddRelative(0,RelativeKind.Mother);
+                home.AddRelative(0,RelativeKind.Son);
+                home.AddRelative(1,RelativeKind.Daughter);
+            }
+            if (home.Conversations>=TrialMeetings.Length) { CheckTrialFamily(); return; }
+            if (!StartConversation(TrialMeetings[home.Conversations])) routeFailures++;
         }
         private void BeginLifeTrial()
         {
             savedHome=home; trialConflict=false;
+            trialEngaged=trialMarried=trialTreeValid=trialGuard=false;
             metadata.transform.parent.gameObject.SetActive(false);
             lifeTop.gameObject.SetActive(true);
             // Isolated household. Both will choose the fridge after meeting.
-            home=Household.Restore(new HouseholdSnapshot { schema=4, members=new[] {
+            home=Household.Restore(new HouseholdSnapshot { schema=5,
+                relationship=new RelationshipSnapshot { couple=true, friendship=new[]{42,42}, romance=new[]{40,40} },
+                members=new[] {
                 new LifeSnapshot { schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
-                    needs=new double[] {5,48,9,13,18,22}, x=Spawn.x, z=Spawn.y },
+                    needs=new double[] {5,48,9,23,18,6}, x=Spawn.x, z=Spawn.y },
                 new LifeSnapshot { schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
                     needs=new double[] {4,96,98,95,96,75}, x=Household.SecondSpawn.x, z=Household.SecondSpawn.y }
             } });
@@ -259,7 +291,7 @@ namespace EverLife.Foundation
             secondCompleted=secondImproved=memberSwitches=0; clockDrift=0;
             foreach (var a in actors) ClearPose(a);
             SelectMember(1);
-            if (!StartConversation(SocialAction.Cheer)) routeFailures++;
+            if (!StartConversation(TrialMeetings[0])) routeFailures++;
             SelectMember(0);
         }
 
@@ -283,7 +315,12 @@ namespace EverLife.Foundation
             report.friendshipA=home.Bond.Friendship(0); report.friendshipB=home.Bond.Friendship(1);
             report.romanceA=home.Bond.Romance(0); report.romanceB=home.Bond.Romance(1);
             report.conflictResolved=trialConflict && !home.Bond.Conflict;
-            home=savedHome; savedHome=null;
+            report.engagementPassed=trialEngaged; report.marriagePassed=trialMarried;
+            report.weddings=home.Bond.Weddings; report.divorces=home.Bond.Divorces;
+            report.familyCount=home.Tree.Count;
+            report.familyRestored=trialTreeValid; report.kinshipGuard=trialGuard;
+            home=savedHome; savedHome=null; ceremonyUntil=0;
+            ceremony.gameObject.SetActive(false);
         }
 
         private void TickPerson(int index,float seconds,int rate,bool plan)
@@ -378,11 +415,17 @@ namespace EverLife.Foundation
                         Actor a=actors[i];
                         a.resident.rotation=Quaternion.LookRotation(i==0 ? Vector3.right : Vector3.left);
                         float gesture=home.Topic==SocialAction.Argue ? -98f : home.Topic==SocialAction.Flirt ? -30f : -60f;
-                        a.rightArm.localRotation=Quaternion.Euler(gesture+22f*Mathf.Sin(a.stride*2f+i*3f),0,0);
+                        if (home.Topic==SocialAction.Wedding)
+                        {
+                            float lift=Mathf.SmoothStep(12f,85f,(float)home.TalkMinutes/6f);
+                            a.leftArm.localRotation=a.rightArm.localRotation=Quaternion.Euler(-lift,0,0);
+                        }
+                        else a.rightArm.localRotation=Quaternion.Euler(gesture+22f*Mathf.Sin(a.stride*2f+i*3f),0,0);
                     }
                     if (home.AdvanceTalk(seconds*rate,true))
                     {
                         foreach (var a in actors) ClearPose(a);
+                        if (home.Topic==SocialAction.Wedding && home.Bond.Married) ceremonyUntil=Time.unscaledTime+4f;
                         if (measuringResident) AfterTrialMeeting();
                         else { ShowReply(); RefreshLifeHud(); }
                     }
@@ -390,6 +433,7 @@ namespace EverLife.Foundation
                 if (measuringResident) clockDrift=Math.Max(clockDrift,Math.Abs(home[0].Minutes-home[1].Minutes));
                 else lifeDirty=true;
             }
+            UpdateCeremony();
             if (!measuringResident && lifeStore!=null && !saveBlocked && Time.unscaledTime>=nextLifeSave) SaveLife(false);
             if (Time.unscaledTime>=nextLifeHud) RefreshLifeHud();
         }
