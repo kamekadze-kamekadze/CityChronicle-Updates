@@ -5,9 +5,13 @@ param(
     [switch]$Build,
     [switch]$Install,
     [switch]$Qualification,
-    [switch]$Residential
+    [switch]$Residential,
+    [switch]$ResumeInstall
 )
 $ErrorActionPreference = 'Stop'
+if ($ResumeInstall -and (-not $Residential -or -not $Qualification)) {
+    throw "ResumeInstall requires -Residential -Qualification."
+}
 if ($Qualification) {
     $RunTests = $true; $Build = $true; $Install = $true
     $python = Get-Command python.exe -ErrorAction SilentlyContinue
@@ -76,103 +80,120 @@ try {
         & $python.Source (Join-Path $root "tools\test_playmode_calls.py")
         if ($LASTEXITCODE -ne 0) { throw "PlayMode preflight failed. No project files copied." }
     }
-    $pending = @()
-    foreach ($item in $manifest.files) {
-        $relative = [string]$item.path
-        if ($relative -notmatch '^(Assets/|ProjectSettings/)' -or $relative -match '(^|/)\.\.(/|$)|[:\\]') {
-            throw "Unsafe path: $relative"
+    $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.9-Household.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
+    $receipt = "$apk.verified.txt"
+    if ($ResumeInstall) {
+        if (-not (Test-Path -LiteralPath $apk) -or -not (Test-Path -LiteralPath $receipt)) {
+            throw "Verified household APK unavailable. Run without -ResumeInstall."
         }
-        $source = Join-Path $root $relative
-        $dest = Join-Path $project $relative
-        if ((Get-FileHash $source -Algorithm SHA256).Hash -ne $item.sha256) {
-            throw "Source hash mismatch: $relative"
+        $sha = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content -LiteralPath $receipt -Raw).Trim() -ne "$Revision $sha") {
+            throw "APK or revision changed. Run without -ResumeInstall."
         }
-        if (Test-Path $dest) {
-            $current = (Get-FileHash $dest -Algorithm SHA256).Hash
-            if ($current -eq $item.sha256) { continue }
-            # Preserve only explicitly reviewed, source-equivalent Unity serialization variants.
-            if (@($item.equivalent_sha256) -contains $current) {
-                Write-Host "EVERLIFE_SYNC_EQUIVALENT: $relative (preserved)" -ForegroundColor Green
-                continue
+        Write-Host "Resuming installation of verified APK."
+    } else {
+        $pending = @()
+        foreach ($item in $manifest.files) {
+            $relative = [string]$item.path
+            if ($relative -notmatch '^(Assets/|ProjectSettings/)' -or $relative -match '(^|/)\.\.(/|$)|[:\\]') {
+                throw "Unsafe path: $relative"
             }
-            # A hotfix may replace either the last stable file or an earlier candidate.
-            # Both follow the normal backup + copy path. Unknown edits stay protected.
-            if (($current -ne $item.baseline_sha256) -and (@($item.previous_sha256) -notcontains $current)) {
-                throw "Local file differs from tested template: $relative. No files have been copied."
+            $source = Join-Path $root $relative
+            $dest = Join-Path $project $relative
+            if ((Get-FileHash $source -Algorithm SHA256).Hash -ne $item.sha256) {
+                throw "Source hash mismatch: $relative"
             }
-        } elseif ($item.baseline_sha256) {
-            throw "Expected template file missing: $relative"
+            if (Test-Path $dest) {
+                $current = (Get-FileHash $dest -Algorithm SHA256).Hash
+                if ($current -eq $item.sha256) { continue }
+                # Preserve only explicitly reviewed, source-equivalent Unity serialization variants.
+                if (@($item.equivalent_sha256) -contains $current) {
+                    Write-Host "EVERLIFE_SYNC_EQUIVALENT: $relative (preserved)" -ForegroundColor Green
+                    continue
+                }
+                # A hotfix may replace either the last stable file or an earlier candidate.
+                # Both follow the normal backup + copy path. Unknown edits stay protected.
+                if (($current -ne $item.baseline_sha256) -and (@($item.previous_sha256) -notcontains $current)) {
+                    throw "Local file differs from tested template: $relative. No files have been copied."
+                }
+            } elseif ($item.baseline_sha256) {
+                throw "Expected template file missing: $relative"
+            }
+            $pending += [pscustomobject]@{ Source=$source; Dest=$dest; Relative=$relative; Existing=(Test-Path $dest); Hash=$item.sha256 }
         }
-        $pending += [pscustomobject]@{ Source=$source; Dest=$dest; Relative=$relative; Existing=(Test-Path $dest); Hash=$item.sha256 }
-    }
 
-    foreach ($item in $pending) {
-        if ($item.Existing) {
-            $save = Join-Path $backup $item.Relative
-            New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
-            Copy-Item -LiteralPath $item.Dest -Destination $save
+        foreach ($item in $pending) {
+            if ($item.Existing) {
+                $save = Join-Path $backup $item.Relative
+                New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
+                Copy-Item -LiteralPath $item.Dest -Destination $save
+            }
         }
-    }
-    foreach ($item in $pending) {
-        New-Item -ItemType Directory -Path (Split-Path $item.Dest) -Force | Out-Null
-        Copy-Item -LiteralPath $item.Source -Destination $item.Dest -Force
-        if ((Get-FileHash $item.Dest -Algorithm SHA256).Hash -ne $item.Hash) { throw "Copy failed: $($item.Relative)" }
-    }
-    Write-Host "EVERLIFE_SYNC_OK: $($pending.Count) files copied. Existing files backed up to $backup" -ForegroundColor Green
-    if (-not $Build -and -not $RunTests) { return }
+        foreach ($item in $pending) {
+            New-Item -ItemType Directory -Path (Split-Path $item.Dest) -Force | Out-Null
+            Copy-Item -LiteralPath $item.Source -Destination $item.Dest -Force
+            if ((Get-FileHash $item.Dest -Algorithm SHA256).Hash -ne $item.Hash) { throw "Copy failed: $($item.Relative)" }
+        }
+        Write-Host "EVERLIFE_SYNC_OK: $($pending.Count) files copied. Existing files backed up to $backup" -ForegroundColor Green
+        if (-not $Build -and -not $RunTests) { return }
 
-    $logs = Join-Path $project "Builds\FoundationLogs"
-    New-Item -ItemType Directory -Path $logs -Force | Out-Null
-    $common = "-batchmode -nographics -buildTarget Android -projectPath `"$project`""
-    if ($RunTests) {
-        foreach ($platform in @("EditMode","PlayMode")) {
-            $log = Join-Path $logs "$platform-$id.log"
-            $xml = Join-Path $logs "$platform-$id.xml"
-            Write-Host "Unity Test Framework: $platform"
-            Invoke-Unity "$common -runTests -testPlatform $platform -testResults `"$xml`" -logFile `"$log`"" $log -resultPath $xml
-            if (-not (Test-Path $xml)) { throw "No test XML: $xml" }
-            [xml]$results = Get-Content $xml -Raw
-            $run = $results.'test-run'
-            if (-not $run -or [int]$run.total -lt 1 -or [int]$run.failed -ne 0 -or $run.result -ne "Passed") {
-                Show-EverLifeTestFailure -resultPath $xml -logPath $log
-                throw "Test results not passed: $xml"
+        $logs = Join-Path $project "Builds\FoundationLogs"
+        New-Item -ItemType Directory -Path $logs -Force | Out-Null
+        $common = "-batchmode -nographics -buildTarget Android -projectPath `"$project`""
+        if ($RunTests) {
+            foreach ($platform in @("EditMode","PlayMode")) {
+                $log = Join-Path $logs "$platform-$id.log"
+                $xml = Join-Path $logs "$platform-$id.xml"
+                Write-Host "Unity Test Framework: $platform"
+                Invoke-Unity "$common -runTests -testPlatform $platform -testResults `"$xml`" -logFile `"$log`"" $log -resultPath $xml
+                if (-not (Test-Path $xml)) { throw "No test XML: $xml" }
+                [xml]$results = Get-Content $xml -Raw -Encoding UTF8
+                $run = $results.'test-run'
+                if (-not $run -or [int]$run.total -lt 1 -or [int]$run.failed -ne 0 -or $run.result -ne "Passed") {
+                    Show-EverLifeTestFailure -resultPath $xml -logPath $log
+                    throw "Test results not passed: $xml"
+                }
+                Write-Host "$platform passed: $($run.passed) tests" -ForegroundColor Green
             }
-            Write-Host "$platform passed: $($run.passed) tests" -ForegroundColor Green
         }
+        if ($Build) {
+            $log = Join-Path $logs "Build-$id.log"
+            $env:EVERLIFE_BUILD_REVISION = $Revision
+            $env:EVERLIFE_AUTOMATION_BUILD = if ($Qualification) { "1" } else { "0" }
+            $env:EVERLIFE_RESIDENTIAL_BUILD = if ($Residential) { "1" } else { "0" }
+            Write-Host "Building EverLife APK. Please wait."
+            Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
+            if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
+                throw "Build success marker or APK missing. Log: $log"
+            }
+            $sha = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+            if (-not (Select-String -Path $log -SimpleMatch "sha256=$sha" -Quiet)) { throw "APK hash mismatch." }
+            if ($Residential -and $Qualification) {
+                Set-Content -LiteralPath $receipt -Value "$Revision $sha" -Encoding ASCII
+            }
+        }
+        if (-not $Build) { return }
     }
-    if ($Build) {
-        $log = Join-Path $logs "Build-$id.log"
-        $env:EVERLIFE_BUILD_REVISION = $Revision
-        $env:EVERLIFE_AUTOMATION_BUILD = if ($Qualification) { "1" } else { "0" }
-        $env:EVERLIFE_RESIDENTIAL_BUILD = if ($Residential) { "1" } else { "0" }
-        Write-Host "Building EverLife APK. Please wait."
-        Invoke-Unity "$common -quit -executeMethod EverLife.EditorTools.BuildFoundation.Build -logFile `"$log`"" $log
-        $apk = Join-Path $project $(if ($Residential) { "Builds\EverLife-0.0.8-Emotions.apk" } elseif ($Qualification) { "Builds\EverLife-0.0.2-Automation.apk" } else { "Builds\EverLife-0.0.1-Technical.apk" })
-        if (-not (Test-Path $apk) -or -not (Select-String -Path $log -Pattern "EVERLIFE_BUILD_OK" -Quiet)) {
-            throw "Build success marker or APK missing. Log: $log"
+    Write-Host "EVERLIFE_BUILD_OK: $apk"
+    Write-Host "SHA-256: $sha"
+    if ($Install) {
+        $adb = Join-Path (Split-Path $editor) "Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
+        if (-not (Test-Path $adb)) { throw "ADB not found." }
+        $devices = @(& $adb devices | Where-Object { $_ -match '^\S+\s+device\s*$' })
+        if ($Residential -and $Qualification) { Write-Host "If USB fails, reconnect and rerun with -ResumeInstall." }
+        if ($devices.Count -ne 1) { throw "Connect and unlock exactly one authorized Android device." }
+        $serial = ($devices[0] -split '\s+')[0]
+        & $adb -s $serial install --no-streaming -r $apk
+        if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
+        if ($Qualification) {
+            $profile = if ($Residential) { "household" } else { "technical" }
+            & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision --profile $profile
+            if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
+            return
         }
-        $sha = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-        if (-not (Select-String -Path $log -SimpleMatch "sha256=$sha" -Quiet)) { throw "APK hash mismatch." }
-        Write-Host "EVERLIFE_BUILD_OK: $apk"
-        Write-Host "SHA-256: $sha"
-        if ($Install) {
-            $adb = Join-Path (Split-Path $editor) "Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
-            if (-not (Test-Path $adb)) { throw "ADB not found." }
-            $devices = @(& $adb devices | Where-Object { $_ -match '^\S+\s+device\s*$' })
-            if ($devices.Count -ne 1) { throw "Connect and unlock exactly one authorized Android device." }
-            $serial = ($devices[0] -split '\s+')[0]
-            & $adb -s $serial install -r $apk
-            if ($LASTEXITCODE -ne 0) { throw "ADB install failed. APK retained at $apk." }
-            if ($Qualification) {
-                $profile = if ($Residential) { "emotions" } else { "technical" }
-                & $python.Source (Join-Path $root "tools\run_qualification.py") --adb $adb --revision $Revision --profile $profile
-                if ($LASTEXITCODE -ne 0) { throw "Qualification requires review. ZIP retained in Downloads." }
-                return
-            }
-            & $adb -s $serial shell monkey -p org.everlife.game -c android.intent.category.LAUNCHER 1
-            if ($LASTEXITCODE -ne 0) { throw "Launch request failed. APK installed; open EverLife manually." }
-            Write-Host "EVERLIFE_INSTALL_OK: launch requested on connected Android device" -ForegroundColor Green
-        }
+        & $adb -s $serial shell monkey -p org.everlife.game -c android.intent.category.LAUNCHER 1
+        if ($LASTEXITCODE -ne 0) { throw "Launch request failed. APK installed; open EverLife manually." }
+        Write-Host "EVERLIFE_INSTALL_OK: launch requested on connected Android device" -ForegroundColor Green
     }
 }
 finally {

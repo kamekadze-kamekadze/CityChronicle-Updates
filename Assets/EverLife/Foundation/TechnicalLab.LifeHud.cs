@@ -15,6 +15,7 @@ namespace EverLife.Foundation
         private bool toolsVisible;
         private int chosen;
         private float nextLifeHud;
+        private readonly Image[] portraits=new Image[2];
         private Text autonomyLabel, moodLabel;
         private Button moodButton, flirtButton;
         private static readonly string[] Moods={"Спокоен","Счастлив","Грустит","Злится","Напряжён","Смущён","Влюблён","Устал"};
@@ -24,7 +25,7 @@ namespace EverLife.Foundation
             "Пора в душ. При неприятном запахе общение помогает меньше.",
             "Срочно в туалет. При нуле снизится гигиена.",
             "Скучно. Отдых на диване поможет снять раздражение.",
-            "Одиноко. Позвони кому-нибудь с дивана." };
+            "Одиноко. Поговори с соседом или позвони с дивана." };
 
         private void ExplainMood()
         {
@@ -75,16 +76,24 @@ namespace EverLife.Foundation
             for(int i=0;i<6;i++)
             {
                 int k=i;
-                float x=.005f+i*.166f;
+                float x=.221f+i*.129f;
                 var tile=LifeButton(lifeTop,NeedNames[i],.177f+.137f*i,.10f,.131f,.80f,()=>OpenWheel(k),out gauges[i]);
                 tile.image.color=new Color(.86f,.91f,.92f);
                 gauges[i].color=Ink;
                 gauges[i].rectTransform.anchorMin=new Vector2(.02f,.16f);
                 var track=Rect("Шкала",tile.transform,Vector2.zero,new Vector2(1f,.14f));
                 levels[i]=track.gameObject.AddComponent<Image>(); levels[i].raycastTarget=false;
-                LifeButton(lifeBottom,"Очередь "+(i+1),x,.405f,.159f,.323f,()=>CancelOrder(k),out slots[i]);
+                LifeButton(lifeBottom,"Очередь "+(i+1),x,.405f,.123f,.323f,()=>CancelOrder(k),out slots[i]);
             }
-            feedback=Label(lifeBottom,new Vector2(.012f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
+            for (int i=0;i<2;i++)
+            {
+                int index=i;
+                portraits[i]=LifeButton(lifeBottom,Names[i],.005f+i*.108f,.405f,.102f,.323f,
+                    ()=>SwitchResident(index),out _).image;
+            }
+            LifeButton(lifeBottom,"Поговорить",.005f,.749f,.102f,.241f,()=>Invite(false),out _);
+            LifeButton(lifeBottom,"Подбодрить",.113f,.749f,.102f,.241f,()=>Invite(true),out _);
+            feedback=Label(lifeBottom,new Vector2(.222f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
             LifeButton(lifeBottom,"Автономия",.772f,.749f,.222f,.241f,CycleAutonomy,out autonomyLabel);
             clock=Label(lifeBottom,new Vector2(.008f,.025f),new Vector2(.155f,.36f),23,TextAnchor.MiddleCenter);
             for(int i=0;i<Rates.Length;i++)
@@ -124,9 +133,9 @@ namespace EverLife.Foundation
 
         private void SetLifeSpeed(int speed)
         {
-            life.SetSpeed(speed); RefreshLifeHud();
-            SetStatus(speed==0?"Пауза. Можно планировать действия.":life.EffectiveSpeed!=speed?
-                "Во сне время идёт в пять раз быстрее.":"Скорость ×"+speed);
+            home.SetSpeed(speed); RefreshLifeHud();
+            SetStatus(speed==0?"Пауза. Можно планировать действия.":home.Rate!=speed?
+                "Когда оба спят, время идёт в пять раз быстрее.":"Скорость ×"+speed);
         }
 
         private void ShowTools(bool visible)
@@ -136,7 +145,7 @@ namespace EverLife.Foundation
             status.transform.parent.gameObject.SetActive(visible);
             lifeTop.gameObject.SetActive(!visible); lifeBottom.gameObject.SetActive(!visible);
             CloseWheel();
-            if (visible) SetStatus("Тест временно заменит игру. По завершении житель вернётся.");
+            if (visible) SetStatus("Тест временно заменит игру. По завершении оба жителя вернутся.");
             else RefreshLifeHud();
         }
 
@@ -167,6 +176,7 @@ namespace EverLife.Foundation
         {
             nextLifeHud=Time.unscaledTime+.2f;
             if ((toolsVisible && !measuringResident) || clock==null) return;
+            for(int i=0;i<portraits.Length;i++) portraits[i].color=home.Selected==i ? Jade : Ink;
             autonomyLabel.text=life.MinutesOnHold>0
                 ? $"Авто через {life.MinutesOnHold} мин · {AutonomyNames[(int)life.Autonomy]}"
                 : "Автономия · "+AutonomyNames[(int)life.Autonomy];
@@ -177,7 +187,7 @@ namespace EverLife.Foundation
             clock.text=$"День {m/1440+1}   {m/60%24:00}:{m%60:00}";
             if (measuringResident && report!=null && life.Count>0)
                 status.text=$"Тест {report.mode} · {capture.Seconds:F0} / {duration} с    {Verb[(int)life.Job(0)]}    Выполнено {completedJobs}    {clock.text}";
-            for(int i=0;i<rates.Length;i++) rates[i].color=life.EffectiveSpeed==Rates[i]?Jade:Ink;
+            for(int i=0;i<rates.Length;i++) rates[i].color=home.Rate==Rates[i]?Jade:Ink;
             for(int i=0;i<6;i++)
             {
                 float v=(float)life.Need(i);
@@ -185,11 +195,20 @@ namespace EverLife.Foundation
                 levels[i].rectTransform.anchorMax=new Vector2(v*.01f,.14f);
                 levels[i].color=v<20f?new Color(.83f,.21f,.12f):v<40f?new Color(.94f,.57f,.11f):Jade;
                 var slot=slots[i].transform.parent.gameObject;
+                if (i==0 && home.Talking)
+                {
+                    slot.SetActive(true);
+                    slot.GetComponent<Image>().color=Jade;
+                    slots[i].text=(home.Encouraging ? "Поддержка " : "Разговор ")+
+                        (home.TalkMinutes==0 ? "→" : (int)(home.TalkMinutes*100/Household.TalkDuration)+"%")+" ×";
+                    continue;
+                }
                 slot.SetActive(i<life.Count);
                 if (i>=life.Count) continue;
                 int job=(int)life.Job(i);
                 slot.GetComponent<Image>().color=i==0?Jade:Ink;
                 string prefix=i==0?(life.Using?((int)(life.Elapsed*100/LifeSession.Durations[job]))+"% ":life.Speed==0?"II ":"→ "):(i+1)+". ";
+                if (i==0 && home.Waiting(home.Selected)) prefix="Жду · ";
                 if (life.IsAutomatic) slot.GetComponent<Image>().color=new Color(.18f,.33f,.57f);
                 slots[i].text=(life.IsAutomatic?"Авто ":"")+prefix+Verb[job]+"  ×";
             }

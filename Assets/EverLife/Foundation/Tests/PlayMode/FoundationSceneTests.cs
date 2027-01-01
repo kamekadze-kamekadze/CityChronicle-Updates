@@ -120,6 +120,45 @@ namespace EverLife.Foundation.Tests
         }
 
         [UnityTest]
+        public IEnumerator SwitchCancelAndPassFridgeToOtherResident()
+        {
+            yield return SceneManager.LoadSceneAsync("ResidentialLot", LoadSceneMode.Single);
+            yield return null;
+            var lab=GameObject.Find("EverLife Technical Lab");
+            var first=GameObject.Find("Resident").transform;
+            var second=GameObject.Find("Resident 2").transform;
+            SendInt(lab,"SetLifeSpeed",0);
+            SendInt(lab,"SwitchResident",1);
+            Assert.IsTrue(second.Find("Active resident marker").gameObject.activeSelf);
+            Assert.IsFalse(first.Find("Active resident marker").gameObject.activeSelf);
+            lab.SendMessage("Invite",true);
+            Assert.IsNotNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"SwitchResident",0);
+            SendInt(lab,"CancelOrder",0);
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"QueueFixture",0);
+            SendInt(lab,"SwitchResident",1);
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"QueueFixture",0);
+            var position=second.position;
+            SendInt(lab,"SetLifeSpeed",1);
+            float until=Time.realtimeSinceStartup+.3f;
+            do { yield return null; } while(Time.realtimeSinceStartup<until);
+            Assert.Less(Vector3.Distance(position,second.position),.001f);
+            SendInt(lab,"SwitchResident",0);
+            SendInt(lab,"CancelOrder",0);
+            SendInt(lab,"SwitchResident",1);
+            Assert.IsNotNull(GameObject.Find("Очередь 1"));
+            SendInt(lab,"SetLifeSpeed",5);
+            until=Time.realtimeSinceStartup+15f;
+            while(GameObject.Find("Очередь 1")!=null && Time.realtimeSinceStartup<until)
+                yield return null;
+            Assert.IsNull(GameObject.Find("Очередь 1"));
+            Assert.Less(Vector2.Distance(new Vector2(second.position.x,second.position.z),
+                new Vector2(-.75f,.5f)),.001f);
+        }
+
+        [UnityTest]
         public IEnumerator TechnicalLabBootsWithCameraAndControls()
         {
             // Read-only scene smoke test; do not exercise save writes here.

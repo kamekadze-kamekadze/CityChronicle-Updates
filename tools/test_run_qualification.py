@@ -194,6 +194,31 @@ class QualificationTests(unittest.TestCase):
                 self.assertEqual(result(), "review_required")
                 r[field] = original
 
+    def test_household_requires_both_people_handoff_talk_and_shared_clock(self):
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["configuration"].update(workload="residential-v7-household", materialBatches=59, geometryTriangles=8726)
+        r.update(appVersion="0.0.9", residentDistance=48.0, residentArrivals=9, lifeActions=11,
+                 lifeMask=63, lifeMinutes=450.0, autoCompleted=11, autoImproved=63, routeFailures=0,
+                 moodMask=49, lowestHealth=99.3, finalHealth=100, odorCleared=True,
+                 secondDistance=22.0, secondArrivals=3, secondCompleted=2, secondImproved=1,
+                 reservationWaits=1, handoffs=1, memberSwitches=2, conversations=1, clockDrift=0)
+        def result():
+            return check_suite(self.marker, [r], self.session, self.rev, "household")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("secondDistance", 0), ("secondArrivals", 1), ("secondCompleted", 0),
+                             ("secondImproved", 2), ("reservationWaits", 0), ("handoffs", 0), ("handoffs", 2),
+                             ("memberSwitches", 1), ("conversations", 0), ("clockDrift", .01), ("clockDrift", None),
+                             ("moodMask", None), ("moodMask", 48), ("moodMask", 7), ("moodMask", 511),
+                             ("lowestHealth", 100), ("lowestHealth", None), ("finalHealth", 99),
+                             ("finalHealth", float("nan")), ("odorCleared", False), ("odorCleared", None),
+                             ("autoImproved", 61), ("routeFailures", 1), ("appVersion", "0.0.7")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

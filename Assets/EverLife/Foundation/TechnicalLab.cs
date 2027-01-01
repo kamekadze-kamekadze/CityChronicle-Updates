@@ -61,7 +61,9 @@ namespace EverLife.Foundation
             public FrameSummary summary;
             public float residentDistance;
             public int residentArrivals, lifeActions, lifeMask;
-            public double lifeMinutes;
+            public double lifeMinutes, clockDrift;
+            public float secondDistance;
+            public int secondArrivals, secondCompleted, secondImproved, reservationWaits, handoffs, conversations, memberSwitches;
             public int autoCompleted, autoImproved, routeFailures, moodMask;
             public double lowestHealth, finalHealth;
             public bool odorCleared;

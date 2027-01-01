@@ -115,11 +115,27 @@ namespace EverLife.Foundation
         public void Clear() { jobs.Clear(); Elapsed = 0; IsAutomatic = Using = false; }
         public void Arrive() { if (Count > 0) Using = true; }
 
+        internal void PrepareConversation()
+        {
+            if (IsAutomatic) DropHead();
+            napUntil=0;
+        }
+        internal void ReceiveConversation(bool encouraged)
+        {
+            values[5]=Math.Min(100,values[5]+12*SocialFactor);
+            if (encouraged)
+            {
+                values[4]=Math.Min(100,values[4]+10);
+                joyUntil=Minutes+45;
+            }
+            UpdateMood();
+        }
+
         // Clock runs during travel. Only time spent at a fixture restores its need.
-        public bool Advance(double realSeconds, bool walking=false)
+        public bool Advance(double realSeconds, bool walking=false,int? sharedRate=null)
         {
             if (realSeconds <= 0 || double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || Speed == 0) return false;
-            double delta = realSeconds * EffectiveSpeed;
+            double delta = realSeconds * (sharedRate ?? EffectiveSpeed);
             Minutes += delta;
             for (int i=0; i<6; i++)
                 values[i] = Math.Max(0, values[i] - delta * LossPerHour[i] / 60d);

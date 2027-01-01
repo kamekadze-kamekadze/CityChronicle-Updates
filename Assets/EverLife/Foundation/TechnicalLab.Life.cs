@@ -6,14 +6,17 @@ namespace EverLife.Foundation
 {
     public sealed partial class TechnicalLab
     {
-        private LifeSession life = new LifeSession(), playerLife;
+        private Household home=new Household(), savedHome;
+        private LifeSession life => home.Current;
+        private static readonly string[] Names={"Алекс","Саша"};
+        private static readonly Vector2[] Meeting={new Vector2(1f,.75f),new Vector2(2f,.75f)};
+        private int secondCompleted, secondImproved, memberSwitches;
+        private double clockDrift;
         private LifeStore lifeStore;
-        private bool jobWalking, lifeReady, saveBlocked, lifeDirty;
+        private bool lifeReady, saveBlocked, lifeDirty;
         private float nextLifeSave;
-        private bool resumeWalk;
-        private Vector2 walkGoal;
         private int actionMask, completedJobs, autoCompleted, autoImproved, routeFailures;
-        private double jobStartNeed, lowestHealth;
+        private double lowestHealth;
         private int moodMask;
         private bool odorObserved, odorCleared;
         private static readonly string[] NeedNames = { "Сытость","Энергия","Гигиена","Туалет","Досуг","Общение" };
@@ -22,6 +25,9 @@ namespace EverLife.Foundation
         private static readonly Vector2[] Approach = {
             new Vector2(-.75f,.5f), new Vector2(1.5f,3.25f), new Vector2(-.75f,3.25f),
             new Vector2(-.25f,3.5f), new Vector2(2.75f,-1.25f), new Vector2(2.75f,-1.25f) };
+        private static readonly Vector2[] StepAside = {
+            new Vector2(-.75f,1.25f),new Vector2(1.5f,2.5f),new Vector2(-.75f,2.5f),
+            new Vector2(-.25f,2.75f),new Vector2(2.75f,-2f),new Vector2(2.75f,-2f) };
         private static readonly Bounds[] Fixture = {
             new Bounds(new Vector3(-1.62f,1.31f,.55f),new Vector3(.80f,1.8f,.86f)),
             new Bounds(new Vector3(3,.90f,3.66f),new Vector3(1.9f,1.15f,2.1f)),
@@ -52,27 +58,38 @@ namespace EverLife.Foundation
             if (saveBlocked) { if(manual) SetStatus("Запись отключена из-за повреждения слота."); return; }
             nextLifeSave=Time.unscaledTime+45f;
             if (!manual && !lifeDirty) return;
-            if (!lifeStore.Save(life.Snapshot(residentPosition),out string error))
+            if (!lifeStore.SaveFamily(home.Snapshot(actors[0].residentPosition,actors[1].residentPosition),out string error))
             { SetStatus("Не удалось сохранить. " + error); return; }
             lifeDirty=false;
-            if (manual) SetStatus("Сохранены время, потребности и позиция.");
+            if (manual) SetStatus("Сохранены оба жителя и общее время.");
         }
         private void LoadLife()
         {
             if (!lifeReady || lifeStore==null || measuringResident) return;
-            if (!lifeStore.Load(out LifeSnapshot data,out bool recovered))
+            if (!lifeStore.LoadFamily(out HouseholdSnapshot data,out bool recovered))
             {
                 saveBlocked=lifeStore.Exists;
                 SetStatus(saveBlocked ? "Слот повреждён. Запись отключена для защиты данных." : "Ещё нет сохранения.");
                 return;
             }
             saveBlocked=false;
-            StopOrders();
-            life=LifeSession.Restore(data);
-            bool relocated=!navigation.IsWalkable(data.Position);
-            residentPosition=relocated ? Spawn : data.Position;
-            PositionResident(); SetResidentSelected(true);
-            SetInterior(InHouse(residentPosition));
+            home=Household.Restore(data);
+            bool relocated=false;
+            for (int i=0;i<actors.Length;i++)
+            {
+                var a=actors[i];
+                a.Stop();
+                var p=data.members[i].Position;
+                if (!navigation.IsWalkable(p) || (i==1 && (actors[0].residentPosition-p).sqrMagnitude<.25f))
+                {
+                    p=i==0 || (actors[0].residentPosition-Spawn).sqrMagnitude>=.25f ? Spawn : Household.SecondSpawn;
+                    relocated=true;
+                }
+                a.residentPosition=p;
+                ClearPose(a);
+            }
+            SetResidentSelected(true);
+            SetInterior(InHouse(active.residentPosition));
             lifeDirty=false;
             RefreshLifeHud();
             SetStatus(relocated ? "Загрузка у входа — старая клетка занята." :
@@ -80,8 +97,7 @@ namespace EverLife.Foundation
         }
         private void ResetJobMotion()
         {
-            jobWalking=false; residentRoute.Clear(); routeIndex=0;
-            ClearPose();
+            home.Release(home.Selected); active.Stop(); ClearPose(active);
         }
 
         private bool PlayerWalk(Vector2 destination)
@@ -89,22 +105,59 @@ namespace EverLife.Foundation
             if (life.Count!=0 && !life.IsAutomatic)
             { SetStatus("Для свободной ходьбы отмени действия в очереди."); return false; }
             // Validate first. An unreachable tap must not interrupt a valid action.
-            if (!MoveResidentTo(destination))
+            if (!navigation.TryRoute(active.residentPosition,destination,routeScratch))
             { SetStatus("Место недоступно. Выбери свободный участок."); return false; }
-            jobWalking=false;
+            CancelConversation();
+            ResetJobMotion();
+            active.residentRoute.AddRange(routeScratch);
             life.ManualWalk();
-            ClearPose();
             lifeDirty=true; RefreshLifeHud();
             return true;
         }
 
-        private void StopOrders()
+        private void CancelConversation()
         {
-            life.Clear(); ResetJobMotion();
+            if (!home.Talking) return;
+            home.CancelTalk();
+            foreach (var a in actors) { a.Stop(); ClearPose(a); }
         }
+
+        private void Invite(bool cheer)
+        {
+            if (measuringResident || home.Talking) return;
+            if (!StartConversation(cheer))
+            { SetStatus("Для встречи оба должны закончить ручные действия и ходьбу."); return; }
+            SetInterior(true);
+            SetStatus(Names[home.Speaker]+" и "+Names[1-home.Speaker]+" встретятся в доме. Нажми на разговор для отмены.");
+            RefreshLifeHud();
+        }
+
+        private bool StartConversation(bool cheer)
+        {
+            for (int i=0;i<actors.Length;i++)
+            {
+                var a=actors[i];
+                if ((a.Moving && !a.jobWalking) || !navigation.TryRoute(a.residentPosition,Meeting[i],routeScratch))
+                    return false;
+            }
+            if (!home.BeginTalk(cheer)) return false;
+            for (int i=0;i<actors.Length;i++)
+            {
+                var a=actors[i];
+                a.Stop(); ClearPose(a);
+                Route(a,Meeting[i]);
+            }
+            return true;
+        }
+
         private void CancelOrder(int index)
         {
-            if (index<0 || index>=life.Count || measuringResident) return;
+            if (measuringResident) return;
+            if (home.Talking && index==0)
+            {
+                CancelConversation(); SetStatus("Встреча отменена для обоих."); RefreshLifeHud(); return;
+            }
+            if (index<0 || index>=life.Count) return;
             if (index==0) ResetJobMotion();
             life.Cancel(index); lifeDirty=true;
             SetStatus(index==0 && life.Autonomy!=AutonomyLevel.Off
@@ -114,7 +167,8 @@ namespace EverLife.Foundation
         private void Order(HomeAction action)
         {
             if (measuringResident) return;
-            bool interrupt=life.IsAutomatic;
+            CancelConversation();
+            bool interrupt=life.IsAutomatic || (life.Count==0 && active.Moving);
             if (!life.Add(action)) { SetStatus("В очереди уже шесть действий."); return; }
             if (interrupt) ResetJobMotion();
             SetResidentSelected(true);
@@ -132,64 +186,72 @@ namespace EverLife.Foundation
             if(choice<0) return false;
             OpenWheel(choice); return true;
         }
-        private void ClearPose()
+        private void ClearPose(Actor a)
         {
-            if (hips==null) return;
-            leftArm.localRotation=rightArm.localRotation=Quaternion.identity;
-            leftLeg.localRotation=rightLeg.localRotation=Quaternion.identity;
-            hips.localRotation=Quaternion.identity; hips.localPosition=Vector3.zero;
-            PositionResident();
+            if (a.hips==null) return;
+            a.leftArm.localRotation=a.rightArm.localRotation=Quaternion.identity;
+            a.leftLeg.localRotation=a.rightLeg.localRotation=Quaternion.identity;
+            a.hips.localRotation=Quaternion.identity; a.hips.localPosition=Vector3.zero;
+            PositionResident(a);
         }
-        private void PoseFor(int i)
+        private void PoseFor(Actor a,int i)
         {
-            Vector3 look=Fixture[Math.Min(i,4)].center-resident.position; look.y=0f;
-            if (look.sqrMagnitude>.001f) resident.rotation=Quaternion.LookRotation(look);
+            Vector3 look=Fixture[Math.Min(i,4)].center-a.resident.position; look.y=0f;
+            if (look.sqrMagnitude>.001f) a.resident.rotation=Quaternion.LookRotation(look);
             if (i==1)
             {
                 // Visual pose only; the validated approach cell remains the navigation position.
-                resident.position=new Vector3(3f,1.37f,2.74f);
-                resident.rotation=Quaternion.identity;
-                hips.localRotation=Quaternion.Euler(-90f,180f,0f);
-                hips.localPosition=Vector3.zero;
+                a.resident.position=new Vector3(3f,1.37f,2.74f);
+                a.resident.rotation=Quaternion.identity;
+                a.hips.localRotation=Quaternion.Euler(-90f,180f,0f);
+                a.hips.localPosition=Vector3.zero;
             }
             else if (i==4 || i==5)
             {
-                resident.position=new Vector3(4.1f,.15f,-1.5f);
-                resident.rotation=Quaternion.identity;
-                leftLeg.localRotation=rightLeg.localRotation=Quaternion.Euler(-80f,0,0);
-                if(i==5) leftArm.localRotation=Quaternion.Euler(-140f,0,0);
+                a.resident.position=new Vector3(4.1f,.15f,-1.5f);
+                a.resident.rotation=Quaternion.identity;
+                a.leftLeg.localRotation=a.rightLeg.localRotation=Quaternion.Euler(-80f,0,0);
+                if(i==5) a.leftArm.localRotation=Quaternion.Euler(-140f,0,0);
             }
             else if(i==3)
             {
-                resident.position=new Vector3(-.4f,.12f,4.22f);
-                resident.rotation=Quaternion.Euler(0,180f,0);
-                leftLeg.localRotation=rightLeg.localRotation=Quaternion.Euler(-80f,0,0);
+                a.resident.position=new Vector3(-.4f,.12f,4.22f);
+                a.resident.rotation=Quaternion.Euler(0,180f,0);
+                a.leftLeg.localRotation=a.rightLeg.localRotation=Quaternion.Euler(-80f,0,0);
             }
             else if (i==2)
             {
-                resident.position=new Vector3(-1.47f,.67f,4.05f);
-                resident.rotation=Quaternion.Euler(0,180f,0);
-                leftArm.localRotation=rightArm.localRotation=Quaternion.Euler(-145f+Mathf.Sin(stride*2f)*15f,0,0);
+                a.resident.position=new Vector3(-1.47f,.67f,4.05f);
+                a.resident.rotation=Quaternion.Euler(0,180f,0);
+                a.leftArm.localRotation=a.rightArm.localRotation=Quaternion.Euler(-145f+Mathf.Sin(a.stride*2f)*15f,0,0);
             }
             else if (i==0)
-                rightArm.localRotation=Quaternion.Euler(-95f+Mathf.Sin(stride*3f)*17f,0,0);
+                a.rightArm.localRotation=Quaternion.Euler(-95f+Mathf.Sin(a.stride*3f)*17f,0,0);
         }
 
         private void BeginLifeTrial()
         {
-            playerLife=life;
+            savedHome=home;
             metadata.transform.parent.gameObject.SetActive(false);
             lifeTop.gameObject.SetActive(true);
-            // Stress a temporary resident. Never prescribe an action or change the player's needs.
-            life=LifeSession.Restore(new LifeSnapshot {
-                schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
-                needs=new double[] {5,48,9,13,18,22}, x=Spawn.x, z=Spawn.y });
-            life.SetSpeed(5);
+            // Isolated household. Both will choose the fridge after meeting.
+            home=Household.Restore(new HouseholdSnapshot { schema=4, members=new[] {
+                new LifeSnapshot { schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
+                    needs=new double[] {5,48,9,13,18,22}, x=Spawn.x, z=Spawn.y },
+                new LifeSnapshot { schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
+                    needs=new double[] {4,96,98,95,96,75}, x=Household.SecondSpawn.x, z=Household.SecondSpawn.y }
+            } });
+            home.SetSpeed(5);
             moodMask=1<<(int)life.Mood; lowestHealth=life.Health;
             odorObserved=life.Odor; odorCleared=false;
-            jobWalking=false; actionMask=completedJobs=autoCompleted=autoImproved=routeFailures=0;
-            ClearPose();
+            actionMask=completedJobs=autoCompleted=autoImproved=routeFailures=0;
+            secondCompleted=secondImproved=memberSwitches=0; clockDrift=0;
+            foreach (var a in actors) ClearPose(a);
+            SelectMember(1);
+            if (!StartConversation(true)) routeFailures++;
+            SelectMember(0);
         }
+
         private void FinishLifeTrial()
         {
             metadata.transform.parent.gameObject.SetActive(toolsVisible);
@@ -197,81 +259,118 @@ namespace EverLife.Foundation
             report.lifeActions=completedJobs; report.lifeMask=actionMask;
             report.autoCompleted=autoCompleted; report.autoImproved=autoImproved;
             report.routeFailures=routeFailures;
-            report.moodMask=moodMask; report.lowestHealth=lowestHealth; report.finalHealth=life.Health;
+            report.moodMask=moodMask; report.lowestHealth=lowestHealth; report.finalHealth=home[0].Health;
             report.odorCleared=odorCleared;
-            report.lifeMinutes=life.Minutes-480d;
-            life=playerLife; playerLife=null; jobWalking=false;
-            ClearPose();
-            if (life.Using) PoseFor(LifeSession.NeedFor(life.Job(0)));
-            RefreshLifeHud();
+            report.lifeMinutes=home[0].Minutes-480d;
+            report.secondDistance=actors[1].distance; report.secondArrivals=actors[1].arrivals;
+            report.secondCompleted=secondCompleted; report.secondImproved=secondImproved;
+            report.reservationWaits=home.Waits; report.handoffs=home.Handoffs;
+            report.conversations=home.Conversations; report.memberSwitches=memberSwitches;
+            report.clockDrift=clockDrift;
+            home=savedHome; savedHome=null;
         }
+
+        private void TickPerson(int index,float seconds,int rate,bool plan)
+        {
+            Actor a=actors[index];
+            LifeSession person=home[index];
+            bool visible=!measuringResident && !toolsVisible && home.Selected==index;
+            if (!home.Talking && plan && !a.Moving && person.TryPlan() && visible)
+            {
+                int need=(int)person.Job(0);
+                SetStatus($"{Names[index]} · {Verb[need]} · {NeedNames[need]} {person.Need(need):F0}%.");
+                RefreshLifeHud();
+            }
+            if (person.Count>0 && !person.Using && !a.jobWalking && home.Reserve(index))
+            {
+                int k=LifeSession.NeedFor(person.Job(0));
+                if (Route(a,Approach[k]))
+                {
+                    a.jobWalking=true;
+                    var other=actors[1-index];
+                    if (!other.Moving && !home[1-index].Using && !home[1-index].Napping &&
+                        (other.residentPosition-Approach[k]).sqrMagnitude<.25f)
+                        Route(other,StepAside[k]);
+                }
+                else
+                {
+                    routeFailures++; home.Release(index); person.RouteFailed();
+                    if (visible) SetStatus("Нет пути к предмету. Повтор через 30 игровых минут.");
+                }
+            }
+            for (int s=0;s<rate;s++) TickResident(a,person,seconds);
+            if (a.jobWalking && !a.Moving)
+            {
+                a.jobWalking=false;
+                int k=LifeSession.NeedFor(person.Job(0));
+                if ((a.residentPosition-Approach[k]).sqrMagnitude<.00001f)
+                {
+                    person.Arrive(); a.jobStartNeed=person.Need(k);
+                    int job=(int)person.Job(0);
+                    if (visible) SetStatus(Names[index]+" · "+Verb[job]+" · "+LifeSession.Durations[job]+" мин.");
+                }
+                else { routeFailures++; home.Release(index); person.RouteFailed(); }
+            }
+            int verb=person.Using ? (int)person.Job(0) : -1;
+            int current=verb<0 ? -1 : LifeSession.NeedFor((HomeAction)verb);
+            if (current>=0) PoseFor(a,current);
+            bool automatic=person.IsAutomatic;
+            var before=person.Mood;
+            bool finished=person.Advance(seconds,a.Moving || home.Talking,rate);
+            if (measuringResident && index==0)
+            {
+                moodMask|=1<<(int)person.Mood;
+                lowestHealth=Math.Min(lowestHealth,person.Health);
+                odorObserved|=person.Odor;
+                if (odorObserved && !person.Odor) odorCleared=true;
+            }
+            if (finished)
+            {
+                home.Release(index);
+                bool improved=person.Need(current)>a.jobStartNeed;
+                if (measuringResident && index==0)
+                {
+                    completedJobs++;
+                    if(automatic) autoCompleted++;
+                    if(improved) actionMask|=1<<current;
+                    if(improved && automatic) autoImproved|=1<<current;
+                }
+                else if (measuringResident && automatic)
+                {
+                    secondCompleted++;
+                    if(improved) secondImproved|=1<<current;
+                }
+                else if (visible) SetStatus(Names[index]+" · Готово — "+Verb[verb]+".");
+                ClearPose(a);
+            }
+            if (visible && before!=person.Mood && person.Mood!=Emotion.Calm) ExplainMood();
+        }
+
         private void TickLife(float dt,bool locked)
         {
             if (!lifeReady || (locked && !measuringResident)) return;
-            if(life.Speed!=0)
+            int rate=home.Rate;
+            if (rate>0)
             {
-                bool canPlan=measuringResident || (!toolsVisible && !wheel.gameObject.activeSelf);
-                bool planned=canPlan && routeIndex>=residentRoute.Count && life.TryPlan();
-                if (planned && !measuringResident)
-                {
-                    int need=(int)life.Job(0);
-                    SetStatus($"Житель выбрал «{Verb[need]}» — {NeedNames[need]} {life.Need(need):F0}%.");
-                    RefreshLifeHud();
-                }
-                if(life.Count>0 && !life.Using && !jobWalking)
-                {
-                    int k=LifeSession.NeedFor(life.Job(0));
-                    if (MoveResidentTo(Approach[k])) jobWalking=true;
-                    else { routeFailures++; life.RouteFailed(); SetStatus("Нет пути к предмету. Повтор через 30 игровых минут."); }
-                }
                 float seconds=Mathf.Min(dt,.25f);
-                int speed=life.EffectiveSpeed;
-                for(int s=0;s<speed;s++) TickResident(seconds);
-                if(jobWalking && routeIndex>=residentRoute.Count)
+                bool plan=measuringResident || (!toolsVisible && !wheel.gameObject.activeSelf);
+                for (int i=0;i<actors.Length;i++) TickPerson(i,seconds,rate,plan);
+                if (home.Talking && !actors[0].Moving && !actors[1].Moving)
                 {
-                    jobWalking=false;
-                    int k=LifeSession.NeedFor(life.Job(0));
-                    if ((residentPosition-Approach[k]).sqrMagnitude<.00001f)
+                    for (int i=0;i<actors.Length;i++)
                     {
-                        life.Arrive(); jobStartNeed=life.Need(k);
-                        int job=(int)life.Job(0);
-                        if (!measuringResident) SetStatus((life.IsAutomatic ? "Авто · "+NeedNames[k]+" "+jobStartNeed.ToString("F0")+"% · " : "")+Verb[job]+" · "+LifeSession.Durations[job]+" мин.");
+                        Actor a=actors[i];
+                        a.resident.rotation=Quaternion.LookRotation(i==0 ? Vector3.right : Vector3.left);
+                        a.rightArm.localRotation=Quaternion.Euler(-60f+22f*Mathf.Sin(a.stride*2f+i*3f),0,0);
                     }
-                    else { routeFailures++; life.RouteFailed(); SetStatus("Подход к предмету прерван."); }
-                }
-                int verb=life.Using ? (int)life.Job(0) : -1;
-                int current=life.Using ? LifeSession.NeedFor(life.Job(0)) : -1;
-                if(current>=0) PoseFor(current);
-                bool automatic=life.IsAutomatic;
-                var before=life.Mood;
-                bool finished=life.Advance(seconds,routeIndex<residentRoute.Count);
-                if (measuringResident)
-                {
-                    moodMask|=1<<(int)life.Mood;
-                    lowestHealth=Math.Min(lowestHealth,life.Health);
-                    odorObserved|=life.Odor;
-                    if (odorObserved && !life.Odor) odorCleared=true;
-                }
-                if (finished)
-                {
-                    if (measuringResident)
+                    if (home.AdvanceTalk(seconds*rate,true))
                     {
-                        completedJobs++;
-                        if(automatic) autoCompleted++;
-                        if(life.Need(current)>jobStartNeed)
-                        {
-                            actionMask|=1<<current;
-                            if(automatic) autoImproved|=1<<current;
-                        }
+                        foreach (var a in actors) ClearPose(a);
+                        if (!measuringResident) SetStatus("Общение выросло у обоих жителей.");
                     }
-                    else SetStatus("Готово — "+Verb[verb]+".");
-                    ClearPose();
                 }
-                if (!measuringResident)
-                {
-                    lifeDirty=true;
-                    if (before!=life.Mood && !toolsVisible && life.Mood!=Emotion.Calm) ExplainMood();
-                }
+                if (measuringResident) clockDrift=Math.Max(clockDrift,Math.Abs(home[0].Minutes-home[1].Minutes));
+                else lifeDirty=true;
             }
             if (!measuringResident && lifeStore!=null && !saveBlocked && Time.unscaledTime>=nextLifeSave) SaveLife(false);
             if (Time.unscaledTime>=nextLifeHud) RefreshLifeHud();
