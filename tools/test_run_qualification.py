@@ -174,6 +174,26 @@ class QualificationTests(unittest.TestCase):
         r["configuration"]["workload"] = "residential-v4-life"
         self.assertEqual(result(), "review_required")
 
+    def test_emotions_requires_changes_recovery_and_current_version(self):
+        self.marker["runIds"] = ["0"]
+        r = self.runs[0]
+        r["configuration"].update(workload="residential-v6-emotions", materialBatches=44, geometryTriangles=8726)
+        r.update(appVersion="0.0.8", residentDistance=48.0, residentArrivals=9, lifeActions=11,
+                 lifeMask=63, lifeMinutes=450.0, autoCompleted=11, autoImproved=63, routeFailures=0,
+                 moodMask=49, lowestHealth=99.3, finalHealth=100, odorCleared=True)
+        def result():
+            return check_suite(self.marker, [r], self.session, self.rev, "emotions")["result"]
+        self.assertEqual(result(), "automated_checks_passed")
+        for field, value in [("moodMask", None), ("moodMask", 48), ("moodMask", 7), ("moodMask", 511),
+                             ("lowestHealth", 100), ("lowestHealth", None), ("finalHealth", 99),
+                             ("finalHealth", float("nan")), ("odorCleared", False), ("odorCleared", None),
+                             ("autoImproved", 61), ("routeFailures", 1), ("appVersion", "0.0.7")]:
+            with self.subTest(field=field, value=value):
+                original = r[field]
+                r[field] = value
+                self.assertEqual(result(), "review_required")
+                r[field] = original
+
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"
         self.runs.pop()

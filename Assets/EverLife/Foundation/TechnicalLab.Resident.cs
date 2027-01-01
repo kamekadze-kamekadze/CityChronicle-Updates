@@ -164,7 +164,7 @@ namespace EverLife.Foundation
             {
                 Vector2 target=residentRoute[routeIndex];
                 Vector2 before=residentPosition;
-                residentPosition=Vector2.MoveTowards(before,target,1.7f*dt);
+                residentPosition=Vector2.MoveTowards(before,target,1.7f*life.WalkFactor*dt);
                 Vector2 moved=residentPosition-before;
                 if(moved.sqrMagnitude>.00000001f)
                 {
@@ -179,7 +179,21 @@ namespace EverLife.Foundation
                 }
                 PositionResident();
             }
-            stride+=dt*(moving?9f:2f);
+            stride+=dt*(moving?9f*life.WalkFactor:2f);
+            if(!life.Using)
+            {
+                float lean=life.Mood==Emotion.Tired ? 9f :
+                    life.Mood==Emotion.Sad || life.Mood==Emotion.Embarrassed ? 5f : 0f;
+                hips.localRotation=Quaternion.Euler(lean,0f,0f);
+                if(life.Napping)
+                {
+                    hips.localPosition=new Vector3(0f,.16f,-.68f);
+                    hips.localRotation=Quaternion.Euler(85f,0f,0f);
+                    leftLeg.localRotation=rightLeg.localRotation=Quaternion.identity;
+                    leftArm.localRotation=rightArm.localRotation=Quaternion.Euler(12f,0,0);
+                    return;
+                }
+            }
             float swing=moving?Mathf.Sin(stride)*27f:0f;
             leftLeg.localRotation=Quaternion.Euler(swing,0,0);
             rightLeg.localRotation=Quaternion.Euler(-swing,0,0);

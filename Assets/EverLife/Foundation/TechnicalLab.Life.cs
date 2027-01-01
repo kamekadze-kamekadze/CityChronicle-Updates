@@ -13,9 +13,11 @@ namespace EverLife.Foundation
         private bool resumeWalk;
         private Vector2 walkGoal;
         private int actionMask, completedJobs, autoCompleted, autoImproved, routeFailures;
-        private double jobStartNeed;
+        private double jobStartNeed, lowestHealth;
+        private int moodMask;
+        private bool odorObserved, odorCleared;
         private static readonly string[] NeedNames = { "Сытость","Энергия","Гигиена","Туалет","Досуг","Общение" };
-        private static readonly string[] Verb = { "Поесть","Поспать","Принять душ","В туалет","Отдохнуть","Позвонить" };
+        private static readonly string[] Verb = { "Поесть","Поспать","Принять душ","В туалет","Отдохнуть","Позвонить","Флирт" };
         private static readonly string[] Item = { "Холодильник","Кровать","Душ","Унитаз","Диван","Диван" };
         private static readonly Vector2[] Approach = {
             new Vector2(-.75f,.5f), new Vector2(1.5f,3.25f), new Vector2(-.75f,3.25f),
@@ -183,6 +185,8 @@ namespace EverLife.Foundation
                 schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
                 needs=new double[] {5,48,9,13,18,22}, x=Spawn.x, z=Spawn.y });
             life.SetSpeed(5);
+            moodMask=1<<(int)life.Mood; lowestHealth=life.Health;
+            odorObserved=life.Odor; odorCleared=false;
             jobWalking=false; actionMask=completedJobs=autoCompleted=autoImproved=routeFailures=0;
             ClearPose();
         }
@@ -193,10 +197,12 @@ namespace EverLife.Foundation
             report.lifeActions=completedJobs; report.lifeMask=actionMask;
             report.autoCompleted=autoCompleted; report.autoImproved=autoImproved;
             report.routeFailures=routeFailures;
+            report.moodMask=moodMask; report.lowestHealth=lowestHealth; report.finalHealth=life.Health;
+            report.odorCleared=odorCleared;
             report.lifeMinutes=life.Minutes-480d;
             life=playerLife; playerLife=null; jobWalking=false;
             ClearPose();
-            if (life.Using) PoseFor((int)life.Job(0));
+            if (life.Using) PoseFor(LifeSession.NeedFor(life.Job(0)));
             RefreshLifeHud();
         }
         private void TickLife(float dt,bool locked)
@@ -214,7 +220,7 @@ namespace EverLife.Foundation
                 }
                 if(life.Count>0 && !life.Using && !jobWalking)
                 {
-                    int k=(int)life.Job(0);
+                    int k=LifeSession.NeedFor(life.Job(0));
                     if (MoveResidentTo(Approach[k])) jobWalking=true;
                     else { routeFailures++; life.RouteFailed(); SetStatus("Нет пути к предмету. Повтор через 30 игровых минут."); }
                 }
@@ -224,18 +230,29 @@ namespace EverLife.Foundation
                 if(jobWalking && routeIndex>=residentRoute.Count)
                 {
                     jobWalking=false;
-                    int k=(int)life.Job(0);
+                    int k=LifeSession.NeedFor(life.Job(0));
                     if ((residentPosition-Approach[k]).sqrMagnitude<.00001f)
                     {
                         life.Arrive(); jobStartNeed=life.Need(k);
-                        if (!measuringResident) SetStatus((life.IsAutomatic ? "Авто · "+NeedNames[k]+" "+jobStartNeed.ToString("F0")+"% · " : "")+Verb[k]+" · "+LifeSession.Durations[k]+" мин.");
+                        int job=(int)life.Job(0);
+                        if (!measuringResident) SetStatus((life.IsAutomatic ? "Авто · "+NeedNames[k]+" "+jobStartNeed.ToString("F0")+"% · " : "")+Verb[job]+" · "+LifeSession.Durations[job]+" мин.");
                     }
                     else { routeFailures++; life.RouteFailed(); SetStatus("Подход к предмету прерван."); }
                 }
-                int current=life.Using ? (int)life.Job(0) : -1;
+                int verb=life.Using ? (int)life.Job(0) : -1;
+                int current=life.Using ? LifeSession.NeedFor(life.Job(0)) : -1;
                 if(current>=0) PoseFor(current);
                 bool automatic=life.IsAutomatic;
-                if (life.Advance(seconds))
+                var before=life.Mood;
+                bool finished=life.Advance(seconds,routeIndex<residentRoute.Count);
+                if (measuringResident)
+                {
+                    moodMask|=1<<(int)life.Mood;
+                    lowestHealth=Math.Min(lowestHealth,life.Health);
+                    odorObserved|=life.Odor;
+                    if (odorObserved && !life.Odor) odorCleared=true;
+                }
+                if (finished)
                 {
                     if (measuringResident)
                     {
@@ -247,10 +264,14 @@ namespace EverLife.Foundation
                             if(automatic) autoImproved|=1<<current;
                         }
                     }
-                    else SetStatus("Готово — "+Verb[current]+".");
+                    else SetStatus("Готово — "+Verb[verb]+".");
                     ClearPose();
                 }
-                if (!measuringResident) lifeDirty=true;
+                if (!measuringResident)
+                {
+                    lifeDirty=true;
+                    if (before!=life.Mood && !toolsVisible && life.Mood!=Emotion.Calm) ExplainMood();
+                }
             }
             if (!measuringResident && lifeStore!=null && !saveBlocked && Time.unscaledTime>=nextLifeSave) SaveLife(false);
             if (Time.unscaledTime>=nextLifeHud) RefreshLifeHud();

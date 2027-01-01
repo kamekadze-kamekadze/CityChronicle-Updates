@@ -62,7 +62,9 @@ namespace EverLife.Foundation
             public float residentDistance;
             public int residentArrivals, lifeActions, lifeMask;
             public double lifeMinutes;
-            public int autoCompleted, autoImproved, routeFailures;
+            public int autoCompleted, autoImproved, routeFailures, moodMask;
+            public double lowestHealth, finalHealth;
+            public bool odorCleared;
         }
 
         private void Awake()

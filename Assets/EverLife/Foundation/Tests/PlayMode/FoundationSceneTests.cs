@@ -28,12 +28,18 @@ namespace EverLife.Foundation.Tests
             Assert.That(Camera.main.orthographic, Is.True);
             Assert.That(GameObject.Find("Вид дома"), Is.Not.Null);
             Assert.That(GameObject.Find("Сытость"), Is.Not.Null);
+            Assert.That(GameObject.Find("Настроение"), Is.Not.Null);
             Assert.That(Application.targetFrameRate, Is.EqualTo(60));
             var outside = lot.transform.Find("Exterior Shell").gameObject;
             var interior = lot.transform.Find("Furnished Cutaway").gameObject;
             Assert.That(outside.activeSelf, Is.True);
             Assert.That(interior.activeSelf, Is.False);
             var lab = GameObject.Find("EverLife Technical Lab");
+            lab.SendMessage("ExplainMood");
+            SendInt(lab, "OpenWheel", 5);
+            Assert.That(GameObject.Find("Флирт по телефону · 15 мин"), Is.Not.Null);
+            lab.SendMessage("CloseWheel");
+            Assert.That(GameObject.Find("Флирт по телефону · 15 мин"), Is.Null);
             lab.SendMessage("ShowTools", true);
             Assert.That(GameObject.Find("Поворот"), Is.Not.Null);
             lab.SendMessage("ShowTools", false);

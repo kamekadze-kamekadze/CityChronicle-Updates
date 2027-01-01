@@ -89,6 +89,8 @@ def audit(paths):
                      "endUtc": report["endUtc"], "mode": report["mode"],
                      "requestedSeconds": report["requestedSeconds"],
                      "sourceRevision": report["sourceRevision"], "buildGuid": report["buildGuid"],
+                     "moodMask": report.get("moodMask"), "lowestHealth": report.get("lowestHealth"),
+                     "finalHealth": report.get("finalHealth"), "odorCleared": report.get("odorCleared"),
                      "autoCompleted": report.get("autoCompleted"), "autoImproved": report.get("autoImproved"),
                      "routeFailures": report.get("routeFailures"),
                      "lifeActions": report.get("lifeActions"), "lifeMask": report.get("lifeMask"),

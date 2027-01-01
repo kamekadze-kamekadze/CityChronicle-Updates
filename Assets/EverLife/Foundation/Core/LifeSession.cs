@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace EverLife.Foundation
 {
-    // Stable ordering for the six needs across both save schemas. One action per need.
-    public enum HomeAction { Eat, Sleep, Shower, Toilet, Relax, Call }
+    // The first six action indices are also the save indices for the needs.
+    public enum HomeAction { Eat, Sleep, Shower, Toilet, Relax, Call, Flirt }
 
     public enum AutonomyLevel { Off, Minimal, Medium, Full }
 
-    public sealed class LifeSession
+    public sealed partial class LifeSession
     {
         public const int Limit = 6;
-        public static readonly int[] Durations = { 15, 180, 12, 5, 25, 15 };
+        public static readonly int[] Durations = { 15, 180, 12, 5, 25, 15, 15 };
         static readonly float[] LossPerHour = { 7, 4.5f, 4, 9, 4, 3 };
         static readonly float[] Gain = { 60, 65, 75, 100, 45, 50 };
         readonly double[] values = { 56, 64, 72, 81, 52, 48 };
@@ -48,17 +48,24 @@ namespace EverLife.Foundation
         // At most one autonomous job. A manual queue always owns the resident.
         public bool TryPlan()
         {
-            if (Count != 0 || Speed == 0 || Autonomy == AutonomyLevel.Off ||
+            if (Count != 0 || Napping || Speed == 0 || Autonomy == AutonomyLevel.Off ||
                 Minutes < manualUntil || Minutes < nextDecision) return false;
             nextDecision = Minutes + 1;
             double threshold = Autonomy == AutonomyLevel.Minimal ? 15 :
                 Autonomy == AutonomyLevel.Medium ? 35 : 55;
             int best = -1;
+            double bestScore = double.MaxValue;
             for (int i = 0; i < values.Length; i++)
             {
                 if (values[i] > threshold || Minutes < blockedUntil[i]) continue;
-                if (best < 0 || values[i] < values[best] ||
-                    (values[i] == values[best] && LossPerHour[i] > LossPerHour[best])) best = i;
+                // Only break close calls. A mood cannot bypass the autonomy threshold.
+                double score = values[i] - (i == FocusNeed ? 2d : 0d);
+                if (best < 0 || score < bestScore ||
+                    (score == bestScore && LossPerHour[i] > LossPerHour[best]))
+                {
+                    best=i;
+                    bestScore=score;
+                }
             }
             if (best < 0) return false;
             jobs.Add((HomeAction)best);
@@ -68,6 +75,7 @@ namespace EverLife.Foundation
 
         public void ManualWalk()
         {
+            napUntil=0;
             if (IsAutomatic) DropHead();
             manualUntil = Minutes + 30;
         }
@@ -75,7 +83,7 @@ namespace EverLife.Foundation
         public void RouteFailed()
         {
             if (Count == 0) return;
-            int index = (int)jobs[0];
+            int index = NeedFor(jobs[0]);
             blockedUntil[index] = Minutes + 30;
             // Both sofa activities share a single approach.
             if (index >= 4) blockedUntil[4] = blockedUntil[5] = Minutes + 30;
@@ -91,7 +99,8 @@ namespace EverLife.Foundation
 
         public bool Add(HomeAction action)
         {
-            if ((uint)action >= 6u || jobs.Count == Limit) return false;
+            if ((uint)action >= (uint)Durations.Length || jobs.Count == Limit) return false;
+            napUntil=0;
             if (IsAutomatic) DropHead();
             jobs.Add(action);
             return true;
@@ -107,38 +116,53 @@ namespace EverLife.Foundation
         public void Arrive() { if (Count > 0) Using = true; }
 
         // Clock runs during travel. Only time spent at a fixture restores its need.
-        public bool Advance(double realSeconds)
+        public bool Advance(double realSeconds, bool walking=false)
         {
             if (realSeconds <= 0 || double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || Speed == 0) return false;
             double delta = realSeconds * EffectiveSpeed;
             Minutes += delta;
             for (int i=0; i<6; i++)
                 values[i] = Math.Max(0, values[i] - delta * LossPerHour[i] / 60d);
-            if (!Using) return false;
-            int k = (int)jobs[0];
-            double worked = Math.Min(delta, Durations[k] - Elapsed);
-            Elapsed += worked;
-            values[k] = Math.Min(100, values[k] + Gain[k] * worked / Durations[k]);
-            if (Elapsed < Durations[k]) return false;
+            if (!Using)
+            {
+                UpdateWellbeing(delta,-1,0,walking);
+                return false;
+            }
+            HomeAction action=jobs[0];
+            int k=NeedFor(action);
+            int duration=Durations[(int)action];
+            double worked=Math.Min(delta,duration-Elapsed);
+            Elapsed+=worked;
+            double gain=Gain[k]*(k==5 ? SocialFactor : 1d);
+            values[k]=Math.Min(100,values[k]+gain*worked/duration);
+            if(k==4) values[1]=Math.Min(100,values[1]+worked*.4);
+            bool finished=Elapsed>=duration;
+            if(finished && action==HomeAction.Flirt) crushUntil=Minutes+120;
+            if(finished && (k==4 || action==HomeAction.Call)) joyUntil=Minutes+45;
+            UpdateWellbeing(delta,k,worked,walking);
+            if(!finished) return false;
             DropHead();
             return true;
         }
 
         public LifeSnapshot Snapshot(Vector2 position)
         {
-            return new LifeSnapshot { schema=2, autonomy=(int)Autonomy, manualUntil=this.manualUntil, minutes=Minutes, needs=(double[])values.Clone(),
+            return new LifeSnapshot { schema=3, health=Health, focusNeed=FocusNeed, odor=Odor,
+                napUntil=this.napUntil, accidentUntil=this.accidentUntil, crushUntil=this.crushUntil,
+                joyUntil=this.joyUntil, autonomy=(int)Autonomy, manualUntil=this.manualUntil, minutes=Minutes, needs=(double[])values.Clone(),
                 x=position.x, z=position.y };
         }
         public static LifeSession Restore(LifeSnapshot data)
         {
             if (data == null || !data.Valid()) throw new ArgumentException("Invalid life snapshot");
             var result = new LifeSession { Minutes=data.minutes };
-            if (data.schema == 2)
+            if (data.schema >= 2)
             {
                 result.Autonomy = (AutonomyLevel)data.autonomy;
                 result.manualUntil = data.manualUntil;
             }
             Array.Copy(data.needs, result.values, 6);
+            result.RestoreWellbeing(data);
             return result;
         }
     }
@@ -146,7 +170,9 @@ namespace EverLife.Foundation
     [Serializable]
     public sealed class LifeSnapshot
     {
-        public int schema, autonomy;
+        public int schema, autonomy, focusNeed;
+        public double health, napUntil, accidentUntil, crushUntil, joyUntil;
+        public bool odor;
         public double manualUntil;
         public double minutes;
         public double[] needs;
@@ -154,8 +180,11 @@ namespace EverLife.Foundation
         public Vector2 Position => new Vector2(x,z);
         public bool Valid()
         {
-            if (schema != 1 && schema != 2) return false;
-            if (schema == 2 && ((uint)autonomy > 3u || !(manualUntil >= 0 && manualUntil <= minutes + 30.001))) return false;
+            if (schema<1 || schema>3) return false;
+            if (schema==3 && (!(health>=1 && health<=100) || focusNeed < -1 || focusNeed>5 ||
+                !(napUntil>=0 && napUntil<=minutes+20.001 && accidentUntil>=0 && accidentUntil<=minutes+60.001 &&
+                crushUntil>=0 && crushUntil<=minutes+120.001 && joyUntil>=0 && joyUntil<=minutes+45.001))) return false;
+            if (schema >= 2 && ((uint)autonomy > 3u || !(manualUntil >= 0 && manualUntil <= minutes + 30.001))) return false;
             if (!(minutes >= 0 && minutes < 1e9) || needs == null || needs.Length != 6 ||
                 !(x >= -12f && x <= 12f && z >= -10f && z <= 10f)) return false;
             foreach (double n in needs) if (!(n >= 0 && n <= 100)) return false;
