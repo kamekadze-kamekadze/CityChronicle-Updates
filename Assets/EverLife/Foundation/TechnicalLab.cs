@@ -64,7 +64,8 @@ namespace EverLife.Foundation
             public int socialMask, socialRefusals, friendshipA, friendshipB, romanceA, romanceB;
             public bool conflictResolved;
             public int weddings, divorces, familyCount;
-            public int births, careCount, careMask;
+            public int births, careCount, careMask, birthdays, walking, building;
+            public bool toddlerRestored, stepsObserved, blocksObserved;
             public bool pregnancyPassed, nurseryRestored, sleepRecovered;
             public bool engagementPassed, marriagePassed, familyRestored, kinshipGuard;
             public double lifeMinutes, clockDrift;
@@ -521,6 +522,7 @@ namespace EverLife.Foundation
             foreach (Material material in materials) if (material != null) Destroy(material);
             foreach (Mesh mesh in lotMeshes) if (mesh != null) Destroy(mesh);
             if (lotGrain != null) Destroy(lotGrain);
+            if (playPalette != null) Destroy(playPalette);
         }
     }
 }

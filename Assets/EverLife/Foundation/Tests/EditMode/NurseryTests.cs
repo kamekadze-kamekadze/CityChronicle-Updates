@@ -21,6 +21,144 @@ namespace EverLife.Foundation.Tests
             return Household.Restore(JsonUtility.FromJson<HouseholdSnapshot>(JsonUtility.ToJson(data)));
         }
 
+        static Household Growing(double age)
+        {
+            var h=Couple();
+            Assert.IsTrue(h.PlanBaby(true));
+            Assert.IsTrue(h.AdvanceNursery(Nursery.Term));
+            var state=h.Snapshot(Vector2.zero,Vector2.one);
+            state.nursery.ageMinutes=age;
+            return Household.Restore(state);
+        }
+
+        [Test]
+        public void BirthdayKeepsTheSameChildAndSplitsDecayAcrossTheBoundary()
+        {
+            var h=Growing(Nursery.InfantMinutes-30);
+            int id=h.Baby.Child;
+            Assert.IsFalse(h.BeginCare(1,BabyCare.Steps));
+            h.SetSpeed(0);
+            h.AdvanceNursery(60);
+            Assert.AreEqual(Nursery.InfantMinutes-30,h.Baby.AgeMinutes);
+            h.SetSpeed(1);
+            Assert.IsFalse(h.AdvanceNursery(60));
+            Assert.AreEqual(51,h.Baby.Need(0),.001);
+            Assert.IsTrue(h.Baby.AtMat);
+            h=Reload(h);
+            Assert.AreEqual(id,h.Baby.Child);
+            Assert.IsTrue(h.Tree[id].HasParent(0) && h.Tree[id].HasParent(1));
+            Assert.AreEqual(3,h.Tree.Count);
+            Assert.IsTrue(h.Baby.Toddler);
+            Assert.IsFalse(h.CanAddRelative(id,RelativeKind.Daughter));
+            h.AdvanceNursery(1440);
+            Assert.AreEqual(3,h.Tree.Count);
+            Assert.IsFalse(h.BeginCare(1,BabyCare.Blocks));
+        }
+
+        [Test]
+        public void BirthdayDuringCareKeepsTheOriginalDestinationUntilCompletion()
+        {
+            var h=Growing(Nursery.InfantMinutes-1);
+            Assert.IsTrue(h.BeginCare(0,BabyCare.Sleep));
+            h.AdvanceNursery(1);
+            Assert.IsTrue(h.Baby.Toddler);
+            Assert.IsFalse(h.Baby.AtMat);
+            Assert.IsTrue(h.Baby.Work(8,true));
+            h=Reload(h);
+            Assert.IsFalse(h.Baby.AtMat);
+            Assert.IsFalse(h.BeginCare(0,BabyCare.Steps));
+            h.AdvanceNursery(Nursery.Nap-1);
+            Assert.IsTrue(h.BeginCare(1,BabyCare.Feed));
+            h.AdvanceNursery(1);
+            Assert.IsFalse(h.Baby.AtMat);
+            Assert.IsTrue(h.Baby.Work(12,true));
+            Assert.IsTrue(h.Baby.AtMat);
+        }
+
+        [Test]
+        public void LessonsNeedAParentAndCompletionAndSurviveReload()
+        {
+            var h=Growing(Nursery.InfantMinutes);
+            var b=h.Baby;
+            Assert.IsFalse(h.BeginCare(2,BabyCare.Steps));
+            Assert.IsFalse(h.BeginCare(1,(BabyCare)7));
+            Assert.IsTrue(h.BeginCare(0,BabyCare.Steps));
+            Assert.IsFalse(h.BeginCare(1,BabyCare.Blocks));
+            Assert.IsFalse(b.Work(60,false));
+            Assert.IsFalse(b.Work(7,true));
+            Assert.AreEqual(-1,Reload(h).Baby.Parent);
+            b.Cancel();
+            Assert.AreEqual(0,b.Walking);
+            for (int i=0;i<4;i++)
+            {
+                Assert.IsTrue(h.BeginCare(0,BabyCare.Steps));
+                Assert.IsTrue(b.Work(8,true));
+                Assert.AreEqual(i>=2,b.WalksAlone);
+                Assert.IsTrue(h.BeginCare(1,BabyCare.Blocks));
+                Assert.IsTrue(b.Work(8,true));
+            }
+            b=Reload(h).Baby;
+            Assert.AreEqual(3,b.Walking);
+            Assert.AreEqual(3,b.Building);
+            Assert.AreEqual(34,b.Need(4),.001);
+            Assert.AreEqual(100,b.Need(3),.001);
+        }
+
+        [Test]
+        public void InvalidAgeOrSkillCannotEnterTheHousehold()
+        {
+            var h=Growing(50);
+            var s=h.Snapshot(Vector2.zero,Vector2.one);
+            s.nursery.walking=1;
+            Assert.IsFalse(s.Valid());
+            s.nursery.ageMinutes=double.NaN;
+            Assert.IsFalse(s.Valid());
+            s.nursery.ageMinutes=Nursery.InfantMinutes;
+            Assert.IsTrue(s.Valid());
+            s.nursery.building=-1;
+            Assert.IsFalse(s.Valid());
+            s.nursery.building=4;
+            Assert.IsFalse(s.Valid());
+            s.nursery.building=0; s.schema=8;
+            Assert.IsFalse(s.Valid());
+            s=Couple().Snapshot(Vector2.zero,Vector2.one);
+            s.nursery.ageMinutes=1;
+            Assert.IsFalse(s.Valid());
+        }
+
+        [Test]
+        public void PreserveTheVersionEightSlotAndRecoverSkillsFromDisk()
+        {
+            string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store=new LifeStore(root);
+                var old=Growing(0).Snapshot(Vector2.zero,Vector2.one);
+                old.schema=8;
+                Assert.IsTrue(store.SaveFamily(old,out var error),error);
+                string file=Path.Combine(root,"life-v1.json");
+                string original=File.ReadAllText(file);
+                Assert.IsTrue(store.LoadFamily(out var data,out _));
+                var h=Household.Restore(data);
+                Assert.IsTrue(h.Baby.Born && !h.Baby.Toddler);
+                h.AdvanceNursery(Nursery.InfantMinutes);
+                Assert.IsTrue(h.BeginCare(0,BabyCare.Feed));
+                Assert.IsTrue(h.Baby.Work(12,true));
+                Assert.IsTrue(h.BeginCare(0,BabyCare.Sleep));
+                Assert.IsTrue(h.Baby.Work(8,true));
+                h.AdvanceNursery(Nursery.Nap);
+                Assert.IsTrue(h.BeginCare(1,BabyCare.Blocks));
+                Assert.IsTrue(h.Baby.Work(8,true));
+                Assert.IsTrue(store.SaveFamily(h.Snapshot(Vector2.zero,Vector2.one),out error),error);
+                Assert.AreEqual(original,File.ReadAllText(file+".pre-toddler"));
+                Assert.IsTrue(store.LoadFamily(out data,out bool recovered));
+                Assert.IsFalse(recovered);
+                Assert.AreEqual(9,data.schema);
+                Assert.AreEqual(1,Household.Restore(data).Baby.Building);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root,true); }
+        }
+
         [Test]
         public void PlanRequiresPartnersAndProtectsTheLastSlot()
         {

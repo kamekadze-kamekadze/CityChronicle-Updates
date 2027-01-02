@@ -117,7 +117,7 @@ namespace EverLife.Foundation
                 Branch(middle,.615f,.84f,.615f);
                 RelativeNode(1-treeFocus,PairTitle(),.84f,.615f,home.Bond.Couple ? Rose : Ink);
             }
-            RelativeNode(treeFocus,treeFocus<2 ? "В доме" : treeFocus==home.Baby.Child ? "Младенец" : "Вне участка",middle,.615f,Jade);
+            RelativeNode(treeFocus,treeFocus<2 ? "В доме" : treeFocus==home.Baby.Child ? (home.Baby.Toddler ? "Малыш" : "Младенец") : "Вне участка",middle,.615f,Jade);
             Label(treeBody,new Vector2(.025f,.877f),new Vector2(.29f,.974f),21,TextAnchor.MiddleLeft).text="Братья и сёстры · "+sibs.Count;
             for(int i=0;i<3 && siblingPage*3+i<sibs.Count;i++)
             {
@@ -146,7 +146,7 @@ namespace EverLife.Foundation
                 LifeButton(treeBody,"Отмена",.51f,.026f,.22f,.122f,()=>FocusRelative(treeFocus),out _);
                 return;
             }
-            note.text=home.Baby.Born && treeFocus==home.Baby.Child ? "Младенец живёт дома. Уход доступен через кроватку." :
+            note.text=home.Baby.Born && treeFocus==home.Baby.Child ? (home.Baby.Toddler ? "Малыш живёт дома. Занятия доступны на игровом коврике." : "Младенец живёт дома. Уход доступен через кроватку.") :
                 home.Baby.Expecting && tree.Count==FamilyTree.Limit-1 ? "Последнее место в древе зарезервировано для малыша." :
                 home.Talking ? "Заверши разговор для изменения древа." :
                 tree.Count>=FamilyTree.Limit ? "В древе 24 человека. Достигнут лимит этой версии." :

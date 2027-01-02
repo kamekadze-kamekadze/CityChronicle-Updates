@@ -192,7 +192,8 @@ namespace EverLife.Foundation
             for(int i=0;i<Fixture.Length;i++)
                 if(Fixture[i].IntersectRay(ray,out float d) && d<nearest)
                 { nearest=d; choice=i; }
-            if (CribBounds.IntersectRay(ray,out float cribDistance) && cribDistance<nearest)
+            if ((CribBounds.IntersectRay(ray,out float cribDistance) && cribDistance<nearest) ||
+                (MatBounds.IntersectRay(ray,out float matDistance) && matDistance<nearest))
             { OpenNursery(); return true; }
             if(choice<0) return false;
             OpenWheel(choice); return true;
@@ -281,6 +282,7 @@ namespace EverLife.Foundation
         }
         private void BeginLifeTrial()
         {
+            trialBirthdays=0; trialSteps=trialBlocks=trialGrowthSaved=false;
             savedHome=home; trialConflict=false; trialPregnancy=false; trialBirths=0; trialEnergy=-1;
             trialEngaged=trialMarried=trialTreeValid=trialGuard=false;
             metadata.transform.parent.gameObject.SetActive(false);
@@ -335,7 +337,13 @@ namespace EverLife.Foundation
             report.sleepRecovered=trialEnergy>=0 && home.Baby.SleepLeft==0 && home.Baby.Need(4)>trialEnergy;
             report.careCount=home.Baby.Completed;
             report.careMask=home.Baby.ImprovedMask;
+            report.birthdays=trialBirthdays;
+            report.walking=home.Baby.Walking;
+            report.building=home.Baby.Building;
+            report.stepsObserved=trialSteps;
+            report.blocksObserved=trialBlocks;
             report.nurseryRestored=home.Baby.Born && CheckTrialSave();
+            report.toddlerRestored=report.nurseryRestored && trialGrowthSaved;
             home=savedHome; savedHome=null; ceremonyUntil=0; SyncNursery();
             ceremony.gameObject.SetActive(false);
         }

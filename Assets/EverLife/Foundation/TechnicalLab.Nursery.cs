@@ -11,14 +11,15 @@ namespace EverLife.Foundation
         private static readonly Vector2 CribPoint=new Vector2(1.25f,3.5f);
         private static readonly Bounds CribBounds=new Bounds(new Vector3(1.42f,.87f,4.27f),new Vector3(1.12f,1f,.65f));
         private static readonly string[] BabyLabels={"Сытость","Гигиена","Чистая одежда","Внимание","Энергия"};
-        private static readonly string[] CareLabels={"Покормить","Искупать","Переодеть","Поиграть","Уложить"};
+        private static readonly string[] CareLabels={"Покормить","Искупать","Переодеть","Поиграть","Уложить","Учить ходить","Играть в кубики"};
         private RectTransform nurseryCard;
         private Text nurseryCaption;
         private Button nurseryButton;
         private Transform babyModel, maternityTop;
         private float nextCareCheck;
         private bool trialPregnancy;
-        private int trialBirths;
+        private int trialBirths, trialBirthdays;
+        private bool trialGrowthSaved, trialSteps, trialBlocks;
         private double trialEnergy;
 
         private void CreateBaby(Transform room)
@@ -57,13 +58,14 @@ namespace EverLife.Foundation
             float size=b.Trimester*.046f;
             maternityTop.localScale=new Vector3(1,1,1+size*3.6f);
             maternityTop.localPosition=Vector3.forward*size*.61f;
-            babyModel.gameObject.SetActive(b.Born);
+            babyModel.gameObject.SetActive(b.Born && !b.Toddler);
+            PoseToddler(b);
             if (!b.Born) babyModel.localRotation=Quaternion.identity;
             if (nurseryButton==null) return;
             bool urgent=b.Born && b.Need(b.Priority)<25;
             nurseryButton.image.color=urgent ? Rose : Jade;
             nurseryCaption.text=b.Expecting ? "Беременность · "+b.Trimester+"/3" :
-                !b.Born ? "Детская" : home.Tree[b.Child].name+(urgent ? " · Нужна помощь" : b.SleepLeft>0 ? " · Спит" : " · Уход");
+                !b.Born ? "Детская" : home.Tree[b.Child].name+(urgent ? " · Нужна помощь" : b.SleepLeft>0 ? " · Спит" : b.Toddler ? " · Развитие" : " · Уход");
         }
 
         private void OpenNursery()
@@ -87,7 +89,7 @@ namespace EverLife.Foundation
             var surface=card.GetComponent<Image>();
             surface.raycastTarget=true; surface.color=new Color(.97f,.98f,.98f);
             var b=home.Baby;
-            string title=b.Born ? home.Tree[b.Child].name+"  ·  Младенец" : b.Expecting ? "Алиса ждёт ребёнка" : "Детская";
+            string title=b.Born ? home.Tree[b.Child].name+(b.Toddler ? "  ·  Малыш" : "  ·  Младенец") : b.Expecting ? "Алиса ждёт ребёнка" : "Детская";
             Label(card,new Vector2(.045f,.825f),new Vector2(.64f,.98f),32,TextAnchor.MiddleLeft).text=title;
             LifeButton(card,"К игре",.755f,.845f,.2f,.115f,CloseSocial,out _);
             void Note(float from,float to,string line,int size=23)
@@ -131,19 +133,37 @@ namespace EverLife.Foundation
                 life.Count>0 && !life.IsAutomatic ? "Заверши или отмени ручную команду." :
                 Names[home.Selected]+(b.SleepLeft>0 ? " · Сон ещё "+Math.Ceiling(b.SleepLeft)+" мин. Еда и смена одежды разбудят малыша." :
                 " · Сейчас важнее всего — "+BabyLabels[b.Priority].ToLowerInvariant());
-            Note(.706f,.825f,info,21);
+            if (b.AtMat && b.Parent<0 && !home.Talking && (life.Count==0 || life.IsAutomatic) &&
+                (b.Need(0)<15 || b.Need(4)<15)) info="Для занятий нужны сытость и энергия от 15%.";
+            Note(.715f,.825f,info,21);
             for(int i=0;i<5;i++)
             {
                 int k=i;
-                float y=.572f-i*.129f;
+                float y=.598f-i*.108f;
                 float v=(float)b.Need(i);
-                Label(card,new Vector2(.05f,y),new Vector2(.345f,y+.11f),21,TextAnchor.MiddleLeft).text=BabyLabels[i]+"  "+Mathf.RoundToInt(v)+"%";
+                Label(card,new Vector2(.05f,y),new Vector2(.345f,y+.097f),21,TextAnchor.MiddleLeft).text=BabyLabels[i]+"  "+Mathf.RoundToInt(v)+"%";
                 var rail=Panel(card,new Vector2(.35f,y+.04f),new Vector2(.635f,y+.074f));
                 rail.GetComponent<Image>().color=new Color(.80f,.87f,.88f);
                 Panel(rail,Vector2.zero,new Vector2(v*.01f,1)).GetComponent<Image>().color=v<25 ? Rose : Jade;
-                var btn=LifeButton(card,CareLabels[i],.67f,y,.28f,.11f,()=>ChooseCare(k),out _);
+                var btn=LifeButton(card,CareLabels[i],.67f,y,.28f,.096f,()=>ChooseCare(k),out _);
                 btn.image.color=Jade;
                 btn.interactable=home.CanCare(home.Selected,(BabyCare)i);
+            }
+            if (!b.Toddler)
+            {
+                int minutesLeft=(int)Math.Ceiling(Nursery.InfantMinutes-b.AgeMinutes);
+                Note(.025f,.14f,$"До взросления {minutesLeft/60} ч {minutesLeft%60} мин   ·   Затем откроются ходьба и кубики.",21);
+                return;
+            }
+            for(int j=0;j<2;j++)
+            {
+                int k=5+j;
+                string name=j==0 ? (b.WalksAlone ? "Ходить вместе" : "Учить ходить") : "Играть в кубики";
+                int level=j==0 ? b.Walking : b.Building;
+                var lesson=LifeButton(card,name,.05f+j*.46f,.024f,.44f,.118f,()=>ChooseCare(k),out var label);
+                lesson.image.color=Ink;
+                label.text=name+"   ·   "+level+"/"+Nursery.Mastery+"   ·   8 мин";
+                lesson.interactable=home.CanCare(home.Selected,(BabyCare)k);
             }
         }
 
@@ -157,7 +177,7 @@ namespace EverLife.Foundation
 
         private void ChooseCare(int k)
         {
-            if (!SocialOpen || nurseryCard==null || !nurseryCard.gameObject.activeSelf || (uint)k>=5) return;
+            if (!SocialOpen || nurseryCard==null || !nurseryCard.gameObject.activeSelf || (uint)k>=CareLabels.Length) return;
             CloseSocial();
             if (!StartCare(home.Selected,(BabyCare)k)) { SetStatus("Не удалось начать уход. Проверь очередь и путь."); return; }
             if (!inside) SetInterior(true);
@@ -169,15 +189,17 @@ namespace EverLife.Foundation
         {
             var a=actors[index];
             if (!home.CanCare(index,task)) return false;
-            if (!navigation.TryRoute(a.residentPosition,CribPoint,routeScratch)) { routeFailures++; return false; }
+            bool mat=home.Baby.AtMat;
+            var target=mat ? MatPoint : CribPoint;
+            if (!navigation.TryRoute(a.residentPosition,target,routeScratch)) { routeFailures++; return false; }
             if (!home.BeginCare(index,task)) return false;
             a.Stop(); ClearPose(a);
             a.residentRoute.AddRange(routeScratch);
             // Give the other parent room when they take over at the cot.
             var other=actors[1-index];
             if (!other.Moving && home[1-index].Count==0 && !home[1-index].Napping &&
-                (other.residentPosition-CribPoint).sqrMagnitude<.16f)
-                Route(other,new Vector2(1.25f,2.5f));
+                (other.residentPosition-target).sqrMagnitude<.16f)
+                Route(other,mat ? new Vector2(1.25f,-2f) : new Vector2(1.25f,2.5f));
             return true;
         }
 
@@ -196,6 +218,11 @@ namespace EverLife.Foundation
                 // Script Sasha's five visits only after both adults have used the fridge.
                 if (b.Completed<5 && home[1].Minutes>=710 && home[1].Count==0 && !actors[1].Moving)
                     StartCare(1,(BabyCare)b.Completed);
+                else if (b.Completed==5 && b.AtMat && !actors[1].Moving && home[1].Count==0)
+                {
+                    if (!b.WalksAlone) StartCare(1,BabyCare.Steps);
+                    else if (b.Building<Nursery.Mastery) StartCare(1,BabyCare.Blocks);
+                }
                 return;
             }
             if (Time.unscaledTime<nextCareCheck) return;
@@ -223,7 +250,8 @@ namespace EverLife.Foundation
         {
             var b=home.Baby;
             int stage=b.Trimester;
-            if (home.AdvanceNursery(delta))
+            bool grown=b.Toddler;
+            if (home.AdvanceNursery(delta,measuringResident && b.Completed==5))
             {
                 SyncNursery();
                 if (measuringResident) trialBirths++;
@@ -237,19 +265,30 @@ namespace EverLife.Foundation
             }
             else if (stage!=b.Trimester) SyncNursery();
             if (!b.Born) return;
+            if (!grown && b.Toddler)
+            {
+                SyncNursery();
+                if (measuringResident) trialBirthdays++;
+                else
+                {
+                    lifeDirty=true; SaveLife(false);
+                    SetStatus(home.Tree[b.Child].name+" · Новый этап! На коврике доступны ходьба и кубики.");
+                }
+            }
+            if (b.Toddler && grown) PoseToddler(b);
             int i=b.Parent;
             float wave=Mathf.Sin((float)(home[0].Minutes*2));
-            babyModel.localRotation=Quaternion.Euler(0,0,(b.SleepLeft>0 ? .4f : 2f)*wave);
+            if (!b.Toddler) babyModel.localRotation=Quaternion.Euler(0,0,(b.SleepLeft>0 ? .4f : 2f)*wave);
             if (i<0) return;
             var a=actors[i];
             if (a.Moving) return;
-            if ((a.residentPosition-CribPoint).sqrMagnitude>.00001f)
+            if ((a.residentPosition-(b.AtMat ? MatPoint : CribPoint)).sqrMagnitude>.00001f)
             {
                 routeFailures++; b.Cancel(); ClearPose(a);
-                if (!measuringResident) SetStatus("Подойди к кроватке ещё раз.");
+                if (!measuringResident) SetStatus("Повтори команду ухода.");
                 return;
             }
-            a.resident.rotation=Quaternion.LookRotation(new Vector3(.17f,0,.77f));
+            a.resident.rotation=Quaternion.LookRotation(b.AtMat ? Vector3.right : new Vector3(.17f,0,.77f));
             float swing=b.Task==BabyCare.Play ? 27f : b.Task==BabyCare.Sleep ? 6f : 12f;
             float left=-46f+swing*wave, right=-46f-swing*wave;
             switch(b.Task)
@@ -259,8 +298,19 @@ namespace EverLife.Foundation
                 case BabyCare.Change: left=-34f; right=-52f+18f*wave; break;
                 case BabyCare.Play: left-=35f; right-=35f; break;
                 case BabyCare.Sleep: right=left; break;
+                case BabyCare.Steps: left=-32f+wave*8; right=-32f-wave*8; break;
+                case BabyCare.Blocks: left=-15f; right=-25f+wave*13; break;
             }
-            a.hips.localRotation=Quaternion.Euler(19f,0,0);
+            if (b.AtMat)
+            {
+                // Bend at the waist, leaving both feet planted beside the mat.
+                var lean=Quaternion.Euler(39f,0,0);
+                var pivot=Vector3.up*.83f;
+                a.hips.localRotation=lean;
+                a.hips.localPosition=pivot-lean*pivot;
+                a.leftLeg.localRotation=a.rightLeg.localRotation=Quaternion.Inverse(lean);
+            }
+            else a.hips.localRotation=Quaternion.Euler(19f,0,0);
             a.rightArm.localRotation=Quaternion.Euler(right,0,0);
             a.leftArm.localRotation=Quaternion.Euler(left,0,0);
             if (!b.Work(delta,true)) return;
@@ -268,7 +318,11 @@ namespace EverLife.Foundation
             ClearPose(a);
             if (!measuringResident)
             {
-                SetStatus(Names[i]+" · "+CareLabels[(int)b.Task]+" · Готово");
+                string message=Names[i]+" · "+CareLabels[(int)b.Task]+" · Готово";
+                if (b.Task==BabyCare.Steps) message=b.WalksAlone ? "Самостоятельные шаги на коврике!" : "Ходьба · "+b.Walking+"/3";
+                if (b.Task==BabyCare.Blocks) message=b.Building==Nursery.Mastery ? "Башня из кубиков готова!" : "Кубики · "+b.Building+"/3";
+                SetStatus(message);
+                if (b.Task==BabyCare.Steps || b.Task==BabyCare.Blocks) { lifeDirty=true; SaveLife(false); }
                 RefreshLifeHud();
             }
         }
@@ -305,6 +359,9 @@ namespace EverLife.Foundation
                     !restored.Tree[child].HasParent(1) || !restored.Tree.Siblings(child,3) ||
                     !restored.Tree.Related(child,2) || b.Expecting || restored.Bond.Divorces!=1) return false;
                 for (int k=0;k<5;k++) if (Math.Abs(b.Need(k)-home.Baby.Need(k))>.001) return false;
+                trialGrowthSaved=b.Toddler && b.AgeMinutes==home.Baby.AgeMinutes &&
+                    b.WalksAlone && b.Walking==home.Baby.Walking && b.Building==home.Baby.Building &&
+                    b.Parent<0 && b.AtMat;
                 return !restored.AdvanceNursery(1) && restored.Tree.Count==6;
             }
             catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)

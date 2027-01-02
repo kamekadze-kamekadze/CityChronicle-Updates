@@ -208,7 +208,16 @@ namespace EverLife.Foundation
                 for (int i=-3;i<=3;i++)
                     B(white,1.42f+i*.137f,1.01f,4.27f+s*.302f,.035f,.4f,.035f);
             }
+            // Keep the passage to the sofa and the front door open on both sides.
+            B(fabric,2.1f,.40f,-1.25f,.76f,.04f,1.56f);
+            B(white,2.1f,.422f,-1.25f,.71f,.008f,1.51f);
+            B(fabric,2.1f,.427f,-1.25f,.64f,.006f,1.44f);
+            BlockFootprint(2.1f,-1.25f,.42f,1.18f);
+            B(blue,2.27f,.50f,-1.83f,.14f,.14f,.14f);
+            B(wood,2.27f,.63f,-1.83f,.12f,.12f,.12f);
+            B(white,2.08f,.49f,-1.84f,.12f,.12f,.12f);
             EmitLotBatches(interior.transform, groups);
+            CreateToddler(interior.transform);
             CreateBaby(interior.transform);
             interior.SetActive(false);
         }

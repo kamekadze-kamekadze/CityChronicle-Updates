@@ -13,6 +13,14 @@ class ScreenTests(unittest.TestCase):
         wait_for_unlock(lambda *_, **kw: next(replies), sleep=delays.append)
         self.assertEqual(delays, [2, 2])
 
+    def test_unlock_after_three_minutes_does_not_time_out_in_toddler_profile(self):
+        from run_qualification import wait_for_unlock
+        delays = []
+        def device(*args, **kwargs):
+            return "mWakefulness=Asleep" if sum(delays)<180 else "mWakefulness=Awake"
+        wait_for_unlock(device, sleep=delays.append, clock=lambda: sum(delays), timeout=600)
+        self.assertEqual(sum(delays), 180)
+
     def test_wait_is_bounded_and_unknown_status_does_not_block(self):
         from run_qualification import wait_for_unlock, screen_blocked
         self.assertFalse(screen_blocked("", ""))
@@ -333,6 +341,27 @@ class QualificationTests(unittest.TestCase):
                 r[field] = value
                 self.assertEqual(nursery_result(), "review_required")
                 r[field] = original
+
+        r["configuration"].update(workload="residential-v12-toddler", materialBatches=64)
+        r.update(appVersion="0.0.17", birthdays=1, walking=3, building=3, stepsObserved=True,
+                 blocksObserved=True, toddlerRestored=True)
+
+        def toddler_result():
+            return check_suite(self.marker, [r], self.session, self.rev, "toddler")["result"]
+        self.assertEqual(toddler_result(), "automated_checks_passed")
+        self.assertEqual(nursery_result(), "review_required")
+        for field, value in [("birthdays", True), ("birthdays", 2), ("walking", 2), ("building", 4),
+                             ("stepsObserved", False), ("blocksObserved", None), ("toddlerRestored", 1),
+                             ("careMask", 15), ("births", 0), ("routeFailures", 1), ("sleepRecovered", False),
+                             ("nurseryRestored", False), ("appVersion", "0.0.15")]:
+            with self.subTest(toddler=field):
+                original = r.pop(field)
+                self.assertEqual(toddler_result(), "review_required")
+                r[field] = value
+                self.assertEqual(toddler_result(), "review_required")
+                r[field] = original
+        r["configuration"]["materialBatches"] = 65
+        self.assertEqual(toddler_result(), "review_required")
 
     def test_interruption(self):
         self.marker["result"] = "interrupted_background"

@@ -9,7 +9,7 @@ namespace EverLife.Foundation
     public sealed partial class TechnicalLab
     {
         [SerializeField] private bool residentialBenchmark;
-        private const string ResidentialWorkload = "residential-v11-nursery";
+        private const string ResidentialWorkload = "residential-v12-toddler";
         private readonly List<Mesh> lotMeshes = new List<Mesh>();
         private Texture2D lotGrain;
         private int lotTriangles, lotBatches;
@@ -349,11 +349,18 @@ namespace EverLife.Foundation
 
             public void Clear() { v.Clear(); n.Clear(); uv.Clear(); ix.Clear(); }
 
-            public Mesh Build(string name)
+            public int VertexCount => v.Count;
+            public void TintFrom(int first,int paletteIndex)
+            {
+                Vector2 sample=new Vector2((paletteIndex+.5f)/8f,.5f);
+                for(int i=first;i<uv.Count;i++) uv[i]=sample;
+            }
+
+            public Mesh Build(string name,bool keepReadable=false)
             {
                 var mesh=new Mesh {name="Lot "+name, indexFormat=v.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
                 mesh.SetVertices(v);mesh.SetNormals(n);mesh.SetUVs(0,uv);mesh.SetTriangles(ix,0);mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
+                if (!keepReadable) mesh.UploadMeshData(true);
                 return mesh;
             }
         }

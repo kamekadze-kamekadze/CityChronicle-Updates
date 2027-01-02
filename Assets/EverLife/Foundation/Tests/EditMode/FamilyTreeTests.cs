@@ -77,7 +77,7 @@ namespace EverLife.Foundation.Tests
                 Assert.AreEqual(1,game.Selected);
                 Assert.AreEqual(AutonomyLevel.Off,game[0].Autonomy);
                 var current=game.Snapshot(loaded.members[0].Position,loaded.members[1].Position);
-                Assert.AreEqual(8,current.schema);
+                Assert.AreEqual(9,current.schema);
                 Assert.AreEqual(loaded.relationship.romance,current.relationship.romance);
                 Assert.AreEqual(loaded.relationship.friendship,current.relationship.friendship);
                 Assert.AreEqual(loaded.members[0].needs,current.members[0].needs);

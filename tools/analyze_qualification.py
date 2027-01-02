@@ -120,6 +120,8 @@ def audit(paths):
                      "pregnancyPassed": report.get("pregnancyPassed"),
                      "births": report.get("births"), "careCount": report.get("careCount"),
                      "careMask": report.get("careMask"), "nurseryRestored": report.get("nurseryRestored"),
+                     **{key: report.get(key) for key in ("birthdays", "walking", "building", "stepsObserved",
+                                                          "blocksObserved", "toddlerRestored") if key in report},
                      "kinshipGuard": report.get("kinshipGuard"),
                      "lifeMinutes": report.get("lifeMinutes"),
                      "residentDistance": report.get("residentDistance"), "residentArrivals": report.get("residentArrivals"),

@@ -213,6 +213,14 @@ namespace EverLife.Foundation.Tests
             var basket=room.transform.Find("Sleeping basket");
             Assert.IsNotNull(basket);
             Assert.IsFalse(basket.gameObject.activeSelf);
+            var toddler=room.transform.Find("Toddler");
+            Assert.IsNotNull(toddler);
+            Assert.IsFalse(toddler.gameObject.activeSelf);
+            var skin=toddler.GetComponent<SkinnedMeshRenderer>();
+            Assert.IsNotNull(skin);
+            Assert.AreEqual(5,skin.bones.Length);
+            Assert.AreEqual(5,skin.sharedMesh.bindposes.Length);
+            Assert.IsNotNull(room.transform.Find("Coral block"));
             lab.SendMessage("OpenSocial");
             Assert.IsNotNull(GameObject.Find("Стать парой"));
             lab.SendMessage("CloseSocial");

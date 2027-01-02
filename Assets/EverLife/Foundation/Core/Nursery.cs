@@ -2,18 +2,23 @@ using System;
 
 namespace EverLife.Foundation
 {
-    public enum BabyCare { Feed, Bathe, Change, Play, Sleep }
+    public enum BabyCare { Feed, Bathe, Change, Play, Sleep, Steps, Blocks }
 
     [Serializable]
     public sealed class NurserySnapshot
     {
-        public double remaining, sleep;
+        public double remaining, sleep, ageMinutes;
+        public int walking, building;
         public int child; // Zero before birth. Child indices start at two.
         public bool daughter;
         public double[] needs;
 
-        public bool Valid(FamilyPerson[] family,RelationshipSnapshot bond)
+        public bool Valid(FamilyPerson[] family,RelationshipSnapshot bond,int schema)
         {
+            if (!(ageMinutes>=0 && ageMinutes<=Nursery.InfantMinutes) ||
+                (uint)walking>Nursery.Mastery || (uint)building>Nursery.Mastery) return false;
+            if ((schema<9 || child==0) && ageMinutes!=0) return false;
+            if (ageMinutes<Nursery.InfantMinutes && (walking!=0 || building!=0)) return false;
             if (!(remaining>=0 && remaining<=Nursery.Term && sleep>=0 && sleep<=Nursery.Nap) ||
                 needs==null || needs.Length!=5) return false;
             foreach (double value in needs) if (!(value>=0 && value<=100)) return false;
@@ -32,8 +37,16 @@ namespace EverLife.Foundation
     // Only the two adult slots can give care. Active orders, like adult jobs, are transient.
     public sealed class Nursery
     {
-        public const int Term=3*1440, Nap=90;
-        static readonly int[] Duration={12,15,6,10,8};
+        public const int Term=3*1440, Nap=90, InfantMinutes=1440, Mastery=3;
+        public double AgeMinutes { get; private set; }
+        public bool Toddler => Born && AgeMinutes>=InfantMinutes;
+        public int Walking { get; private set; }
+        public int Building { get; private set; }
+        public bool WalksAlone => Walking==Mastery;
+        public bool AtMat => Toddler && SleepLeft==0 && (Parent<0 || startedOnMat);
+        bool startedOnMat;
+        static readonly double[] ToddlerLoss={12,8,9,16,11};
+        static readonly int[] Duration={12,15,6,10,8,8,8};
         static readonly double[] Loss={16,9,13,11,14};
         readonly double[] needs={65,80,85,65,58};
         bool daughter;
@@ -61,15 +74,17 @@ namespace EverLife.Foundation
         }
 
         internal NurserySnapshot Snapshot() => new NurserySnapshot {
+            ageMinutes=AgeMinutes, walking=Walking, building=Building,
             remaining=Remaining, sleep=SleepLeft, child=Child, daughter=daughter, needs=(double[])needs.Clone() };
         internal void Restore(NurserySnapshot state)
         {
+            AgeMinutes=state.ageMinutes; Walking=state.walking; Building=state.building;
             Remaining=state.remaining; SleepLeft=state.sleep; Child=state.child; daughter=state.daughter;
             Array.Copy(state.needs,needs,5);
         }
         internal void Start(bool girl) { Remaining=Term; daughter=girl; }
 
-        internal bool Advance(double minutes,FamilyTree tree)
+        internal bool Advance(double minutes,FamilyTree tree,bool accelerateAge)
         {
             if (!(minutes>0) || double.IsInfinity(minutes)) return false;
             bool birth=false;
@@ -82,27 +97,53 @@ namespace EverLife.Foundation
                 birth=true;
             }
             if (!Born) return false;
-            double asleep=Math.Min(minutes,SleepLeft);
-            SleepLeft-=asleep;
-            for (int i=0;i<4;i++) needs[i]=Math.Max(0,needs[i]-Loss[i]*minutes/60);
-            needs[4]=Math.Max(0,Math.Min(100,needs[4]+asleep*.8)-Loss[4]*(minutes-asleep)/60);
+            // Only the isolated qualification speeds up age. Sleep and needs always use game minutes.
+            int factor=accelerateAge ? 20 : 1;
+            double untilBirthday=(InfantMinutes-AgeMinutes)/factor;
+            double infant=Math.Min(minutes,untilBirthday);
+            if (infant>0) Decay(infant,Loss);
+            AgeMinutes=minutes>=untilBirthday ? InfantMinutes : AgeMinutes+infant*factor;
+            if (minutes>infant) Decay(minutes-infant,ToddlerLoss);
             return birth;
         }
 
-        public bool Available(BabyCare task) => Born && Parent<0 && (uint)task<5u &&
-            (SleepLeft==0 || task==BabyCare.Feed || task==BabyCare.Change);
+        void Decay(double minutes,double[] rates)
+        {
+            double asleep=Math.Min(minutes,SleepLeft);
+            SleepLeft-=asleep;
+            for (int i=0;i<4;i++) needs[i]=Math.Max(0,needs[i]-rates[i]*minutes/60);
+            needs[4]=Math.Max(0,Math.Min(100,needs[4]+asleep*.8)-rates[4]*(minutes-asleep)/60);
+        }
+
+        public bool Available(BabyCare task)
+        {
+            if (!Born || Parent>=0 || (uint)task>(uint)BabyCare.Blocks) return false;
+            if (SleepLeft>0) return task==BabyCare.Feed || task==BabyCare.Change;
+            if (task==BabyCare.Steps || task==BabyCare.Blocks)
+                return Toddler && needs[0]>=15 && needs[4]>=15;
+            return true;
+        }
         internal void Begin(int parent,BabyCare task)
         {
-            Parent=parent; Task=task; Worked=0;
+            startedOnMat=AtMat; Parent=parent; Task=task; Worked=0;
         }
         public void Cancel() { Parent=-1; Worked=0; }
 
         // Walking never grants benefits. Feeding and changing can wake a sleeping baby.
-        public bool Work(double minutes,bool atCrib)
+        public bool Work(double minutes,bool arrived)
         {
-            if (Parent<0 || !atCrib || !(minutes>0) || double.IsInfinity(minutes)) return false;
+            if (Parent<0 || !arrived || !(minutes>0) || double.IsInfinity(minutes)) return false;
             Worked+=minutes;
             if (Worked<TaskMinutes) return false;
+            if (Task==BabyCare.Steps || Task==BabyCare.Blocks)
+            {
+                if (Task==BabyCare.Steps) Walking=Math.Min(Mastery,Walking+1);
+                else Building=Math.Min(Mastery,Building+1);
+                needs[3]=Math.Min(100,needs[3]+(Task==BabyCare.Blocks ? 18+4*Building : 15));
+                needs[4]=Math.Max(0,needs[4]-(Task==BabyCare.Steps ? 4 : 2));
+                Cancel();
+                return true;
+            }
             int k=(int)Task;
             double before=needs[k];
             SleepLeft=Task==BabyCare.Sleep ? Nap : 0;
@@ -127,9 +168,9 @@ namespace EverLife.Foundation
             people[1].Feel(Emotion.Happy,90);
             return true;
         }
-        public bool AdvanceNursery(double minutes)
+        public bool AdvanceNursery(double minutes,bool accelerateAge=false)
         {
-            if (Rate==0 || !Baby.Advance(minutes,Tree)) return false;
+            if (Rate==0 || !Baby.Advance(minutes,Tree,accelerateAge)) return false;
             foreach (var person in people) person.Feel(Emotion.Happy,120);
             return true;
         }
