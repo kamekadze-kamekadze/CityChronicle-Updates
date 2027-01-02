@@ -195,6 +195,30 @@ namespace EverLife.Foundation.Tests
         }
 
         [UnityTest]
+        public IEnumerator NurseryRequiresAPairAndReturnsToGame()
+        {
+            yield return SceneManager.LoadSceneAsync("ResidentialLot",LoadSceneMode.Single);
+            yield return null;
+            var lab=GameObject.Find("EverLife Technical Lab");
+            SendInt(lab,"SetLifeSpeed",0);
+            Assert.IsNotNull(GameObject.Find("Детская"));
+            lab.SendMessage("OpenNursery");
+            Assert.IsNotNull(GameObject.Find("Общение дома"));
+            Assert.IsNull(GameObject.Find("Запланировать ребёнка"));
+            lab.SendMessage("CloseSocial");
+            Assert.IsNull(GameObject.Find("Общение дома"));
+            lab.SendMessage("ToggleInterior");
+            var room=GameObject.Find("Furnished Cutaway");
+            Assert.IsNotNull(room);
+            var basket=room.transform.Find("Sleeping basket");
+            Assert.IsNotNull(basket);
+            Assert.IsFalse(basket.gameObject.activeSelf);
+            lab.SendMessage("OpenSocial");
+            Assert.IsNotNull(GameObject.Find("Стать парой"));
+            lab.SendMessage("CloseSocial");
+        }
+
+        [UnityTest]
         public IEnumerator FamilyPanelRequiresConfirmationAndBlocksRomanceWithSiblings()
         {
             yield return SceneManager.LoadSceneAsync("ResidentialLot",LoadSceneMode.Single);

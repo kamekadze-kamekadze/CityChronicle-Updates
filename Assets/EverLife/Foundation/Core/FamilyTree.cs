@@ -129,6 +129,12 @@ namespace EverLife.Foundation
             }
         }
 
+        internal int AddNewborn(bool daughter)
+        {
+            if (Count>=Limit || Related(0,1)) throw new InvalidOperationException("No valid newborn slot");
+            return Append(daughter,1,2);
+        }
+
         int Append(bool female,int first=0,int second=0)
         {
             int id=Count;

@@ -185,7 +185,7 @@ namespace EverLife.Foundation
             for(int s=-1;s<=1;s+=2)
             {
                 B(white,3.0f+s*.43f,1.17f,4.35f,.68f,.14f,.35f);
-                B(wood,3.0f+s*1.23f,.69f,4.28f,.48f,.60f,.45f);
+                if (s>0) B(wood,3.0f+s*1.23f,.69f,4.28f,.48f,.60f,.45f);
             }
             B(white,4.64f,1.28f,2.45f,.70f,1.78f,.86f);
             // Bathroom fixtures.
@@ -198,7 +198,18 @@ namespace EverLife.Foundation
             B(white,-.4f,.99f,4.60f,.43f,.65f,.18f);
             B(white,-1.46f,.80f,2.45f,.65f,.82f,.47f);
             B(tile,-1.46f,1.24f,2.45f,.65f,.07f,.47f);
+            // Left bedside table becomes a cot with a clear approach from the foot of the bed.
+            B(wood,1.42f,.77f,4.27f,1.12f,.12f,.65f);
+            B(white,1.42f,.856f,4.27f,1.02f,.09f,.56f);
+            for (int s=-1;s<=1;s+=2)
+            {
+                B(white,1.42f+s*.525f,.846f,4.27f,.07f,.93f,.645f);
+                B(wood,1.42f,1.22f,4.27f+s*.302f,1.08f,.055f,.05f);
+                for (int i=-3;i<=3;i++)
+                    B(white,1.42f+i*.137f,1.01f,4.27f+s*.302f,.035f,.4f,.035f);
+            }
             EmitLotBatches(interior.transform, groups);
+            CreateBaby(interior.transform);
             interior.SetActive(false);
         }
     }

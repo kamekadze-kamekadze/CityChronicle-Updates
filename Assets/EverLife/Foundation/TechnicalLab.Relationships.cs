@@ -88,12 +88,13 @@ namespace EverLife.Foundation
         private void OpenSocial()
         {
             if (toolsVisible || measuringResident || wheel.gameObject.activeSelf) return;
+            if (nurseryCard!=null) nurseryCard.gameObject.SetActive(false);
             var bond=home.Bond;
             familyCard.gameObject.SetActive(false);
             socialCard.gameObject.SetActive(true);
             string state=PairTitle();
             socialHeader.text="Отношения  ·  "+state+(bond.Conflict ? "  ·  В ссоре" : "");
-            bool busy=home.Talking;
+            bool busy=home.Talking || home.Baby.Parent>=0;
             for (int i=0;i<2;i++)
             {
                 busy|=(home[i].Count>0 && !home[i].IsAutomatic) || (actors[i].Moving && !actors[i].jobWalking);
@@ -113,7 +114,7 @@ namespace EverLife.Foundation
             }
             for (int i=0;i<meetingButtons.Length;i++)
                 meetingButtons[i].interactable=!busy && bond.Available((SocialAction)i);
-            socialHint.text=busy ? "Сначала заверши или отмени встречу, ручную команду или прогулку." :
+            socialHint.text=busy ? "Заверши или отмени встречу, уход за малышом, команду или прогулку." :
                 bond.Conflict ? "В ссоре. Для примирения выбери «Помириться»." :
                 bond.Relatives ? "Родственникам доступны дружеские действия. Романтика между ними закрыта." :
                 bond.Married ? "В браке. После развода общие дети останутся в древе обоих родителей." :

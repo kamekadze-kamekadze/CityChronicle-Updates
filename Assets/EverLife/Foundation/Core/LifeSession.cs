@@ -132,13 +132,18 @@ namespace EverLife.Foundation
         }
 
         // Clock runs during travel. Only time spent at a fixture restores its need.
-        public bool Advance(double realSeconds, bool walking=false,int? sharedRate=null)
+        public bool Advance(double realSeconds, bool walking=false,int? sharedRate=null,bool expecting=false)
         {
             if (realSeconds <= 0 || double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || Speed == 0) return false;
             double delta = realSeconds * (sharedRate ?? EffectiveSpeed);
             Minutes += delta;
             for (int i=0; i<6; i++)
                 values[i] = Math.Max(0, values[i] - delta * LossPerHour[i] / 60d);
+            if (expecting)
+            {
+                values[0]=Math.Max(0,values[0]-delta*1.5/60);
+                values[1]=Math.Max(0,values[1]-delta/60);
+            }
             if (!Using)
             {
                 UpdateWellbeing(delta,-1,0,walking);

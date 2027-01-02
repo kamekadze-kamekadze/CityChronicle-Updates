@@ -61,7 +61,7 @@ namespace EverLife.Foundation
             if (!lifeStore.SaveFamily(home.Snapshot(actors[0].residentPosition,actors[1].residentPosition),out string error))
             { SetStatus("Не удалось сохранить. " + error); return; }
             lifeDirty=false;
-            if (manual) SetStatus("Сохранены оба жителя и общее время.");
+            if (manual) SetStatus("Семья и игровое время сохранены.");
         }
         private void LoadLife()
         {
@@ -73,7 +73,7 @@ namespace EverLife.Foundation
                 return;
             }
             saveBlocked=false;
-            home=Household.Restore(data); ceremonyUntil=0;
+            home=Household.Restore(data); ceremonyUntil=0; nextCareCheck=0;
             bool relocated=false;
             for (int i=0;i<actors.Length;i++)
             {
@@ -107,6 +107,7 @@ namespace EverLife.Foundation
             // Validate first. An unreachable tap must not interrupt a valid action.
             if (!navigation.TryRoute(active.residentPosition,destination,routeScratch))
             { SetStatus("Место недоступно. Выбери свободный участок."); return false; }
+            if (home.Baby.Parent==home.Selected) StopCare();
             CancelConversation();
             ResetJobMotion();
             active.residentRoute.AddRange(routeScratch);
@@ -156,6 +157,10 @@ namespace EverLife.Foundation
         private void CancelOrder(int index)
         {
             if (measuringResident) return;
+            if (index==0 && home.Baby.Parent==home.Selected)
+            {
+                StopCare(); SetStatus("Уход отменён."); return;
+            }
             if (home.Talking && index==0)
             {
                 CancelConversation(); SetStatus("Встреча отменена для обоих."); RefreshLifeHud(); return;
@@ -171,6 +176,7 @@ namespace EverLife.Foundation
         {
             if (measuringResident) return;
             CancelConversation();
+            if (home.Baby.Parent==home.Selected) StopCare();
             bool interrupt=life.IsAutomatic || (life.Count==0 && active.Moving);
             if (!life.Add(action)) { SetStatus("В очереди уже шесть действий."); return; }
             if (interrupt) ResetJobMotion();
@@ -186,6 +192,8 @@ namespace EverLife.Foundation
             for(int i=0;i<Fixture.Length;i++)
                 if(Fixture[i].IntersectRay(ray,out float d) && d<nearest)
                 { nearest=d; choice=i; }
+            if (CribBounds.IntersectRay(ray,out float cribDistance) && cribDistance<nearest)
+            { OpenNursery(); return true; }
             if(choice<0) return false;
             OpenWheel(choice); return true;
         }
@@ -266,13 +274,14 @@ namespace EverLife.Foundation
                 home.AddRelative(0,RelativeKind.Mother);
                 home.AddRelative(0,RelativeKind.Son);
                 home.AddRelative(1,RelativeKind.Daughter);
+                StartTrialPregnancy();
             }
             if (home.Conversations>=TrialMeetings.Length) { CheckTrialFamily(); return; }
             if (!StartConversation(TrialMeetings[home.Conversations])) routeFailures++;
         }
         private void BeginLifeTrial()
         {
-            savedHome=home; trialConflict=false;
+            savedHome=home; trialConflict=false; trialPregnancy=false; trialBirths=0; trialEnergy=-1;
             trialEngaged=trialMarried=trialTreeValid=trialGuard=false;
             metadata.transform.parent.gameObject.SetActive(false);
             lifeTop.gameObject.SetActive(true);
@@ -285,6 +294,7 @@ namespace EverLife.Foundation
                 new LifeSnapshot { schema=2, autonomy=(int)AutonomyLevel.Full, minutes=480,
                     needs=new double[] {4,96,98,95,96,75}, x=Household.SecondSpawn.x, z=Household.SecondSpawn.y }
             } });
+            SyncNursery();
             home.SetSpeed(5);
             moodMask=1<<(int)life.Mood; lowestHealth=life.Health;
             odorObserved=life.Odor; odorCleared=false;
@@ -320,7 +330,13 @@ namespace EverLife.Foundation
             report.weddings=home.Bond.Weddings; report.divorces=home.Bond.Divorces;
             report.familyCount=home.Tree.Count;
             report.familyRestored=trialTreeValid; report.kinshipGuard=trialGuard;
-            home=savedHome; savedHome=null; ceremonyUntil=0;
+            report.pregnancyPassed=trialPregnancy;
+            report.births=trialBirths;
+            report.sleepRecovered=trialEnergy>=0 && home.Baby.SleepLeft==0 && home.Baby.Need(4)>trialEnergy;
+            report.careCount=home.Baby.Completed;
+            report.careMask=home.Baby.ImprovedMask;
+            report.nurseryRestored=home.Baby.Born && CheckTrialSave();
+            home=savedHome; savedHome=null; ceremonyUntil=0; SyncNursery();
             ceremony.gameObject.SetActive(false);
         }
 
@@ -329,7 +345,7 @@ namespace EverLife.Foundation
             Actor a=actors[index];
             LifeSession person=home[index];
             bool visible=!measuringResident && !toolsVisible && home.Selected==index;
-            if (!home.Talking && plan && !a.Moving && person.TryPlan() && visible)
+            if (home.Baby.Parent!=index && !home.Talking && plan && !a.Moving && person.TryPlan() && visible)
             {
                 int need=(int)person.Job(0);
                 SetStatus($"{Names[index]} · {Verb[need]} · {NeedNames[need]} {person.Need(need):F0}%.");
@@ -342,7 +358,7 @@ namespace EverLife.Foundation
                 {
                     a.jobWalking=true;
                     var other=actors[1-index];
-                    if (!other.Moving && !home[1-index].Using && !home[1-index].Napping &&
+                    if (home.Baby.Parent!=1-index && !other.Moving && !home[1-index].Using && !home[1-index].Napping &&
                         (other.residentPosition-Approach[k]).sqrMagnitude<.25f)
                         Route(other,StepAside[k]);
                 }
@@ -370,7 +386,7 @@ namespace EverLife.Foundation
             if (current>=0) PoseFor(a,current);
             bool automatic=person.IsAutomatic;
             var before=person.Mood;
-            bool finished=person.Advance(seconds,a.Moving || home.Talking,rate);
+            bool finished=person.Advance(seconds,a.Moving || home.Talking || home.Baby.Parent==index,rate,index==0 && home.Baby.Expecting);
             if (measuringResident && index==0)
             {
                 moodMask|=1<<(int)person.Mood;
@@ -408,7 +424,9 @@ namespace EverLife.Foundation
             {
                 float seconds=Mathf.Min(dt,.25f);
                 bool plan=measuringResident || (!toolsVisible && !wheel.gameObject.activeSelf);
+                if (plan && home.Baby.Born) PlanCare();
                 for (int i=0;i<actors.Length;i++) TickPerson(i,seconds,rate,plan);
+                TickNursery((double)seconds*rate);
                 if (home.Talking && !actors[0].Moving && !actors[1].Moving)
                 {
                     for (int i=0;i<actors.Length;i++)

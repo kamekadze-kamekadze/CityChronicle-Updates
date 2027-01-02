@@ -10,8 +10,10 @@ namespace EverLife.Foundation
         public LifeSnapshot[] members;
         public RelationshipSnapshot relationship;
         public FamilyPerson[] family;
+        public NurserySnapshot nursery;
         public bool Valid() => (schema==4 || (schema==5 && relationship!=null && relationship.Valid()) ||
-            ((schema==6 || schema==7) && FamilyTree.Valid(family,relationship,schema==6))) &&
+            ((schema==6 || schema==7) && FamilyTree.Valid(family,relationship,schema==6)) ||
+            (schema==8 && FamilyTree.Valid(family,relationship) && nursery!=null && nursery.Valid(family,relationship))) &&
             (uint)selected<2u && members!=null && members.Length==2 &&
             members[0]!=null && members[0].Valid() && members[1]!=null && members[1].Valid() &&
             members[0].minutes==members[1].minutes;
@@ -26,7 +28,7 @@ namespace EverLife.Foundation
     }
 
     // Stable household slots own simulation state. Selection only changes the input target.
-    public sealed class Household
+    public sealed partial class Household
     {
         public static readonly Vector2 SecondSpawn=new Vector2(2f,-5.5f);
         readonly LifeSession[] people;
@@ -38,10 +40,15 @@ namespace EverLife.Foundation
         public bool Talking { get; private set; }
         public Relationships Bond { get; }=new Relationships();
         public FamilyTree Tree { get; }=new FamilyTree();
-        public bool CanAddRelative(int id,RelativeKind kind) => !Talking && Tree.CanAdd(id,kind,Bond);
+        public bool CanAddRelative(int id,RelativeKind kind)
+        {
+            if (Talking || (Baby.Born && id==Baby.Child) || !Tree.CanAdd(id,kind,Bond)) return false;
+            int slots=(kind==RelativeKind.Sister || kind==RelativeKind.Brother) && Tree[id].first==0 ? 2 : 1;
+            return Tree.Count+slots+(Baby.Expecting ? 1 : 0)<=FamilyTree.Limit;
+        }
         public int AddRelative(int id,RelativeKind kind)
         {
-            if (Talking) return -1;
+            if (!CanAddRelative(id,kind)) return -1;
             int result=Tree.Add(id,kind,Bond);
             if (result>=0) Bond.Relatives=Tree.Related(0,1);
             return result;
@@ -58,7 +65,7 @@ namespace EverLife.Foundation
         public Household() : this(new LifeSession(),new LifeSession()) {}
         Household(LifeSession first,LifeSession second) { people=new[]{first,second}; }
         public HouseholdSnapshot Snapshot(Vector2 first,Vector2 second) =>
-            new HouseholdSnapshot { schema=7, family=Tree.Snapshot(), relationship=Bond.Snapshot(), selected=Selected,
+            new HouseholdSnapshot { schema=8, nursery=Baby.Snapshot(), family=Tree.Snapshot(), relationship=Bond.Snapshot(), selected=Selected,
                 members=new[]{people[0].Snapshot(first),people[1].Snapshot(second)} };
         public static Household Restore(HouseholdSnapshot data)
         {
@@ -67,6 +74,7 @@ namespace EverLife.Foundation
                 { Selected=data.selected };
             if (data.schema>=5) result.Bond.Restore(data.relationship);
             if (data.schema>=6) result.Tree.Restore(data.family,data.schema==6);
+            if (data.schema==8) result.Baby.Restore(data.nursery);
             result.Bond.Relatives=result.Tree.Related(0,1);
             return result;
         }
@@ -108,7 +116,7 @@ namespace EverLife.Foundation
         public bool BeginTalk(bool cheer) => BeginMeeting(cheer ? SocialAction.Cheer : SocialAction.Chat);
         public bool BeginMeeting(SocialAction action)
         {
-            if (Talking || !Bond.Available(action)) return false;
+            if (Talking || Baby.Parent>=0 || !Bond.Available(action)) return false;
             foreach (var p in people) if (p.Count!=0 && !p.IsAutomatic) return false;
             for (int i=0;i<people.Length;i++)
             {

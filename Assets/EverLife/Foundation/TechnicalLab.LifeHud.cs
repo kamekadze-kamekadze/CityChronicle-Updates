@@ -35,7 +35,7 @@ namespace EverLife.Foundation
             string detail=life.Napping ? "Дремота от усталости. Любая ручная команда прервёт сон." :
                 life.Embarrassed ? "Неловкая ситуация. Гигиена снизилась, смущение скоро пройдёт." :
                 life.FocusNeed>=0 ? NeedAdvice[life.FocusNeed] :
-                life.SocialMoodActive ? "После встречи · "+CurrentMood+". Открой «Отношения», чтобы увидеть обе шкалы." :
+                life.SocialMoodActive ? "Настроение · "+CurrentMood+". Открой «Отношения», чтобы увидеть обе шкалы." :
                 life.Mood==Emotion.InLove ? "После флирта общаться приятнее. Эффект длится два игровых часа." :
                 life.Mood==Emotion.Happy ? "Хорошее настроение. Скорость ходьбы и польза от общения выше." :
                 life.Health<100 ? "После еды сон или отдых помогут восстановить здоровье." :
@@ -96,7 +96,8 @@ namespace EverLife.Foundation
             }
             LifeButton(lifeBottom,"Отношения",.005f,.749f,.102f,.241f,OpenSocial,out _).image.color=Rose;
             LifeButton(lifeBottom,"Подбодрить",.113f,.749f,.102f,.241f,()=>Invite(true),out _);
-            feedback=Label(lifeBottom,new Vector2(.222f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
+            nurseryButton=LifeButton(lifeBottom,"Детская",.221f,.749f,.15f,.241f,OpenNursery,out nurseryCaption);
+            feedback=Label(lifeBottom,new Vector2(.378f,.736f),new Vector2(.764f,1f),19,TextAnchor.MiddleLeft);
             LifeButton(lifeBottom,"Автономия",.772f,.749f,.222f,.241f,CycleAutonomy,out autonomyLabel);
             clock=Label(lifeBottom,new Vector2(.008f,.025f),new Vector2(.155f,.36f),23,TextAnchor.MiddleCenter);
             for(int i=0;i<Rates.Length;i++)
@@ -181,6 +182,7 @@ namespace EverLife.Foundation
         {
             nextLifeHud=Time.unscaledTime+.2f;
             if ((toolsVisible && !measuringResident) || clock==null) return;
+            SyncNursery();
             for(int i=0;i<portraits.Length;i++) portraits[i].color=home.Selected==i ? Jade : Ink;
             autonomyLabel.text=life.MinutesOnHold>0
                 ? $"Авто через {life.MinutesOnHold} мин · {AutonomyNames[(int)life.Autonomy]}"
@@ -200,6 +202,15 @@ namespace EverLife.Foundation
                 levels[i].rectTransform.anchorMax=new Vector2(v*.01f,.14f);
                 levels[i].color=v<20f?new Color(.83f,.21f,.12f):v<40f?new Color(.94f,.57f,.11f):Jade;
                 var slot=slots[i].transform.parent.gameObject;
+                var baby=home.Baby;
+                if (i==0 && baby.Parent==home.Selected)
+                {
+                    slot.SetActive(true);
+                    slot.GetComponent<Image>().color=Jade;
+                    slots[i].text=CareLabels[(int)baby.Task]+" "+(active.Moving ? "→" :
+                        (int)(baby.Worked*100/baby.TaskMinutes)+"%")+" ×";
+                    continue;
+                }
                 if (i==0 && home.Talking)
                 {
                     slot.SetActive(true);

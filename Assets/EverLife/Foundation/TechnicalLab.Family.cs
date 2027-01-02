@@ -117,7 +117,7 @@ namespace EverLife.Foundation
                 Branch(middle,.615f,.84f,.615f);
                 RelativeNode(1-treeFocus,PairTitle(),.84f,.615f,home.Bond.Couple ? Rose : Ink);
             }
-            RelativeNode(treeFocus,treeFocus<2 ? "В доме" : "Вне участка",middle,.615f,Jade);
+            RelativeNode(treeFocus,treeFocus<2 ? "В доме" : treeFocus==home.Baby.Child ? "Младенец" : "Вне участка",middle,.615f,Jade);
             Label(treeBody,new Vector2(.025f,.877f),new Vector2(.29f,.974f),21,TextAnchor.MiddleLeft).text="Братья и сёстры · "+sibs.Count;
             for(int i=0;i<3 && siblingPage*3+i<sibs.Count;i++)
             {
@@ -146,7 +146,9 @@ namespace EverLife.Foundation
                 LifeButton(treeBody,"Отмена",.51f,.026f,.22f,.122f,()=>FocusRelative(treeFocus),out _);
                 return;
             }
-            note.text=home.Talking ? "Заверши разговор для изменения древа." :
+            note.text=home.Baby.Born && treeFocus==home.Baby.Child ? "Младенец живёт дома. Уход доступен через кроватку." :
+                home.Baby.Expecting && tree.Count==FamilyTree.Limit-1 ? "Последнее место в древе зарезервировано для малыша." :
+                home.Talking ? "Заверши разговор для изменения древа." :
                 tree.Count>=FamilyTree.Limit ? "В древе 24 человека. Достигнут лимит этой версии." :
                 "Добавить связь для "+root.name+"  ·  "+tree.Count+" из "+FamilyTree.Limit+
                 (treeFocus<2 ? "  ·  Браков "+home.Bond.Weddings+"  ·  Разводов "+home.Bond.Divorces : "");
@@ -165,7 +167,7 @@ namespace EverLife.Foundation
             if (kind==RelativeKind.SharedParent)
                 return Names[0]+" и "+Names[1]+" станут сестрой и братом. Романтика между ними закроется. Эту связь нельзя удалить.";
             if ((kind==RelativeKind.Son || kind==RelativeKind.Daughter) && treeFocus<2 && home.Bond.Married)
-                return "Добавить общего ребёнка Алисы и Саши? В древе появится запись, на участке останутся два жителя.";
+                return "Добавить общего ребёнка Алисы и Саши? Это запись вне участка. Для рождения малыша открой детскую.";
             if ((kind==RelativeKind.Sister || kind==RelativeKind.Brother) && home.Tree[treeFocus].first==0)
                 return "Будут добавлены общий родитель и "+RelativeNames[(int)kind].ToLower()+" для "+home.Tree[treeFocus].name+".";
             return home.Tree[treeFocus].name+"  ·  "+RelativeNames[(int)kind]+". Добавить родственника вне участка?";

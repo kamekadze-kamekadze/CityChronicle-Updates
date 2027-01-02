@@ -64,6 +64,8 @@ namespace EverLife.Foundation
             public int socialMask, socialRefusals, friendshipA, friendshipB, romanceA, romanceB;
             public bool conflictResolved;
             public int weddings, divorces, familyCount;
+            public int births, careCount, careMask;
+            public bool pregnancyPassed, nurseryRestored, sleepRecovered;
             public bool engagementPassed, marriagePassed, familyRestored, kinshipGuard;
             public double lifeMinutes, clockDrift;
             public float secondDistance;
